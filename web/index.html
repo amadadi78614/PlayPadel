@@ -1160,7 +1160,7 @@ function makePlayer(look, num, marker) {
   if (marker) { const m = new THREE.Mesh(new THREE.RingGeometry(.42, .5, 32), new THREE.MeshBasicMaterial({ color: marker, transparent: true, opacity: .9, depthWrite: false }));
     m.rotation.x = -Math.PI / 2; m.position.y = .012; g.add(m); J.marker = m; }
   // pose state (smoothed)
-  J.pose = { rY: -.4, rX: -.75, rE: .6, lY: .35, lX: -.5, lE: .7, tw: 0, legs: [[-.3, .55], [-.3, .55]], py: 0 };
+  J.pose = { rY: -.25, rX: -.55, rE: 1.35, wr: -1, ro: 0, lY: -.2, lX: -.8, lE: 1.2, tw: 0, legs: [[-.3, .55], [-.3, .55]], py: 0 };
   return { g, J, lefty };
 }
 function disposeModel(m) { if (!m) return; m.g.parent && m.g.parent.remove(m.g);
@@ -1172,46 +1172,54 @@ const lerp = (a, b, t) => a + (b - a) * t;
 function animatePlayer(p, dt) {
   const J = p.mesh.J, P = J.pose, k = Math.min(1, dt * 14), t = performance.now() / 1000;
   const sp = Math.hypot(p.vx, p.vz), m = clamp(sp / 4, 0, 1), ph = p.run;
-  let rY = -.4, rX = -.75 + Math.sin(ph) * .35 * m, rE = .6, lY = .35, lX = -.45 - Math.sin(ph) * .5 * m, lE = .7, tw = 0, py = -.05 * (1 - m) + Math.sin(t * 2.2 + (p.x || 0)) * .006;
+  let rY = lerp(-.25, -.4, m), rX = lerp(-.55, -.7 + Math.sin(ph) * .35, m), rE = lerp(1.35, 1.0, m), wr = lerp(-1.0, -.7, m), ro = 0,
+      lY = lerp(-.2, .35, m), lX = lerp(-.8, -.45 - Math.sin(ph) * .5, m), lE = lerp(1.2, .7, m), tw = 0, py = -.05 * (1 - m) + Math.sin(t * 2.2 + (p.x || 0)) * .006;
   let lean = .14 * m, side = 0, headX = 0, spread = .07;
   const gy = p.mesh.g.rotation.y, fwd = p.vx * Math.sin(gy) + p.vz * Math.cos(gy), lat = p.vx * Math.cos(gy) - p.vz * Math.sin(gy);
   const shuffle = sp > .6 && Math.abs(lat) > Math.abs(fwd) * 1.15;          // sideways: shuffle steps instead of a running stride
   let legs = [[lerp(-.32, Math.sin(ph) * .8, m), lerp(.6, .25 + Math.max(0, -Math.sin(ph)) * 1.2, m)],
               [lerp(-.32, -Math.sin(ph) * .8, m), lerp(.6, .25 + Math.max(0, Math.sin(ph)) * 1.2, m)]];
-  if (shuffle) { const st = Math.abs(Math.sin(ph * .9)); legs = [[-.25 - st * .15, .55 + st * .25], [-.25 - (1 - st) * .15, .55 + (1 - st) * .25]]; spread = .12 + st * .22; lean = .08; rX = -.9; lX = -.7; py -= .05; }
+  if (shuffle) { const st = Math.abs(Math.sin(ph * .9)); legs = [[-.25 - st * .15, .55 + st * .25], [-.25 - (1 - st) * .15, .55 + (1 - st) * .25]]; spread = .12 + st * .22; lean = .08; rX = -.6; rE = 1.25; wr = -.95; lX = -.75; lE = 1.1; lY = -.15; py -= .07; }
   if (p.prep && !(p.swing > 0)) {           // racket back early, like a real player reading the ball
-    if (p.prep === 'fore') { rY = -1.45; rX = -1.0; rE = .7; tw = -.45; lX = -.9; lY = .9; }
-    else if (p.prep === 'back') { rY = 1.35; rX = -.95; rE = .9; tw = .5; lX = -.7; lY = .9; }
-    else { rX = 2.5; rE = 1.2; lX = 2.9; lY = 0; tw = .25; }
+    if (p.prep === 'fore') { rY = -1.45; rX = -1.0; rE = .7; wr = -.45; ro = 1.57; tw = -.45; lX = -.9; lY = .9; lE = .7; }
+    else if (p.prep === 'back') { rY = 1.35; rX = -.95; rE = .9; wr = -.45; ro = 1.57; tw = .5; lX = -.7; lY = .9; lE = .7; }
+    else { rX = 2.5; rE = 1.2; wr = .2; lX = 2.9; lY = 0; lE = .3; tw = .25; py -= .06; }    // load the legs for the jump
     py -= .04; }
   if (p.split > 0) { const s = clamp(p.split / .24, 0, 1); py += Math.sin(s * Math.PI) * .07; spread = .22; }
   const cy = p.cy == null ? 1 : p.cy, reach = -1.2 - clamp((cy - 1) * .75, -.45, .55);    // arm meets the ball's height
-  if (p.prep === 'fore' || p.prep === 'back') { rX = reach + .2; if (cy < .7) py -= (.7 - cy) * .22; }
+  const low = clamp((.8 - cy) / .6, 0, 1);                                   // 0 = waist height, 1 = ball near the floor
+  if (p.prep === 'fore' || p.prep === 'back') { rX = reach + .2; py -= .26 * low; lean += .3 * low; wr += .35 * low; spread = .2 + .1 * low; }
   if (p.swing > 0) {
     const s = ease(clamp(1 - p.swing / .32, 0, 1));
-    if (cy < .7 && p.swingType !== 'over' && p.swingType !== 'serve') { py -= (.7 - cy) * .28; lean += (.7 - cy) * .5; }   // get down to low balls
+    if (low > 0 && p.swingType !== 'over' && p.swingType !== 'serve') { py -= .3 * low; lean += .45 * low; spread = .22 + .12 * low;   // bend the knees for low balls
+      legs = [[lerp(legs[0][0], -1.05, low), legs[0][1]], [lerp(legs[1][0], .25, low), legs[1][1]]]; }
     switch (p.swingType) {
-      case 'fore': rX = lerp(reach, reach - .5, Math.max(0, s - .6) * 2.5); rY = lerp(-1.8, 1.3, s); rE = lerp(.5, s > .7 ? .9 : .15, s); tw = lerp(-.6, .6, s); lX = lerp(-.9, -.4, s); lY = lerp(.9, .4, s); break;
-      case 'back': rX = reach + .05; rY = lerp(1.6, -1.1, s); rE = lerp(.9, .15, s); tw = lerp(.6, -.45, s); lX = lerp(-.8, -.3, s); lY = lerp(1.0, .5, s); break;
-      case 'over': rY = .1; rX = lerp(2.7, 4.5, s); rE = lerp(1.3, .1, s); tw = lerp(.35, -.25, s); lX = lerp(3.0, .3, s); lY = 0; py = Math.sin(s * Math.PI) * .14;
-        legs = [[-.15, .3], [-.15, .3]]; lean = lerp(-.1, .25, s); break;
-      case 'serve': rY = -.55; rX = lerp(1.1, -1.25, s); rE = lerp(.35, .15, s); tw = lerp(-.35, .3, s); lX = lerp(-.7, -.2, s); lY = .5;        // underhand, below the waist
+      case 'fore': rX = lerp(reach, reach - .5, Math.max(0, s - .6) * 2.5); rY = lerp(-1.8, 1.3, s); rE = lerp(.5, s > .7 ? .9 : .15, s); ro = 1.57; wr = lerp(-.45, .1, s) + .4 * low; tw = lerp(-.6, .6, s); lX = lerp(-.9, -.4, s); lY = lerp(.9, .4, s); break;
+      case 'back': rX = reach + .05; rY = lerp(1.6, -1.1, s); rE = lerp(.9, .15, s); ro = 1.57; wr = lerp(-.45, .1, s) + .4 * low; tw = lerp(.6, -.45, s); lX = lerp(-.8, -.3, s); lY = lerp(1.0, .5, s); break;
+      case 'over': { const jmp = clamp((cy - 2.0) / .8, 0, 1);              // jump for smashes and high balls
+        rY = .1; rX = lerp(2.7, 4.5, s); rE = lerp(1.3, .1, s); wr = lerp(.3, -.1, s); ro = 0; tw = lerp(.35, -.25, s); lX = lerp(3.0, .3, s); lE = .3; lY = 0;
+        py = Math.sin(s * Math.PI) * (.1 + .45 * jmp);
+        legs = [[-.15 - .75 * jmp * Math.sin(s * Math.PI), .3 + 1.2 * jmp * Math.sin(s * Math.PI)], [-.1 - .2 * jmp, .3 + .55 * jmp * Math.sin(s * Math.PI)]]; lean = lerp(-.1, .25, s); break; }
+      case 'serve': rY = -.55; rX = lerp(1.1, -1.25, s); rE = lerp(.35, .15, s); wr = .15; ro = 0; tw = lerp(-.35, .3, s); lX = lerp(-.7, -.2, s); lY = .5;        // underhand, below the waist
         lean = .22; py = -.07; legs = [[-.45, .7], [.15, .35]]; break;
     }
   }
   if (p.lunge > 0) { const s = Math.sin(clamp(p.lunge / .35, 0, 1) * Math.PI); py -= .13 * s; lean += .22 * s; side = (p.lungeDir || 1) * .22 * s;
     legs[0] = [lerp(legs[0][0], -.95, s), lerp(legs[0][1], .95, s)]; legs[1] = [lerp(legs[1][0], .35, s), lerp(legs[1][1], .3, s)]; }
+  // keep both feet on the floor: when the hips drop, bend each knee just enough (thigh and shin are .4 each)
+  if (py < 0) { const need = (.8 + Math.min(0, py)) / .4;
+    for (const l of legs) { const c = need - Math.cos(l[0]); if (c < 1) l[1] = Math.min(2.5, Math.max(l[1], Math.acos(clamp(c, -1, 1)) - l[0])); } }
   if (p.celebrate > 0 && !(p.swing > 0)) {
     if (p.celeType === 'win') { const pump = Math.abs(Math.sin(t * 10)); lX = 2.4 + pump * .5; lE = 1.4 + pump * .4; lY = .1; if (p.celebrate > .5) { rX = 2.4; rE = .5; rY = .2; } py += Math.abs(Math.sin(t * 9)) * .05 * clamp(p.celebrate, 0, 1); }
     else { headX = .38; lean = .2; rX = -.25; rE = .2; lX = -.15; lE = .15; } }
   const k2 = Math.min(1, k * (p.swing > 0 ? 3 : 1.6));
-  P.rY = lerp(P.rY, rY, k2); P.rX = lerp(P.rX, rX, k2); P.rE = lerp(P.rE, rE, k); P.lY = lerp(P.lY, lY, k); P.lX = lerp(P.lX, lX, k); P.lE = lerp(P.lE, lE, k);
+  P.rY = lerp(P.rY, rY, k2); P.rX = lerp(P.rX, rX, k2); P.rE = lerp(P.rE, rE, k); P.wr = lerp(P.wr, wr, k2); P.ro = lerp(P.ro, ro, k2); P.lY = lerp(P.lY, lY, k); P.lX = lerp(P.lX, lX, k); P.lE = lerp(P.lE, lE, k);
   P.tw = lerp(P.tw, tw, k); P.py = lerp(P.py, py, k);
   for (let i = 0; i < 2; i++) { P.legs[i][0] = lerp(P.legs[i][0], legs[i][0], k); P.legs[i][1] = lerp(P.legs[i][1], legs[i][1], k); }
   const [R_, L_] = J.arms;
   R_.shY.rotation.y = P.rY; R_.shX.rotation.x = P.rX; R_.elbow.rotation.x = -P.rE;
   L_.shY.rotation.y = P.lY; L_.shX.rotation.x = P.lX; L_.elbow.rotation.x = -P.lE;
-  if (R_.racket) R_.racket.rotation.set(-.15, 0, 0);
+  if (R_.racket) R_.racket.rotation.set(P.wr, P.ro, 0);
   J.torso.rotation.y = P.tw; J.pelvis.position.y = .9 + P.py;
   J.torso.rotation.x = lerp(J.torso.rotation.x, lean, k); J.torso.rotation.z = lerp(J.torso.rotation.z, side, k); J.head.rotation.x = lerp(J.head.rotation.x, headX, k);
   if (typeof ball !== 'undefined' && p.x != null) { let yaw = Math.atan2(ball.x - p.x, ball.z - p.z) - gy - P.tw; yaw = ((yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;   // eyes on the ball
@@ -1477,7 +1485,8 @@ function canHit(who) {
   if (isServeReturn() && who !== receiverName()) return false;
   return offFloor();
 }
-function inReach(p, reach) { const dx = ball.x - p.x, dz = ball.z - p.z; return dx * dx + dz * dz < reach * reach && ball.y < (Math.abs(p.z) < 7 ? 2.9 : 2.5); }
+function inReach(p, reach) { const dx = ball.x - p.x, dz = ball.z - p.z; return dx * dx + dz * dz < reach * reach && ball.y < maxContactY(p.z); }
+const maxContactY = z => Math.abs(z) < 7 ? 3.2 : 2.8;       // players jump for high balls
 
 // ------------------------------------------------------------------ scoring
 const CALLS = ['0', '15', '30', '40'];
@@ -1847,7 +1856,7 @@ function computeHumanContact() {
   for (let t = 0; t < 1.2; t += 1 / 60) { const evs = []; stepBall(b, 1 / 60, evs); for (const e of evs) if (e.t === 'floor' && sideOf(b.z) === 'P') bounced++;
     if (bounced >= 2) break;
     if (sideOf(b.z) !== 'P' || (r.serveState === 1 && bounced === 0)) continue;
-    if (b.y > (Math.abs(b.z) < 7 ? 2.9 : 2.5)) continue;
+    if (b.y > maxContactY(b.z)) continue;
     const d = Math.hypot(b.x - P.x, b.z - P.z);
     if (!best || d < best.d) best = { t, d, x: b.x, z: b.z, y: b.y }; else if (best.d < reach && d > best.d + .05) break; }
   S.hc = best && best.d < reach + .35 ? { ttc: best.t, dist: best.d, x: best.x, z: best.z, y: best.y, type: best.y > 1.6 ? 'over' : ((best.x > P.x) !== (career.look.hand === 'L') ? 'fore' : 'back') } : null;
@@ -2172,7 +2181,7 @@ $('lbWeek').addEventListener('click', () => setLbTab('week')); $('lbAll').addEve
 function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders'); loadLeaders(); }
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = 'c5e256f', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = 'de52662', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

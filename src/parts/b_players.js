@@ -125,6 +125,8 @@ function animatePlayer(p, dt) {
   let rY = lerp(-.25, -.4, m), rX = lerp(-.55, -.7 + Math.sin(ph) * .35, m), rE = lerp(1.35, 1.0, m), wr = lerp(-1.0, -.7, m), ro = 0,
       lY = lerp(-.2, .35, m), lX = lerp(-.8, -.45 - Math.sin(ph) * .5, m), lE = lerp(1.2, .7, m), tw = 0, py = -.05 * (1 - m) + Math.sin(t * 2.2 + (p.x || 0)) * .006;
   let lean = .14 * m, side = 0, headX = 0, spread = .07;
+  { const ph2 = t * 2.4 + (p.x || 0) * 2.1 + (p.z || 0), idle = 1 - m;                // alive at rest: racket drifts, knees pulse
+    rX += Math.sin(ph2) * .06 * idle; rY += Math.sin(ph2 * .7) * .08 * idle; wr += Math.sin(ph2 * 1.3) * .12 * idle; py += Math.abs(Math.sin(ph2 * 1.6)) * -.025 * idle; }
   const gy = p.mesh.g.rotation.y, fwd = p.vx * Math.sin(gy) + p.vz * Math.cos(gy), lat = p.vx * Math.cos(gy) - p.vz * Math.sin(gy);
   const shuffle = sp > .6 && Math.abs(lat) > Math.abs(fwd) * 1.15;          // sideways: shuffle steps instead of a running stride
   let legs = [[lerp(-.32, Math.sin(ph) * .8, m), lerp(.6, .25 + Math.max(0, -Math.sin(ph)) * 1.2, m)],
@@ -135,7 +137,8 @@ function animatePlayer(p, dt) {
     else if (p.prep === 'back') { rY = 1.35; rX = -.95; rE = .9; wr = -.45; ro = 1.57; tw = .5; lX = -.7; lY = .9; lE = .7; }
     else { rX = 2.5; rE = 1.2; wr = .2; lX = 2.9; lY = 0; lE = .3; tw = .25; py -= .06; }    // load the legs for the jump
     py -= .04; }
-  if (p.holdBall && !(p.swing > 0)) { lX = -.95; lE = .45; lY = -.05; rX = -.5; rE = 1.25; rY = -.55; wr = -1.05; tw = -.15; }   // ball in the free hand, racket ready
+  if (p.holdBall && !(p.swing > 0)) { const sw = Math.sin(t * 1.6 + (p.x || 0) * 3);           // ball in the free hand, racket loose at the side
+    lX = -.95 + sw * .04; lE = .45; lY = -.05; rX = .3 + sw * .12; rE = .35 + sw * .05; rY = -.35; wr = .25 + sw * .1; ro = 0; tw = -.2 + sw * .04; lean = .1; }
   if (p.split > 0) { const s = clamp(p.split / .24, 0, 1); py += Math.sin(s * Math.PI) * .07; spread = .22; }
   const cy = p.cy == null ? 1 : p.cy, reach = -1.2 - clamp((cy - 1) * .75, -.45, .55);    // arm meets the ball's height
   const low = clamp((.8 - cy) / .6, 0, 1);                                   // 0 = waist height, 1 = ball near the floor

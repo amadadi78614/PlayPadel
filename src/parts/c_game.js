@@ -751,7 +751,7 @@ function update(dt, realDt) {
         if (S.toss.auto && tb > .1 && !S.toss.sw) { S.toss.sw = 1; srv.swing = .32; srv.swingType = 'serve'; }     // start the underhand swing as the ball comes up
         if (S.toss.auto && tb >= .3) fire = true;
         if (!S.toss.auto && y < .06 && tb > .5) { S.toss = null; y = .9; prompt('Tap to bounce again'); } } }
-    srv.holdBall = !S.toss;
+    srv.holdBall = !(srv.swing > 0);                                  // racket stays low through the bounce until the swing
     Object.assign(ball, { x: srv.x + rs * lat, z: srv.z + fw * fo, y, vx: 0, vy: 0, vz: 0, out: false });
     if (fire) { S.tossY = y; doServe(); }
   }

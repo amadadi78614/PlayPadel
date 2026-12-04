@@ -1,10 +1,10 @@
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
 const BUILD = '__BUILD__', APP_VERSION = '0.9-beta+' + BUILD;
-const SB_URL = 'https://eqyiqkllhqjswqrfqwdp.supabase.co', SB_KEY = 'sb_publishable_oeEGuYG6i3AcHT1Sen6wFQ_zLC0O54U';
+const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
-const online = { on: !EMBEDDED, id: null, secret: null, sig: '', busy: false };
+const online = { on: !EMBEDDED, id: null, secret: null, code: null, sig: '', saveSig: '', busy: false };
 const COUNTRIES = [['', 'Not set'], ['ZA', 'South Africa'], ['ES', 'Spain'], ['AR', 'Argentina'], ['IT', 'Italy'], ['SE', 'Sweden'], ['GB', 'United Kingdom'], ['PT', 'Portugal'], ['FR', 'France'],
   ['MX', 'Mexico'], ['AE', 'UAE'], ['SA', 'Saudi Arabia'], ['QA', 'Qatar'], ['KW', 'Kuwait'], ['EG', 'Egypt'], ['NL', 'Netherlands'], ['BE', 'Belgium'], ['DE', 'Germany'], ['FI', 'Finland'],
   ['DK', 'Denmark'], ['NO', 'Norway'], ['US', 'United States'], ['BR', 'Brazil'], ['CL', 'Chile'], ['UY', 'Uruguay'], ['PY', 'Paraguay'], ['AU', 'Australia'], ['IN', 'India'], ['PK', 'Pakistan'],
@@ -14,31 +14,54 @@ async function sb(path, body) {
   const r = await fetch(SB_URL + path, { method: body ? 'POST' : 'GET', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   if (!r.ok) throw new Error('HTTP ' + r.status); const t = await r.text(); return t ? JSON.parse(t) : null;
 }
+function newSecret() { const b = new Uint8Array(24); crypto.getRandomValues(b); return [...b].map(x => x.toString(16).padStart(2, '0')).join(''); }
+function saveOnlineKeys() { store.set('online2', JSON.stringify({ id: online.id, secret: online.secret, code: online.code })); }
 async function onlineInit() {
   if (!online.on) return;
-  try { const s = JSON.parse(store.get('online', 'null')); if (s && s.id && s.secret) { online.id = s.id; online.secret = s.secret; } } catch (e) {}
+  try { const s = JSON.parse(store.get('online2', 'null')); if (s && s.id && s.secret) { online.id = s.id; online.secret = s.secret; online.code = s.code || null; } } catch (e) {}
   if (!online.id) {
-    const b = new Uint8Array(24); crypto.getRandomValues(b); const secret = [...b].map(x => x.toString(16).padStart(2, '0')).join('');
-    try { const id = await sb('/rest/v1/rpc/register_player', { p_secret: secret, p_name: career.name || 'Player', p_country: career.country || '', p_platform: PLATFORM, p_version: APP_VERSION });
-      online.id = id; online.secret = secret; store.set('online', JSON.stringify({ id, secret })); } catch (e) { return; }
+    const secret = newSecret();
+    try { const r = await sb('/rest/v1/rpc/game_register', { p_secret: secret, p_name: career.name || 'Player', p_country: career.country || '', p_platform: PLATFORM, p_version: APP_VERSION });
+      online.id = r.id; online.code = r.code; online.secret = secret; saveOnlineKeys(); } catch (e) { return; }
   }
   pushOnline(); renderOnlineBits();
 }
+// Sends leaderboard numbers and the full career (cloud save) when either has changed.
 function pushOnline() {
   if (!online.on || !online.id || online.busy) return;
   const row = { name: career.name || 'Player', country: career.country || '', shirt: career.look.shirt, level: career.level, titles: career.titles, wins: career.record.w, losses: career.record.l,
     pts: careerPoints(career), week_key: career.week.key || null, week_xp: career.week.xp, partner: PART[career.partner].short, platform: PLATFORM, app_version: APP_VERSION };
-  const sig = JSON.stringify(row); if (sig === online.sig) return;
+  const sig = JSON.stringify(row), saveJson = JSON.stringify(career), saveChanged = saveJson !== online.saveSig;
+  if (sig === online.sig && !saveChanged) return;
   online.busy = true;
-  sb('/rest/v1/rpc/update_player', { p_id: online.id, p_secret: online.secret, p_data: row }).then(() => { online.sig = sig; })
-    .catch(() => {}).finally(() => { online.busy = false; });
+  sb('/rest/v1/rpc/game_update', { p_id: online.id, p_secret: online.secret, p_data: row, p_save: saveChanged ? career : null })
+    .then(() => { online.sig = sig; online.saveSig = saveJson; online.synced = true; })
+    .catch(() => { online.synced = false; }).finally(() => { online.busy = false; renderOnlineBits(); });
+}
+// Move a career from another phone using its restore code.
+async function restoreFromCode(code) {
+  const secret = newSecret();
+  const r = await sb('/rest/v1/rpc/game_restore', { p_code: code, p_new_secret: secret });
+  if (!r || !r.id) throw new Error('Code not found');
+  online.id = r.id; online.code = r.code; online.secret = secret; online.sig = ''; online.saveSig = ''; saveOnlineKeys();
+  if (r.save) { career = migrate(r.save); store.set('career', JSON.stringify(career)); online.saveSig = JSON.stringify(career); }
+  return true;
 }
 async function loadOnlineLeaders() {
   const cols = 'id,name,country,shirt,level,titles,wins,losses,pts,week_key,week_xp,partner';
-  const [all, week] = await Promise.all([sb(`/rest/v1/players?select=${cols}&order=pts.desc&limit=100`), sb(`/rest/v1/players?select=${cols}&week_key=eq.${weekKey()}&order=week_xp.desc&limit=100`)]);
+  const [all, week] = await Promise.all([sb(`/rest/v1/game_players?select=${cols}&order=pts.desc&limit=100`), sb(`/rest/v1/game_players?select=${cols}&week_key=eq.${weekKey()}&order=week_xp.desc&limit=100`)]);
   const seen = new Map(); for (const r of [...(all || []), ...(week || [])]) seen.set(r.id, r);
   return [...seen.values()].map(r => ({ id: r.id, name: r.name, country: r.country, shirt: r.shirt, level: r.level, titles: r.titles, w: r.wins, l: r.losses, pts: r.pts, weekKey: r.week_key, weekXp: r.week_xp, partner: r.partner }));
 }
+$('restoreGo').addEventListener('click', async () => {
+  const code = $('restoreCodeIn').value.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  if (code.length !== 8) { $('restoreMsg').textContent = 'The code has 8 letters and numbers, like ABCD-2345.'; return; }
+  if (!confirm('Replace the career on this phone with the saved career for code ' + code.slice(0, 4) + '-' + code.slice(4) + '?')) return;
+  $('restoreGo').disabled = true; $('restoreMsg').textContent = 'Restoring…';
+  try { await restoreFromCode(code); $('restoreMsg').textContent = 'Done. Your career is back.'; $('restoreCodeIn').value = ''; renderOnlineBits(); if (typeof renderHome === 'function') renderHome(); }
+  catch (e) { $('restoreMsg').textContent = 'That code was not found. Check it and try again.'; }
+  $('restoreGo').disabled = false;
+});
 // feedback
 let fbRating = 0;
 function showFeedback() {
@@ -49,7 +72,7 @@ $('fbStars').addEventListener('click', e => { const b = e.target.closest('button
 $('fbSend').addEventListener('click', async () => {
   const msg = $('fbText').value.trim(); if (!msg) { $('fbMsg').textContent = 'Write a few words first: what felt good, what felt wrong.'; return; }
   $('fbSend').disabled = true; $('fbMsg').textContent = 'Sending…';
-  try { await sb('/rest/v1/rpc/send_feedback', { p_id: online.id, p_secret: online.secret, p_rating: fbRating || null, p_message: msg.slice(0, 2000), p_platform: PLATFORM, p_version: APP_VERSION,
+  try { await sb('/rest/v1/rpc/game_feedback_send', { p_id: online.id, p_secret: online.secret, p_rating: fbRating || null, p_message: msg.slice(0, 2000), p_platform: PLATFORM, p_version: APP_VERSION,
       p_device: (navigator.userAgent || '').slice(0, 200) });
     $('fbMsg').textContent = 'Thanks! Your feedback was sent.'; $('fbText').value = ''; fbRating = 0; renderStars(); }
   catch (e) { $('fbMsg').textContent = 'Could not send. Check your internet connection and try again.'; }
@@ -57,7 +80,8 @@ $('fbSend').addEventListener('click', async () => {
 });
 function renderOnlineBits() {
   document.querySelectorAll('.online-only').forEach(el => { el.hidden = !online.on; });
-  const el = $('saveState'); if (el && online.on) el.textContent = online.id ? 'Saved on this phone · ranked online' : 'Saved on this phone';
+  const el = $('saveState'); if (el && online.on) el.textContent = online.id ? (online.synced === false ? 'Saved on this phone · cloud sync pending' : 'Saved to the cloud · ranked online') : 'Saved on this phone';
+  const cd = $('restoreCodeShow'); if (cd) { cd.textContent = online.code ? online.code.slice(0, 4) + '-' + online.code.slice(4) : 'Connect to the internet to get your code'; cd.classList.toggle('empty', !online.code); }
   $('verTag').textContent = 'v' + APP_VERSION + (online.on ? ' · ' + PLATFORM : '');
 }
 
@@ -99,5 +123,5 @@ async function diagSend(reason) {
   const rep = { b: BUILD, r: reason, ua: navigator.userAgent, scr: [innerWidth, innerHeight, devicePixelRatio], tp: navigator.maxTouchPoints, std, ctl: settings.controls, cam: settings.cam, auto: settings.auto, assist: settings.assist,
     hand: career.look.hand, c: DIAG.c, steerT: +DIAG.steerT.toFixed(2), steerDist: +DIAG.steerDist.toFixed(2), me: P ? [+P.x.toFixed(2), +P.z.toFixed(2)] : null, q: qLevel, ev: DIAG.ev };
   let msg = 'DIAG ' + JSON.stringify(rep); while (msg.length > 7900 && rep.ev.length) { rep.ev.shift(); msg = 'DIAG ' + JSON.stringify(rep); }
-  try { await sb('/rest/v1/rpc/send_feedback', { p_id: online.id, p_secret: online.secret, p_rating: null, p_message: msg, p_platform: PLATFORM, p_version: APP_VERSION, p_device: (navigator.userAgent || '').slice(0, 300) }); return true; } catch (e) { return false; }
+  try { await sb('/rest/v1/rpc/game_feedback_send', { p_id: online.id, p_secret: online.secret, p_rating: null, p_message: msg, p_platform: PLATFORM, p_version: APP_VERSION, p_device: (navigator.userAgent || '').slice(0, 300) }); return true; } catch (e) { return false; }
 }

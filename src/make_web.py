@@ -1,6 +1,7 @@
 # Builds the installable website version (PWA) into ../padelpro/web from padel-doubles-3d.html
 import hashlib, json, os, re, shutil
-SRC='/home/claude/padel3d/padel-doubles-3d.html'; OUT='/home/claude/playpadel/web'
+HERE=os.path.dirname(os.path.abspath(__file__))
+SRC=os.path.join(HERE,'padel-doubles-3d.html'); OUT=os.path.join(HERE,'..','web')
 b=open(SRC).read()
 ver=hashlib.sha1(b.encode()).hexdigest()[:10]
 head=('<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
@@ -23,7 +24,7 @@ json.dump(manifest,open(os.path.join(OUT,'manifest.json'),'w'),indent=1)
 sw='''// PlayPadel service worker: works offline after the first visit, updates itself on new releases
 const CACHE = 'padel3d-%s';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png',
-  'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js'];
+  'three.min.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('padel3d-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
@@ -43,5 +44,5 @@ json.dump({"headers":[{"source":"/(.*)","headers":[{"key":"X-Content-Type-Option
 import shutil
 PLAY='/home/claude/nomz_lpcapture/public/play'
 if os.path.isdir(PLAY):
-    for n in ['index.html','sw.js','manifest.json','icon-192.png','icon-512.png']: shutil.copy(os.path.join(OUT,n), os.path.join(PLAY,n))
+    for n in ['index.html','sw.js','manifest.json','icon-192.png','icon-512.png','three.min.js']: shutil.copy(os.path.join(OUT,n), os.path.join(PLAY,n))
 print('web built', ver)

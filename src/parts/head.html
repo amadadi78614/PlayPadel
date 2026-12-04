@@ -211,7 +211,8 @@ button { font-family: inherit; }
   .card.toss .toss-coin { grid-area: coin; } .card.toss .h2 { grid-area: title; } .card.toss #tossText { grid-area: text; }
   .card.toss .opts { grid-area: opts; } .card.toss .note { grid-area: note; } .card.toss #btnStart { grid-area: btn; }
   .card.home { width: min(980px, 100%); grid-template-columns: 1fr 1.25fr; align-items: start; gap: 12px 22px;
-    grid-template-areas: "brand tiles" "profile tiles" "prefs tiles" "rot tiles"; }
+    grid-template-areas: "brand tiles" "strip tiles" "profile tiles" "prefs tiles" "rot tiles"; }
+  .card.home .s4strip { grid-area: strip; margin: 0; }
   .card.home .brand { grid-area: brand; font-size: clamp(38px, 10vh, 56px); } .card.home .profile { grid-area: profile; }
   .card.home .tiles { grid-area: tiles; } .card.home .tile { padding: 10px 12px; } .card.home .tile b { font-size: 19px; } .card.home .prefs { grid-area: prefs; } .card.home #rotate { grid-area: rot; }
 }
@@ -292,4 +293,34 @@ body.stick #prompt { white-space: normal; text-align: center; width: 90vw; font-
 #dbg { position: fixed; left: 4px; bottom: 4px; z-index: 20; margin: 0; max-width: 98vw; white-space: pre-wrap; font: 600 10px/1.25 monospace; color: #d8f23a; background: #000c; padding: 4px 6px; border-radius: 4px; pointer-events: none; }
 #chal { position: absolute; left: 50%; transform: translateX(-50%); top: calc(14px + env(safe-area-inset-top, 0px)); max-width: 60vw; text-align: center; font: 800 13px var(--display); letter-spacing: .06em; color: var(--night); background: var(--gold); border-radius: 999px; padding: 5px 12px; pointer-events: none; box-shadow: 0 4px 12px #0007; }
 @media (orientation: portrait) { #chal { top: auto; bottom: calc(235px + env(safe-area-inset-bottom, 0px)); max-width: 92vw; } }
+.cloudsave { margin: 14px 0 4px; padding: 14px; border: 1px solid #ffffff22; border-radius: 14px; background: #ffffff08; display: grid; gap: 8px; }
+.cloudsave .codebox { font: 800 26px/1.1 ui-monospace, Menlo, monospace; letter-spacing: .12em; color: #ffd166; padding: 10px 12px; border-radius: 10px; background: #00000040; text-align: center; user-select: all; }
+.cloudsave .codebox.empty { font: 600 14px/1.4 system-ui, sans-serif; letter-spacing: 0; color: var(--muted, #9aa); }
+.cloudsave input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid #ffffff33; background: #0a1120; color: #fff; font: 700 16px ui-monospace, Menlo, monospace; text-transform: uppercase; }
+#pP.bump, #pC.bump, #gP.bump, #gC.bump { animation: scorebump .42s cubic-bezier(.22,1,.36,1); }
+@keyframes scorebump { 0% { transform: scale(1); } 35% { transform: scale(1.45); color: #ffd166; } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { #pP.bump, #pC.bump, #gP.bump, #gC.bump { animation: none; } }
+.s4strip { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; padding: 8px 12px; border-radius: 12px; border: 1px solid #ffd16655; background: linear-gradient(90deg, #ffd1661f, #ff4d2e14); color: #fff; text-decoration: none; font-size: 13px; }
+.s4strip i { width: 8px; height: 8px; border-radius: 50%; background: #ff4d2e; box-shadow: 0 0 0 0 #ff4d2e88; animation: s4ping 1.6s ease-out infinite; flex: 0 0 auto; }
+.s4strip span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.s4strip em { font-style: normal; font-weight: 800; color: #ffd166; white-space: nowrap; }
+@keyframes s4ping { to { box-shadow: 0 0 0 9px #ff4d2e00; } }
+@media (prefers-reduced-motion: reduce) { .s4strip i { animation: none; } }
+/* Home fits one screen: compact spacing, no sideways overflow */
+.card.home > *, .card.home .tiles > * { min-width: 0; }
+.card.home { gap: 10px; }
+.card.home .brand { font-size: clamp(34px, 8vw, 60px); }
+.card.home .tiles { gap: 8px; }
+.card.home .tile { padding: 11px 12px; gap: 3px; }
+.card.home .tile b { font-size: clamp(14px, 4vw, 21px); letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.home .tile span { font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card.home .profile { padding: 10px 12px; }
+@media (max-height: 900px) and (orientation: portrait) { .card.home .tile span:not(.badge) { -webkit-line-clamp: 1; } .card.home #rotate { display: none; } }
+@media (max-height: 540px) and (min-width: 640px) {
+  .card.home .brand { font-size: clamp(28px, 9vh, 46px); }
+  .card.home .tile { padding: 7px 10px; } .card.home .tile b { font-size: 17px; }
+  .card.home .tile span:not(.badge) { -webkit-line-clamp: 1; }
+  .card.home .s4strip { font-size: 12px; padding: 6px 10px; }
+  .card.home .profile { padding: 8px 10px; }
+}
 </style>

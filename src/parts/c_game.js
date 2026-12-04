@@ -257,7 +257,8 @@ function canHit(who) {
   if (isServeReturn() && who !== receiverName()) return false;
   return offFloor();
 }
-function inReach(p, reach) { const dx = ball.x - p.x, dz = ball.z - p.z; return dx * dx + dz * dz < reach * reach && ball.y < (Math.abs(p.z) < 7 ? 2.9 : 2.5); }
+function inReach(p, reach) { const dx = ball.x - p.x, dz = ball.z - p.z; return dx * dx + dz * dz < reach * reach && ball.y < maxContactY(p.z); }
+const maxContactY = z => Math.abs(z) < 7 ? 3.2 : 2.8;       // players jump for high balls
 
 // ------------------------------------------------------------------ scoring
 const CALLS = ['0', '15', '30', '40'];
@@ -627,7 +628,7 @@ function computeHumanContact() {
   for (let t = 0; t < 1.2; t += 1 / 60) { const evs = []; stepBall(b, 1 / 60, evs); for (const e of evs) if (e.t === 'floor' && sideOf(b.z) === 'P') bounced++;
     if (bounced >= 2) break;
     if (sideOf(b.z) !== 'P' || (r.serveState === 1 && bounced === 0)) continue;
-    if (b.y > (Math.abs(b.z) < 7 ? 2.9 : 2.5)) continue;
+    if (b.y > maxContactY(b.z)) continue;
     const d = Math.hypot(b.x - P.x, b.z - P.z);
     if (!best || d < best.d) best = { t, d, x: b.x, z: b.z, y: b.y }; else if (best.d < reach && d > best.d + .05) break; }
   S.hc = best && best.d < reach + .35 ? { ttc: best.t, dist: best.d, x: best.x, z: best.z, y: best.y, type: best.y > 1.6 ? 'over' : ((best.x > P.x) !== (career.look.hand === 'L') ? 'fore' : 'back') } : null;

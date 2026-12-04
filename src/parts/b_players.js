@@ -13,12 +13,18 @@ function shirtTexture(color, num) {
     g.font = '800 20px "Saira Condensed", Arial Narrow, sans-serif'; g.fillText('PADEL', w * .06, h * .3); g.fillText('PADEL', w * .94, h * .3);
   });
 }
-const racketGeo = (() => {
-  const s = new THREE.Shape(); s.absellipse(0, -.33, .13, .155, 0, Math.PI * 2, false);
-  for (let r = 0; r < 4; r++) for (let c = -2; c <= 2; c++) { if ((r === 0 || r === 3) && Math.abs(c) === 2) continue;
-    const h = new THREE.Path(); h.absarc(c * .042, -.25 - r * .052, .0075, 0, Math.PI * 2, true); s.holes.push(h); }
-  const g = new THREE.ExtrudeGeometry(s, { depth: .028, bevelEnabled: true, bevelThickness: .004, bevelSize: .006, bevelSegments: 1, curveSegments: 20 });
-  g.translate(0, 0, -.014); return g;
+const racketGeo = (() => {                      // padel racket: solid perforated teardrop head on a short bridge (45 cm long, 26 cm wide)
+  const cy = -.285, rx = .13, ry = .135, a1 = .82, s = new THREE.Shape();
+  s.moveTo(-.021, -.075); s.lineTo(.021, -.075);
+  s.quadraticCurveTo(.03, -.13, rx * Math.cos(a1), cy + ry * Math.sin(a1));
+  s.absellipse(0, cy, rx, ry, a1, Math.PI - a1 - Math.PI * 2, true);
+  s.quadraticCurveTo(-.03, -.13, -.021, -.075);
+  const tri = new THREE.Path(); tri.moveTo(0, -.102); tri.lineTo(-.03, -.152); tri.lineTo(.03, -.152); tri.lineTo(0, -.102); s.holes.push(tri);   // open bridge
+  for (let y = -.185; y > -.4; y -= .029) for (let x = -.1; x <= .101; x += .029) {
+    const nx = x / (rx * .82), ny = (y - cy) / (ry * .82); if (nx * nx + ny * ny > 1) continue;
+    const h = new THREE.Path(); h.absarc(x, y, .0062, 0, Math.PI * 2, true); s.holes.push(h); }
+  const g = new THREE.ExtrudeGeometry(s, { depth: .03, bevelEnabled: true, bevelThickness: .004, bevelSize: .005, bevelSegments: 1, curveSegments: 10 });
+  g.translate(0, 0, -.015); return g;
 })();
 const throatGeo = new THREE.CylinderGeometry(.016, .02, .2, 8);
 const CONTACT_MAT = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: .55, map: (() => { const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -91,9 +97,9 @@ function makePlayer(look, num, marker) {
     if (s === -1) { const band = new THREE.Mesh(GEO.band, mat(look.racket, .8)); band.rotation.x = Math.PI / 2; band.position.y = -.225; elbow.add(band); }
     const arm = { shY, shX, elbow };
     if (s === -1) { const rk = new THREE.Group(); rk.position.y = -.29; elbow.add(rk);
-      const grip = new THREE.Mesh(new THREE.CylinderGeometry(.019, .019, .14, 8), mat('#1b1b1b', .5)); grip.position.y = -.02; rk.add(grip);
-      const throat = new THREE.Mesh(throatGeo, mat(shade(look.racket, .7), .4)); throat.position.y = -.14; rk.add(throat);
-      const head = new THREE.Mesh(racketGeo, [mat(look.racket, .4, { metalness: .15 }), mat('#16191f', .35)]); head.position.y = -.02; rk.add(head);
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(.018, .017, .13, 8), mat('#1b1b1b', .5)); grip.position.y = -.01; rk.add(grip);     // short padel handle
+      const butt = new THREE.Mesh(new THREE.CylinderGeometry(.021, .021, .012, 8), mat(shade(look.racket, .6), .5)); butt.position.y = .055; rk.add(butt);
+      const head = new THREE.Mesh(racketGeo, [mat(look.racket, .4, { metalness: .15 }), mat('#16191f', .35)]); head.position.y = -.002; rk.add(head);
       arm.racket = rk; }
     J.arms.push(arm);
   }
@@ -129,6 +135,7 @@ function animatePlayer(p, dt) {
     else if (p.prep === 'back') { rY = 1.35; rX = -.95; rE = .9; wr = -.45; ro = 1.57; tw = .5; lX = -.7; lY = .9; lE = .7; }
     else { rX = 2.5; rE = 1.2; wr = .2; lX = 2.9; lY = 0; lE = .3; tw = .25; py -= .06; }    // load the legs for the jump
     py -= .04; }
+  if (p.holdBall && !(p.swing > 0)) { lX = -.95; lE = .45; lY = -.05; rX = -.5; rE = 1.25; rY = -.55; wr = -1.05; tw = -.15; }   // ball in the free hand, racket ready
   if (p.split > 0) { const s = clamp(p.split / .24, 0, 1); py += Math.sin(s * Math.PI) * .07; spread = .22; }
   const cy = p.cy == null ? 1 : p.cy, reach = -1.2 - clamp((cy - 1) * .75, -.45, .55);    // arm meets the ball's height
   const low = clamp((.8 - cy) / .6, 0, 1);                                   // 0 = waist height, 1 = ball near the floor

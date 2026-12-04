@@ -1,5 +1,5 @@
 // PlayPadel service worker: works offline after the first visit, updates itself on new releases
-const CACHE = 'padel3d-378558eedc';
+const CACHE = 'padel3d-b5969b03ef';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png',
   'three.min.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });

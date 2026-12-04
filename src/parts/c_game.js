@@ -516,29 +516,30 @@ function placeForServe() {
 }
 function moveServeAim(dt) {
   const k = input.keys, sx = S.serveX;
-  const ax = (k.has('arrowright') || k.has('d') ? 1 : 0) - (k.has('arrowleft') || k.has('a') ? 1 : 0) + input.mx;
-  const az = (k.has('arrowdown') || k.has('s') ? 1 : 0) - (k.has('arrowup') || k.has('w') ? 1 : 0) + input.mz;
+  const wasd = mobile;                         // on a keyboard WASD walks the server, arrows aim
+  const ax = (k.has('arrowright') || wasd && k.has('d') ? 1 : 0) - (k.has('arrowleft') || wasd && k.has('a') ? 1 : 0) + input.mx;
+  const az = (k.has('arrowdown') || wasd && k.has('s') ? 1 : 0) - (k.has('arrowup') || wasd && k.has('w') ? 1 : 0) + input.mz;
   const a = S.serveAim; a.x = clamp(a.x + ax * 3.4 * dt, sx > 0 ? -5.2 : .2, sx > 0 ? -.2 : 5.2); a.z = clamp(a.z + az * 3.4 * dt, -7.9, -.9);
   reticle.position.set(a.x, .012, a.z);
 }
 function newPoint() {
   setupServer(); renderBoard(); placeForServe();
   S.phase = 'serveWait'; S.rally.active = false; S.rally.serveState = 0; input.tap = false; S.autoServe = 2.2; S.serveStart = performance.now(); PRO.id = null; $('pwr').classList.remove('on'); document.querySelectorAll('.pb.hot').forEach(b => b.classList.remove('hot'));
-  prompt(S.server === 'Player' ? (mobile ? (pro() ? 'Your serve · move with the stick · hold SERVE, steer the target, release' : stick() ? 'Your serve · tap to bounce, then swipe up' : 'Left thumb places your serve · tap swing') : 'Arrows place your serve · space to serve') : (mobile ? (pro() || stick() ? (S.server === 'Partner' ? PART[career.partner].short + ' serves' : 'Opponents serve') : 'Tap swing when ready') : 'Press space when ready'));
+  prompt(S.server === 'Player' ? (mobile ? (pro() ? 'Your serve · move with the stick · hold SERVE, steer the target, release' : stick() ? 'Your serve · tap to bounce, then swipe up' : 'Left thumb places your serve · tap swing') : 'WASD move · arrows aim · space serve') : (mobile ? (pro() || stick() ? (S.server === 'Partner' ? PART[career.partner].short + ' serves' : 'Opponents serve') : 'Tap swing when ready') : 'Press space when ready'));
 }
 function secondServe() { placeForServe(); S.phase = 'serveWait'; input.tap = false; S.serveStart = performance.now();
   if (S.server === 'Player') prompt(mobile ? (pro() ? 'Second serve · hold SERVE and release' : stick() ? 'Second serve · tap to bounce the ball' : 'Second serve · tap swing') : 'Second serve · space'); else { prompt(''); S.phase = 'aiServe'; S.wait = .9; } }
 function doServe() {
   const srv = players[S.server], team = srv.team, oppSide = team === 'P' ? -1 : 1, s = team === 'P' ? 1 : -1, M = me();
-  if (!(srv.human && (pro() || stick()))) { srv.x = S.serveX * 2.4; srv.z = s * 7.6; }
-  Object.assign(ball, { x: srv.x + (team === 'P' ? .5 : -.5) * (srv.mesh && srv.mesh.lefty ? -1 : 1), y: srv.human && S.tossY ? S.tossY : .75, z: srv.z + (team === 'P' ? -.3 : .3), out: false }); S.tossY = 0; S.toss = null;
+  if (!srv.human) { srv.x = S.serveX * 2.4; srv.z = s * 7.6; }
+  Object.assign(ball, { x: srv.x + (team === 'P' ? .38 : -.38) * (srv.mesh && srv.mesh.lefty ? -1 : 1), y: S.tossY || .75, z: srv.z + (team === 'P' ? -.5 : .5), out: false }); S.tossY = 0; S.toss = null; srv.holdBall = false;
   Object.assign(S.rally, { active: true, lastHit: team, hitter: S.server, bounces: 0, serveState: 1, shots: 0 });
   let tx = -S.serveX * rand(1.2, 4), tz = oppSide * rand(2.2, 6.2), speed = rand(9.5, 12);
   if (srv.human) { tx = S.serveAim.x + rand(-M.serveScatter, M.serveScatter); tz = S.serveAim.z + rand(-M.serveScatter, M.serveScatter); speed = M.serveSpeed + (input.aim.power || 0) * 3; }
   else if (Math.random() < .04 + srv.ai.err * .4) tz = oppSide * rand(7.2, 8);
   launchTo(tx, tz, Math.hypot(tx - ball.x, tz - ball.z) / speed);
   ball.spin = null; ball.spinUsed = true; reticle.visible = false; S.lastKind = 'serve';
-  srv.swing = .32; srv.swingType = 'serve'; sfx('hit'); if (srv.human) buzz(22);
+  if (!(srv.swing > .04)) srv.swing = .32; srv.swingType = 'serve'; sfx('hit'); if (srv.human) buzz(22);
   S.phase = 'rally'; prompt(''); $('legend').classList.add('gone'); trailPts.length = 0; players.Player.target = null; replan();
 }
 function afterRally() {
@@ -639,10 +640,11 @@ function movePlayers(dt) {
     if (S.mode === 'drill' && !p.human) continue;
     const speed = p.human ? M.move * (S.mode === 'match' && pro() ? .78 + .22 * Math.min(1, (S.stamina ?? 1) / .35) : 1) : p.ai.speed;
     const keysMove = p.human && ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'].some(k => input.keys.has(k));
-    const preServe = (pro() || stick()) && (S.phase === 'serveWait' || S.phase === 'aiServe') && !(S.server === 'Player' && PRO.id !== null);
-    if (p.human && ((!S.lvl.auto && !returnAssist()) || input.steer || (stick() && keysMove)) && (S.phase === 'rally' || (preServe && (input.steer || keysMove)))) {
-      const k2 = input.keys; const kx = (k2.has('arrowright') || k2.has('d') ? 1 : 0) - (k2.has('arrowleft') || k2.has('a') ? 1 : 0);
-      const kz = (k2.has('arrowdown') || k2.has('s') ? 1 : 0) - (k2.has('arrowup') || k2.has('w') ? 1 : 0);
+    const deskWalk = p.human && !mobile && S.phase === 'serveWait' && S.server === 'Player' && ['a', 'd', 'w', 's'].some(k => input.keys.has(k));
+    const preServe = ((pro() || stick()) && (S.phase === 'serveWait' || S.phase === 'aiServe') && !(S.server === 'Player' && PRO.id !== null)) || deskWalk;
+    if (p.human && ((!S.lvl.auto && !returnAssist()) || input.steer || (stick() && keysMove) || deskWalk) && (S.phase === 'rally' || (preServe && (input.steer || keysMove)))) {
+      const k2 = input.keys, ar = !deskWalk; const kx = (ar && k2.has('arrowright') || k2.has('d') ? 1 : 0) - (ar && k2.has('arrowleft') || k2.has('a') ? 1 : 0);
+      const kz = (ar && k2.has('arrowdown') || k2.has('s') ? 1 : 0) - (ar && k2.has('arrowup') || k2.has('w') ? 1 : 0);
       let ax = kx + input.mx, az = kz + input.mz; const m = Math.hypot(ax, az); if (m > 1) { ax /= m; az /= m; }
       const ovx = p.vx, ovz = p.vz, a = Math.min(1, dt * ((ax || az) ? 18 : 24)); p.vx += (ax * speed - p.vx) * a; p.vz += (az * speed - p.vz) * a;
       if (settings.assist === '1' && S.hc && S.hc.ttc < .55 && legal('P') && !(isServeReturn() && receiverName() !== 'Player')) { const dx = S.hc.x - p.x, dz = S.hc.z - p.z, d = Math.hypot(dx, dz), want = reachNow() * .55;   // step into the ball
@@ -655,9 +657,9 @@ function movePlayers(dt) {
     } else { p.vx *= .8; p.vz *= .8; }
     p.x = clamp(p.x + p.vx * dt, -COURT_X + .3, COURT_X - .3);
     p.z = p.team === 'P' ? clamp(p.z + p.vz * dt, .5, COURT_Z - .3) : clamp(p.z + p.vz * dt, -COURT_Z + .3, -.5);
-    if (p.human && (pro() || stick()) && (S.phase === 'serveWait' || S.phase === 'aiServe')) {          // free to take position before the serve
+    if (p.human && (pro() || stick() || S.server === 'Player') && (S.phase === 'serveWait' || S.phase === 'aiServe')) {          // free to take position before the serve
       if (S.server === 'Player') { const sx = S.serveX; p.x = sx > 0 ? clamp(p.x, .3, COURT_X - .3) : clamp(p.x, -COURT_X + .3, -.3); p.z = clamp(p.z, 7.1, COURT_Z - .4); }
-      if (input.steer) p.target = [p.x, p.z]; }
+      if (input.steer || deskWalk) p.target = [p.x, p.z]; }
     p.run += Math.hypot(p.vx, p.vz) * dt * 3.2;
     if (p.human && S.stamina !== undefined && S.mode === 'match' && pro()) { const sp = Math.hypot(p.vx, p.vz) / speed;
       if (S.phase === 'rally') S.stamina = clamp(S.stamina - dt * sp * (input.steer ? .075 : .03) * (1.15 - career.attrs.speed * .05) + (sp < .15 ? dt * .05 : 0), 0, 1);
@@ -725,9 +727,9 @@ function update(dt, realDt) {
   { const P = players.Player; if (input.swingT > 0 && S.hc && S.hc.ttc <= .17 && P.swing <= 0 && S.phase === 'rally') { P.swing = .32; P.swingType = S.hc.type; } }
   if (S.phase === 'serveWait') {
     if ((pro() || stick()) && S.server !== 'Player' && (S.autoServe -= realDt) <= 0 && !(stick() && (GS.mode === 'walk' || input.joyId !== null))) input.tap = true;
-    if (input.tap) { input.tap = false; if (S.server === 'Player') { S.phase = 'humanServe'; S.wait = stick() && input.swId !== null ? 4 : .35; } else { S.phase = 'aiServe'; S.wait = .55; prompt(''); } }
-  } else if (S.phase === 'humanServe') { S.wait -= realDt; if (input.swId === null || S.wait <= 0) doServe();
-  } else if (S.phase === 'aiServe') { S.wait -= dt; if (S.wait <= 0) doServe(); }
+    if (input.tap) { input.tap = false; if (S.server === 'Player') { S.phase = 'humanServe'; S.wait = stick() && input.swId !== null ? 4 : .35; if (!stick() || input.swId === null) S.toss = { t: 0, auto: true }; } else { S.phase = 'aiServe'; S.wait = .55; prompt(''); } }
+  } else if (S.phase === 'humanServe') { S.wait -= realDt; if (!(S.toss && S.toss.auto) && (input.swId === null || S.wait <= 0)) doServe();
+  } else if (S.phase === 'aiServe') { S.wait -= dt; if (S.wait <= 0 && !S.toss) S.toss = { t: 0, auto: true }; }
   if (S.mode === 'drill') drillTick(dt, realDt);
   if (['rally', 'after', 'between', 'over', 'drillWait'].includes(S.phase)) {
     acc += dt; while (acc >= STEP) { acc -= STEP; const evs = []; stepBall(ball, STEP, evs); if (evs.length) { rules(evs); if (evs.some(e => e.t !== 'cross')) replan(); }
@@ -740,14 +742,18 @@ function update(dt, realDt) {
   else if (S.phase === 'over') { S.wait -= realDt; if (S.wait <= 0) { S.phase = 'done'; S.mode === 'drill' ? finishDrill() : finishMatch(); } }
   if (S.phase === 'serveWait' && S.server === 'Player' && (!pro() || PRO.id !== null)) moveServeAim(realDt);
   if (['serveWait', 'aiServe', 'humanServe'].includes(S.phase)) {
-    const srv = players[S.server], t = performance.now() / 1000;
-    let y = srv.human && stick() ? .95 + Math.sin(t * 2) * .02 : .25 + Math.abs(Math.sin(t * 3.2)) * .75;     // simple mode: ball held at the hip until you tap
-    if (S.toss && srv.human) { const T = S.toss.t += realDt;
+    const srv = players[S.server], t = performance.now() / 1000, rs = (srv.team === 'P' ? 1 : -1) * (srv.mesh && srv.mesh.lefty ? -1 : 1), fw = srv.team === 'P' ? -1 : 1;
+    let y = .9 + Math.sin(t * 2) * .015, lat = -.3, fo = .34, fire = false;          // ball held in the free hand, not the racket hand
+    if (S.toss) { const T = S.toss.t += srv.human ? realDt : dt, k = clamp(T / .3, 0, 1); lat = lerp(-.3, .38, k); fo = lerp(.34, .5, k);   // dropped in front, on the racket side
       if (T < .43) y = Math.max(.06, .95 - 4.905 * T * T);                                      // drop
       else { const tb = T - .43; y = .06 + 4.0 * tb - 4.905 * tb * tb; if (!S.toss.b) { S.toss.b = 1; sfx('bounce', .6); }   // bounce up to about waist height
         if (S.toss.queued && tb > .25) { const q = S.toss.queued; S.toss.queued = null; simpleServe(q[0], q[1], q[2]); }
-        if (y < .06 && tb > .5) { S.toss = null; y = .95; prompt('Tap to bounce again'); } } }
-    Object.assign(ball, { x: srv.x + (srv.team === 'P' ? .5 : -.5) * (srv.mesh && srv.mesh.lefty ? -1 : 1), z: srv.z + (srv.team === 'P' ? -.3 : .3), y, vx: 0, vy: 0, vz: 0, out: false });
+        if (S.toss.auto && tb > .1 && !S.toss.sw) { S.toss.sw = 1; srv.swing = .32; srv.swingType = 'serve'; }     // start the underhand swing as the ball comes up
+        if (S.toss.auto && tb >= .3) fire = true;
+        if (!S.toss.auto && y < .06 && tb > .5) { S.toss = null; y = .9; prompt('Tap to bounce again'); } } }
+    srv.holdBall = !(srv.swing > 0);                                  // racket stays low through the bounce until the swing
+    Object.assign(ball, { x: srv.x + rs * lat, z: srv.z + fw * fo, y, vx: 0, vy: 0, vz: 0, out: false });
+    if (fire) { S.tossY = y; doServe(); }
   }
 }
 function draw(dt) {

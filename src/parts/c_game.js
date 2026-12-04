@@ -223,7 +223,7 @@ function rules(evs) {
       else if (e.t === 'net') serveAware('Fault · serve in the net', 'Into the net');
     } else if (e.t === 'floor') {
       if (side === r.lastHit) serveAware('Fault · serve did not clear the net', 'Into the net');
-      else { r.bounces++;
+      else { r.bounces++; r.bounceT = S.simT;
         if (r.serveState === 1) { if (inBox(ball)) r.serveState = 2; else { endRally(null, 'Fault · outside the service box', true); continue; } }
         if (r.bounces >= 2) pointLast(r.serveState === 2 ? 'Ace!' : S.lastKind === 'drop' ? 'Drop shot winner' : S.lastKind === 'bandeja' ? 'Bandeja winner' : S.lastKind === 'vibora' ? 'Víbora winner' : S.lastKind === 'chiquita' ? 'Chiquita winner' : 'Double bounce'); }
     } else if (e.t === 'wall') {
@@ -236,6 +236,27 @@ function rules(evs) {
   }
 }
 function legal(team) { const r = S.rally; return r.active && r.lastHit !== team && sideOf(ball.z) === team && r.serveState !== 1 && r.bounces < 2 && !ball.out; }
+// Padel serve rules: only the player diagonally opposite the server returns the serve, and only after it bounces.
+// The receiver is the player on the receiving team standing on the side of the target service box.
+function receiverName() {
+  const srvTeam = players[S.server] ? players[S.server].team : 'P', boxSide = -S.serveX;
+  const names = srvTeam === 'P' ? ['CPU Left', 'CPU Right'] : ['Player', 'Partner'];
+  return names.find(n => Math.sign(players[n].home[0]) === Math.sign(boxSide)) || names[0];
+}
+const isServeReturn = () => S.rally.active && S.rally.shots === 0 && S.rally.serveState > 0;
+// After a bounce the ball has to come up off the floor before anyone can strike it (no hitting it on the floor).
+// After a bounce, play the ball as a real player would: once it has risen to about knee-to-waist height,
+// or on its way down if it stays low (drop shots) — never straight off the floor.
+const offFloor = () => {
+  const r = S.rally; if (r.bounces < 1) return true;
+  if (S.simT - (r.bounceT || 0) < .07 || ball.y < .14) return false;
+  return ball.y >= .5 || ball.vy < 0 || Math.abs(ball.z) > COURT_Z - .6;   // near the back glass: take it when you can
+};
+function canHit(who) {
+  const p = players[who]; if (!legal(p.team)) return false;
+  if (isServeReturn() && who !== receiverName()) return false;
+  return offFloor();
+}
 function inReach(p, reach) { const dx = ball.x - p.x, dz = ball.z - p.z; return dx * dx + dz * dz < reach * reach && ball.y < (Math.abs(p.z) < 7 ? 2.9 : 2.5); }
 
 // ------------------------------------------------------------------ scoring
@@ -483,7 +504,8 @@ function placeForServe() {
   for (const [k, p] of Object.entries(players)) {
     if (k === S.server) p.target = [sx * 2.4, s * 7.6];
     else if (p.team === team) p.target = [-sx * 2.4, s * 3.6];
-    else p.target = [p.home[0], p.home[1] * 1.02];
+    else { const zs = Math.sign(p.home[1]), rcv = k === receiverName();
+      p.target = rcv ? [-sx * 2.7, zs * 9.0] : [sx * 2.4, zs * 6.6]; }
   }
   const oppSide = team === 'P' ? -1 : 1;
   boxHL.position.set(-sx * COURT_X / 2, .006, oppSide * SVC_Z / 2); boxHL.visible = true;
@@ -575,7 +597,7 @@ function plan() {
     if (!p.human && p.react > 0) continue;                       // still reacting to the last shot
     const s = p.team === 'P' ? 1 : -1;
     if (incoming === p.team && contact) {
-      const mine = S.mode === 'drill' ? true : p.team === 'P' ? contact.x * p.sideSign > (p.human ? -.3 : (S.lvl.auto ? 0 : -.3)) : (contact.x >= 0) === (p.zone[0] >= 0);
+      const mine = S.mode === 'drill' ? true : isServeReturn() ? k === receiverName() : p.team === 'P' ? contact.x * p.sideSign > (p.human ? -.3 : (S.lvl.auto ? 0 : -.3)) : (contact.x >= 0) === (p.zone[0] >= 0);
       if (mine) { p.target = [clamp(contact.x - (p.team === 'P' ? -.25 : .25), -4.6, 4.6), clamp(contact.z + s * .25, s > 0 ? 1.2 : -9.6, s > 0 ? 9.6 : -1.2)]; continue; }
       const mate = teammate(k);                                  // partner of the player taking it: stay level, cover the middle
       p.target = [clamp(p.home[0] * .75 + shadeFor(p), -4, 4), S.lastKind === 'lob' ? s * 8.2 : clamp(Math.abs(mate.z), 4, 8.4) * s]; continue;
@@ -598,7 +620,7 @@ function reachNow() { return me().reach + (settings.assist === '1' ? .1 : 0); }
 const LEAD = .1;      // press this long before the ball reaches you for a perfect hit
 function computeHumanContact() {
   const r = S.rally, P = players.Player;
-  if (!(r.active && r.lastHit === 'C' && S.phase === 'rally')) { S.hc = null; return; }
+  if (!(r.active && r.lastHit === 'C' && S.phase === 'rally') || (isServeReturn() && receiverName() !== 'Player')) { S.hc = null; return; }
   const b = { ...ball }, reach = reachNow(); let best = null, bounced = r.bounces;
   for (let t = 0; t < 1.2; t += 1 / 60) { const evs = []; stepBall(b, 1 / 60, evs); for (const e of evs) if (e.t === 'floor' && sideOf(b.z) === 'P') bounced++;
     if (bounced >= 2) break;
@@ -620,7 +642,7 @@ function movePlayers(dt) {
       const kz = (k2.has('arrowdown') || k2.has('s') ? 1 : 0) - (k2.has('arrowup') || k2.has('w') ? 1 : 0);
       let ax = kx + input.mx, az = kz + input.mz; const m = Math.hypot(ax, az); if (m > 1) { ax /= m; az /= m; }
       const ovx = p.vx, ovz = p.vz, a = Math.min(1, dt * ((ax || az) ? 18 : 24)); p.vx += (ax * speed - p.vx) * a; p.vz += (az * speed - p.vz) * a;
-      if (settings.assist === '1' && S.hc && S.hc.ttc < .55 && legal('P')) { const dx = S.hc.x - p.x, dz = S.hc.z - p.z, d = Math.hypot(dx, dz), want = reachNow() * .55;   // step into the ball
+      if (settings.assist === '1' && S.hc && S.hc.ttc < .55 && legal('P') && !(isServeReturn() && receiverName() !== 'Player')) { const dx = S.hc.x - p.x, dz = S.hc.z - p.z, d = Math.hypot(dx, dz), want = reachNow() * .55;   // step into the ball
         if (d > want) { const pull = Math.min(speed * .7, (d - want) / Math.max(.12, S.hc.ttc)); p.vx += (dx / d * pull - p.vx) * .25; p.vz += (dz / d * pull - p.vz) * .25; } }
       if (Math.hypot(ovx - p.vx, ovz - p.vz) > 6 && (p.squeak = (p.squeak || 0) - 1) < 0) { sfx('squeak', .8); p.squeak = 25; }
     } else if (p.target) {
@@ -648,10 +670,12 @@ function movePlayers(dt) {
 function tryHits() {
   if (!S.rally.active) return;
   const hum = players.Player;
-  if (input.swingT > 0 && legal('P') && inReach(hum, reachNow())) { input.swingT = 0; shot('Player', { ...input.aim, quality: input.quality || 'good' }); return; }
+  if (input.swingT > 0 && legal('P') && isServeReturn() && receiverName() !== 'Player' && inReach(hum, reachNow())) {   // not your serve to return
+    input.swingT = 0; const el = $('shotTag'); el.textContent = "Partner's return"; el.style.color = '#ffb347'; el.classList.add('show'); clearTimeout(shotTag.t); shotTag.t = setTimeout(() => el.classList.remove('show'), 900); }
+  if (input.swingT > 0 && canHit('Player') && inReach(hum, reachNow())) { input.swingT = 0; shot('Player', { ...input.aim, quality: input.quality || 'good' }); return; }
   if (S.mode === 'drill') return;
   for (const k of ['Partner', 'CPU Left', 'CPU Right']) {
-    const p = players[k]; if (p.cool > 0 || !legal(p.team)) continue;
+    const p = players[k]; if (p.cool > 0 || !canHit(k)) continue;
     if (S.rally.bounces === 0 && Math.abs(ball.z) > 5.2 && !(ball.y > 1.9)) continue;
     if (inReach(p, p.ai.reach)) {
       const fast = Math.hypot(ball.vx, ball.vz) > 15 || /smash|kick/.test(S.lastKind);

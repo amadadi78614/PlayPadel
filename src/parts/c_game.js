@@ -45,7 +45,7 @@ function configureAI(ctx) {
 }
 
 // ------------------------------------------------------------------ ball physics (pure)
-function glassE(b) { return b.spin === 'slice' || b.spin === 'drop' ? .45 : b.spin === 'vibora' ? .5 : b.spin === 'kick' ? .9 : .6; }
+function glassE(b) { return b.spin === 'slice' || b.spin === 'drop' ? .5 : b.spin === 'vibora' ? .55 : b.spin === 'kick' ? .9 : .7; }
 function stepBall(b, dt, evs) {
   const pz = b.z;
   b.vy -= G * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
@@ -319,7 +319,8 @@ function swingStart() {
   const P = players.Player; if (input.swingT > 0 || P.swing > .2) return;      // already mid-swing
   const c = S.hc; let q = 'good', win = .3;
   if (c) { const d = c.ttc - LEAD; q = Math.abs(d) <= .06 ? 'perfect' : (d > .2 ? 'early' : d < -.07 ? 'late' : 'good');
-    if (c.ttc > .8) { P.swing = .32; P.swingType = c.type; input.swingT = 0; shotTag('', 'P', 'early'); $('shotTag').textContent = 'Too early'; return; }
+    if (c.ttc > 1.3) { P.swing = .32; P.swingType = c.type; input.swingT = 0; shotTag('', 'P', 'early'); $('shotTag').textContent = 'Too early'; return; }
+    if (c.ttc > .8) q = 'good';                                  // swiped well ahead: buffer it and play it on time (a clean, normal shot)
     win = c.ttc + .15; }
   else if (legal('P') && inReach(P, reachNow())) q = 'late';
   input.quality = q; input.swingT = win; input.delta = c ? c.ttc - LEAD : -.2;
@@ -371,6 +372,7 @@ for (const b of document.querySelectorAll('.pb')) {
 //   press and hold, then drag = move your player yourself (auto-run takes over again when you let go)
 const GS = { id: null, t0: 0, x0: 0, y0: 0, mode: null, ax: 0, ay: 0 };
 function aimFromFlick(dx, dy, ms) {
+  const k = 390 / clamp(Math.min(innerWidth, innerHeight), 320, 900); dx *= k; dy *= k;   // normalise to a 390px-wide phone
   const len = Math.hypot(dx, dy), speed = len / Math.max(ms, 16);
   if (dy > 22 && dy > Math.abs(dx) * .6) return { x: clamp(dx / 100, -1, 1), power: 0, kind: 'lob' };
   const ang = Math.atan2(dx, Math.max(-dy, 1));                     // 0 = straight at the opponents

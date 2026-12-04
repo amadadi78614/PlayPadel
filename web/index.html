@@ -213,7 +213,8 @@ button { font-family: inherit; }
   .card.toss .toss-coin { grid-area: coin; } .card.toss .h2 { grid-area: title; } .card.toss #tossText { grid-area: text; }
   .card.toss .opts { grid-area: opts; } .card.toss .note { grid-area: note; } .card.toss #btnStart { grid-area: btn; }
   .card.home { width: min(980px, 100%); grid-template-columns: 1fr 1.25fr; align-items: start; gap: 12px 22px;
-    grid-template-areas: "brand tiles" "profile tiles" "prefs tiles" "rot tiles"; }
+    grid-template-areas: "brand tiles" "strip tiles" "profile tiles" "prefs tiles" "rot tiles"; }
+  .card.home .s4strip { grid-area: strip; margin: 0; }
   .card.home .brand { grid-area: brand; font-size: clamp(38px, 10vh, 56px); } .card.home .profile { grid-area: profile; }
   .card.home .tiles { grid-area: tiles; } .card.home .tile { padding: 10px 12px; } .card.home .tile b { font-size: 19px; } .card.home .prefs { grid-area: prefs; } .card.home #rotate { grid-area: rot; }
 }
@@ -294,6 +295,36 @@ body.stick #prompt { white-space: normal; text-align: center; width: 90vw; font-
 #dbg { position: fixed; left: 4px; bottom: 4px; z-index: 20; margin: 0; max-width: 98vw; white-space: pre-wrap; font: 600 10px/1.25 monospace; color: #d8f23a; background: #000c; padding: 4px 6px; border-radius: 4px; pointer-events: none; }
 #chal { position: absolute; left: 50%; transform: translateX(-50%); top: calc(14px + env(safe-area-inset-top, 0px)); max-width: 60vw; text-align: center; font: 800 13px var(--display); letter-spacing: .06em; color: var(--night); background: var(--gold); border-radius: 999px; padding: 5px 12px; pointer-events: none; box-shadow: 0 4px 12px #0007; }
 @media (orientation: portrait) { #chal { top: auto; bottom: calc(235px + env(safe-area-inset-bottom, 0px)); max-width: 92vw; } }
+.cloudsave { margin: 14px 0 4px; padding: 14px; border: 1px solid #ffffff22; border-radius: 14px; background: #ffffff08; display: grid; gap: 8px; }
+.cloudsave .codebox { font: 800 26px/1.1 ui-monospace, Menlo, monospace; letter-spacing: .12em; color: #ffd166; padding: 10px 12px; border-radius: 10px; background: #00000040; text-align: center; user-select: all; }
+.cloudsave .codebox.empty { font: 600 14px/1.4 system-ui, sans-serif; letter-spacing: 0; color: var(--muted, #9aa); }
+.cloudsave input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid #ffffff33; background: #0a1120; color: #fff; font: 700 16px ui-monospace, Menlo, monospace; text-transform: uppercase; }
+#pP.bump, #pC.bump, #gP.bump, #gC.bump { animation: scorebump .42s cubic-bezier(.22,1,.36,1); }
+@keyframes scorebump { 0% { transform: scale(1); } 35% { transform: scale(1.45); color: #ffd166; } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { #pP.bump, #pC.bump, #gP.bump, #gC.bump { animation: none; } }
+.s4strip { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; padding: 8px 12px; border-radius: 12px; border: 1px solid #ffd16655; background: linear-gradient(90deg, #ffd1661f, #ff4d2e14); color: #fff; text-decoration: none; font-size: 13px; }
+.s4strip i { width: 8px; height: 8px; border-radius: 50%; background: #ff4d2e; box-shadow: 0 0 0 0 #ff4d2e88; animation: s4ping 1.6s ease-out infinite; flex: 0 0 auto; }
+.s4strip span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.s4strip em { font-style: normal; font-weight: 800; color: #ffd166; white-space: nowrap; }
+@keyframes s4ping { to { box-shadow: 0 0 0 9px #ff4d2e00; } }
+@media (prefers-reduced-motion: reduce) { .s4strip i { animation: none; } }
+/* Home fits one screen: compact spacing, no sideways overflow */
+.card.home > *, .card.home .tiles > * { min-width: 0; }
+.card.home { gap: 10px; }
+.card.home .brand { font-size: clamp(34px, 8vw, 60px); }
+.card.home .tiles { gap: 8px; }
+.card.home .tile { padding: 11px 12px; gap: 3px; }
+.card.home .tile b { font-size: clamp(14px, 4vw, 21px); letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.home .tile span { font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card.home .profile { padding: 10px 12px; }
+@media (max-height: 900px) and (orientation: portrait) { .card.home .tile span:not(.badge) { -webkit-line-clamp: 1; } .card.home #rotate { display: none; } }
+@media (max-height: 540px) and (min-width: 640px) {
+  .card.home .brand { font-size: clamp(28px, 9vh, 46px); }
+  .card.home .tile { padding: 7px 10px; } .card.home .tile b { font-size: 17px; }
+  .card.home .tile span:not(.badge) { -webkit-line-clamp: 1; }
+  .card.home .s4strip { font-size: 12px; padding: 6px 10px; }
+  .card.home .profile { padding: 8px 10px; }
+}
 </style>
 
 <div id="stage" aria-label="Padel court"></div>
@@ -339,6 +370,7 @@ body.stick #prompt { white-space: normal; text-align: center; width: 90vw; font-
 <div class="overlay" id="home">
   <div class="card home">
     <h1 class="brand">Play<br><em>Padel</em></h1>
+    <a class="s4strip online-only" hidden href="https://www.lowveldpadel.co.za/register?event=mens-franchise" target="_blank" rel="noopener"><i></i><span><b>Men's League Season 4</b> · registration open</span><em>Register →</em></a>
     <div class="profile">
       <div class="avatar" id="homeAvatar">Y</div>
       <div style="min-width:0">
@@ -444,6 +476,14 @@ body.stick #prompt { white-space: normal; text-align: center; width: 90vw; font-
       <span class="lab">Umpire voice</span><div class="seg" id="optVoice" data-key="voice"><button data-v="1">On</button><button data-v="0">Off</button></div>
       <span class="lab">Camera</span><div class="seg" id="optCam" data-key="cam"><button data-v="behind">Behind player</button><button data-v="tv">Broadcast</button><button data-v="high">High</button></div>
       <span class="lab">Graphics</span><div class="seg" id="optQuality" data-key="quality"><button data-v="auto">Auto</button><button data-v="high">High</button><button data-v="medium">Medium</button><button data-v="low">Low</button></div>
+    </div>
+    <div class="cloudsave online-only" hidden>
+      <p class="eyebrow">Cloud save</p>
+      <p class="sub">Your career is saved online. To play on a new phone, open PlayPadel there, go to Settings and enter this code.</p>
+      <div class="codebox" id="restoreCodeShow">Connect to the internet to get your code</div>
+      <label class="lab" for="restoreCodeIn">Moving from another phone? Enter its code</label>
+      <div class="row2" style="gap:8px"><input id="restoreCodeIn" maxlength="9" autocomplete="off" autocapitalize="characters" placeholder="ABCD-2345"><button class="btn small" id="restoreGo">Restore</button></div>
+      <p class="sub" id="restoreMsg" role="status"></p>
     </div>
     <ul class="rules">
       <li><b>Simple</b> (default): <b>left thumb</b> runs your player (a stick appears where you touch); <b>right thumb swipes</b> to hit. Swipe up towards where you want the ball to go; a hard flick hits a power drive. <b>Short, soft swipe</b> = drop shot (chiquita from the back). <b>Swipe down</b> = lob. <b>Tap</b> = safe shot. On a <b>high ball</b>: straight swipe = <b>bandeja</b>, hard straight flick = <b>smash</b>, <b>angled swipe (about 45°, left or right) = víbora</b>. Swipe as the ring closes for a Perfect hit. When the SUPER bar is full, a hard flick fires a <b>super shot</b>. <b>Serve</b>: move with the left thumb, tap the right side to bounce the ball, then swipe up (angle it to aim at the T or wide).</li>
@@ -552,7 +592,7 @@ body.stick #prompt { white-space: normal; text-align: center; width: 90vw; font-
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script src="three.min.js"></script>
 <script>
 (() => {
 'use strict';
@@ -1459,7 +1499,9 @@ function setupServer() {
 
 // ------------------------------------------------------------------ HUD
 function renderBoard() {
-  const [a, b] = scoreText(); $('pP').textContent = a; $('pC').textContent = b; $('gP').textContent = S.gP; $('gC').textContent = S.gC;
+  const [a, b] = scoreText();
+  // Score pop: the number that changed bumps briefly (CSS .bump, off for reduced motion)
+  for (const [id, v] of [['pP', a], ['pC', b], ['gP', S.gP], ['gC', S.gC]]) { const el = $(id); if (el.textContent !== String(v)) { el.textContent = v; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } }
   const team = players[S.server].team; $('srvP').classList.toggle('on', team === 'P'); $('srvC').classList.toggle('on', team === 'C');
   $('tbtag').hidden = !S.tie;
   try { scoreboardDraw(a, b, S.gP, S.gC, team, S.tie); } catch (e) {}
@@ -2105,11 +2147,11 @@ $('lbWeek').addEventListener('click', () => setLbTab('week')); $('lbAll').addEve
 function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders'); loadLeaders(); }
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '4197400', APP_VERSION = '0.9-beta+' + BUILD;
-const SB_URL = 'https://eqyiqkllhqjswqrfqwdp.supabase.co', SB_KEY = 'sb_publishable_oeEGuYG6i3AcHT1Sen6wFQ_zLC0O54U';
+const BUILD = '84e6f1a', APP_VERSION = '0.9-beta+' + BUILD;
+const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
-const online = { on: !EMBEDDED, id: null, secret: null, sig: '', busy: false };
+const online = { on: !EMBEDDED, id: null, secret: null, code: null, sig: '', saveSig: '', busy: false };
 const COUNTRIES = [['', 'Not set'], ['ZA', 'South Africa'], ['ES', 'Spain'], ['AR', 'Argentina'], ['IT', 'Italy'], ['SE', 'Sweden'], ['GB', 'United Kingdom'], ['PT', 'Portugal'], ['FR', 'France'],
   ['MX', 'Mexico'], ['AE', 'UAE'], ['SA', 'Saudi Arabia'], ['QA', 'Qatar'], ['KW', 'Kuwait'], ['EG', 'Egypt'], ['NL', 'Netherlands'], ['BE', 'Belgium'], ['DE', 'Germany'], ['FI', 'Finland'],
   ['DK', 'Denmark'], ['NO', 'Norway'], ['US', 'United States'], ['BR', 'Brazil'], ['CL', 'Chile'], ['UY', 'Uruguay'], ['PY', 'Paraguay'], ['AU', 'Australia'], ['IN', 'India'], ['PK', 'Pakistan'],
@@ -2119,31 +2161,54 @@ async function sb(path, body) {
   const r = await fetch(SB_URL + path, { method: body ? 'POST' : 'GET', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   if (!r.ok) throw new Error('HTTP ' + r.status); const t = await r.text(); return t ? JSON.parse(t) : null;
 }
+function newSecret() { const b = new Uint8Array(24); crypto.getRandomValues(b); return [...b].map(x => x.toString(16).padStart(2, '0')).join(''); }
+function saveOnlineKeys() { store.set('online2', JSON.stringify({ id: online.id, secret: online.secret, code: online.code })); }
 async function onlineInit() {
   if (!online.on) return;
-  try { const s = JSON.parse(store.get('online', 'null')); if (s && s.id && s.secret) { online.id = s.id; online.secret = s.secret; } } catch (e) {}
+  try { const s = JSON.parse(store.get('online2', 'null')); if (s && s.id && s.secret) { online.id = s.id; online.secret = s.secret; online.code = s.code || null; } } catch (e) {}
   if (!online.id) {
-    const b = new Uint8Array(24); crypto.getRandomValues(b); const secret = [...b].map(x => x.toString(16).padStart(2, '0')).join('');
-    try { const id = await sb('/rest/v1/rpc/register_player', { p_secret: secret, p_name: career.name || 'Player', p_country: career.country || '', p_platform: PLATFORM, p_version: APP_VERSION });
-      online.id = id; online.secret = secret; store.set('online', JSON.stringify({ id, secret })); } catch (e) { return; }
+    const secret = newSecret();
+    try { const r = await sb('/rest/v1/rpc/game_register', { p_secret: secret, p_name: career.name || 'Player', p_country: career.country || '', p_platform: PLATFORM, p_version: APP_VERSION });
+      online.id = r.id; online.code = r.code; online.secret = secret; saveOnlineKeys(); } catch (e) { return; }
   }
   pushOnline(); renderOnlineBits();
 }
+// Sends leaderboard numbers and the full career (cloud save) when either has changed.
 function pushOnline() {
   if (!online.on || !online.id || online.busy) return;
   const row = { name: career.name || 'Player', country: career.country || '', shirt: career.look.shirt, level: career.level, titles: career.titles, wins: career.record.w, losses: career.record.l,
     pts: careerPoints(career), week_key: career.week.key || null, week_xp: career.week.xp, partner: PART[career.partner].short, platform: PLATFORM, app_version: APP_VERSION };
-  const sig = JSON.stringify(row); if (sig === online.sig) return;
+  const sig = JSON.stringify(row), saveJson = JSON.stringify(career), saveChanged = saveJson !== online.saveSig;
+  if (sig === online.sig && !saveChanged) return;
   online.busy = true;
-  sb('/rest/v1/rpc/update_player', { p_id: online.id, p_secret: online.secret, p_data: row }).then(() => { online.sig = sig; })
-    .catch(() => {}).finally(() => { online.busy = false; });
+  sb('/rest/v1/rpc/game_update', { p_id: online.id, p_secret: online.secret, p_data: row, p_save: saveChanged ? career : null })
+    .then(() => { online.sig = sig; online.saveSig = saveJson; online.synced = true; })
+    .catch(() => { online.synced = false; }).finally(() => { online.busy = false; renderOnlineBits(); });
+}
+// Move a career from another phone using its restore code.
+async function restoreFromCode(code) {
+  const secret = newSecret();
+  const r = await sb('/rest/v1/rpc/game_restore', { p_code: code, p_new_secret: secret });
+  if (!r || !r.id) throw new Error('Code not found');
+  online.id = r.id; online.code = r.code; online.secret = secret; online.sig = ''; online.saveSig = ''; saveOnlineKeys();
+  if (r.save) { career = migrate(r.save); store.set('career', JSON.stringify(career)); online.saveSig = JSON.stringify(career); }
+  return true;
 }
 async function loadOnlineLeaders() {
   const cols = 'id,name,country,shirt,level,titles,wins,losses,pts,week_key,week_xp,partner';
-  const [all, week] = await Promise.all([sb(`/rest/v1/players?select=${cols}&order=pts.desc&limit=100`), sb(`/rest/v1/players?select=${cols}&week_key=eq.${weekKey()}&order=week_xp.desc&limit=100`)]);
+  const [all, week] = await Promise.all([sb(`/rest/v1/game_players?select=${cols}&order=pts.desc&limit=100`), sb(`/rest/v1/game_players?select=${cols}&week_key=eq.${weekKey()}&order=week_xp.desc&limit=100`)]);
   const seen = new Map(); for (const r of [...(all || []), ...(week || [])]) seen.set(r.id, r);
   return [...seen.values()].map(r => ({ id: r.id, name: r.name, country: r.country, shirt: r.shirt, level: r.level, titles: r.titles, w: r.wins, l: r.losses, pts: r.pts, weekKey: r.week_key, weekXp: r.week_xp, partner: r.partner }));
 }
+$('restoreGo').addEventListener('click', async () => {
+  const code = $('restoreCodeIn').value.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  if (code.length !== 8) { $('restoreMsg').textContent = 'The code has 8 letters and numbers, like ABCD-2345.'; return; }
+  if (!confirm('Replace the career on this phone with the saved career for code ' + code.slice(0, 4) + '-' + code.slice(4) + '?')) return;
+  $('restoreGo').disabled = true; $('restoreMsg').textContent = 'Restoring…';
+  try { await restoreFromCode(code); $('restoreMsg').textContent = 'Done. Your career is back.'; $('restoreCodeIn').value = ''; renderOnlineBits(); if (typeof renderHome === 'function') renderHome(); }
+  catch (e) { $('restoreMsg').textContent = 'That code was not found. Check it and try again.'; }
+  $('restoreGo').disabled = false;
+});
 // feedback
 let fbRating = 0;
 function showFeedback() {
@@ -2154,7 +2219,7 @@ $('fbStars').addEventListener('click', e => { const b = e.target.closest('button
 $('fbSend').addEventListener('click', async () => {
   const msg = $('fbText').value.trim(); if (!msg) { $('fbMsg').textContent = 'Write a few words first: what felt good, what felt wrong.'; return; }
   $('fbSend').disabled = true; $('fbMsg').textContent = 'Sending…';
-  try { await sb('/rest/v1/rpc/send_feedback', { p_id: online.id, p_secret: online.secret, p_rating: fbRating || null, p_message: msg.slice(0, 2000), p_platform: PLATFORM, p_version: APP_VERSION,
+  try { await sb('/rest/v1/rpc/game_feedback_send', { p_id: online.id, p_secret: online.secret, p_rating: fbRating || null, p_message: msg.slice(0, 2000), p_platform: PLATFORM, p_version: APP_VERSION,
       p_device: (navigator.userAgent || '').slice(0, 200) });
     $('fbMsg').textContent = 'Thanks! Your feedback was sent.'; $('fbText').value = ''; fbRating = 0; renderStars(); }
   catch (e) { $('fbMsg').textContent = 'Could not send. Check your internet connection and try again.'; }
@@ -2162,7 +2227,8 @@ $('fbSend').addEventListener('click', async () => {
 });
 function renderOnlineBits() {
   document.querySelectorAll('.online-only').forEach(el => { el.hidden = !online.on; });
-  const el = $('saveState'); if (el && online.on) el.textContent = online.id ? 'Saved on this phone · ranked online' : 'Saved on this phone';
+  const el = $('saveState'); if (el && online.on) el.textContent = online.id ? (online.synced === false ? 'Saved on this phone · cloud sync pending' : 'Saved to the cloud · ranked online') : 'Saved on this phone';
+  const cd = $('restoreCodeShow'); if (cd) { cd.textContent = online.code ? online.code.slice(0, 4) + '-' + online.code.slice(4) : 'Connect to the internet to get your code'; cd.classList.toggle('empty', !online.code); }
   $('verTag').textContent = 'v' + APP_VERSION + (online.on ? ' · ' + PLATFORM : '');
 }
 
@@ -2204,7 +2270,7 @@ async function diagSend(reason) {
   const rep = { b: BUILD, r: reason, ua: navigator.userAgent, scr: [innerWidth, innerHeight, devicePixelRatio], tp: navigator.maxTouchPoints, std, ctl: settings.controls, cam: settings.cam, auto: settings.auto, assist: settings.assist,
     hand: career.look.hand, c: DIAG.c, steerT: +DIAG.steerT.toFixed(2), steerDist: +DIAG.steerDist.toFixed(2), me: P ? [+P.x.toFixed(2), +P.z.toFixed(2)] : null, q: qLevel, ev: DIAG.ev };
   let msg = 'DIAG ' + JSON.stringify(rep); while (msg.length > 7900 && rep.ev.length) { rep.ev.shift(); msg = 'DIAG ' + JSON.stringify(rep); }
-  try { await sb('/rest/v1/rpc/send_feedback', { p_id: online.id, p_secret: online.secret, p_rating: null, p_message: msg, p_platform: PLATFORM, p_version: APP_VERSION, p_device: (navigator.userAgent || '').slice(0, 300) }); return true; } catch (e) { return false; }
+  try { await sb('/rest/v1/rpc/game_feedback_send', { p_id: online.id, p_secret: online.secret, p_rating: null, p_message: msg, p_platform: PLATFORM, p_version: APP_VERSION, p_device: (navigator.userAgent || '').slice(0, 300) }); return true; } catch (e) { return false; }
 }
 
 // ------------------------------------------------------------------ opponents + tournaments

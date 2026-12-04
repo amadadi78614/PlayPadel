@@ -278,7 +278,9 @@ function setupServer() {
 
 // ------------------------------------------------------------------ HUD
 function renderBoard() {
-  const [a, b] = scoreText(); $('pP').textContent = a; $('pC').textContent = b; $('gP').textContent = S.gP; $('gC').textContent = S.gC;
+  const [a, b] = scoreText();
+  // Score pop: the number that changed bumps briefly (CSS .bump, off for reduced motion)
+  for (const [id, v] of [['pP', a], ['pC', b], ['gP', S.gP], ['gC', S.gC]]) { const el = $(id); if (el.textContent !== String(v)) { el.textContent = v; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } }
   const team = players[S.server].team; $('srvP').classList.toggle('on', team === 'P'); $('srvC').classList.toggle('on', team === 'C');
   $('tbtag').hidden = !S.tie;
   try { scoreboardDraw(a, b, S.gP, S.gC, team, S.tie); } catch (e) {}

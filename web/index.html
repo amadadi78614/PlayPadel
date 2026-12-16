@@ -234,7 +234,8 @@ button { font-family: inherit; }
 #legend b { color: var(--ball); font-weight: 800; }
 #legend { font-size: 11px; gap: 2px; padding: 5px 9px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); left: 50%; right: auto; transform: translateX(-50%); }
 #legend.gone { opacity: 0; visibility: hidden; transition: opacity .4s, visibility 0s .4s; }
-#hud:has(#call.show) #legend { opacity: 0; visibility: hidden; }   /* never draw the guide under the match banner */
+#hud:has(#call.show) #legend { opacity: 0; visibility: hidden; }
+#hud:has(#call.show) #meters { opacity: 0; transition: opacity .2s; }   /* never draw the guide under the match banner */
 @media (pointer: coarse) { body.stick #legend { display: grid; } body.stick #swing, body.stick .shotbtn { display: none !important; } body.stick #joy:not(.active) { opacity: .4; } body.stick #joy span { display: none; } }
 body.stick #joy.active { display: grid !important; opacity: .85; }
 .stars button { font-size: 22px; padding: 4px 10px; color: var(--muted); }
@@ -488,6 +489,7 @@ body.stick #prompt { white-space: normal; text-align: center; width: 90vw; font-
       <span class="lab">Bounce marker</span><div class="seg" id="optRing" data-key="ring"><button data-v="1">On</button><button data-v="0">Off</button></div>
       <span class="lab">Umpire voice</span><div class="seg" id="optVoice" data-key="voice"><button data-v="1">On</button><button data-v="0">Off</button></div>
       <span class="lab">Camera</span><div class="seg" id="optCam" data-key="cam"><button data-v="behind">Behind player</button><button data-v="tv">Broadcast</button><button data-v="high">High</button></div>
+      <span class="lab">Players</span><div class="seg" id="optPlayers" data-key="players"><button data-v="real">Realistic</button><button data-v="classic">Classic</button></div>
       <span class="lab">Graphics</span><div class="seg" id="optQuality" data-key="quality"><button data-v="auto">Auto</button><button data-v="high">High</button><button data-v="medium">Medium</button><button data-v="low">Low</button></div>
     </div>
     <div class="cloudsave online-only" hidden>
@@ -606,6 +608,8 @@ body.stick #prompt { white-space: normal; text-align: center; width: 90vw; font-
 </div>
 
 <script src="three.min.js"></script>
+<script src="GLTFLoader.js"></script>
+<script src="SkeletonUtils.js"></script>
 <script>
 (() => {
 'use strict';
@@ -622,7 +626,7 @@ const store = { get(k, d) { try { const v = localStorage.getItem('padel3d.' + k)
                 set(k, v) { try { localStorage.setItem('padel3d.' + k, v); } catch (e) {} } };
 const settings = { games: +store.get('games', 3), diff: store.get('diff', 'easy'), cam: store.get('cam_v2', 'behind'), sound: store.get('sound', '1') === '1',
   side: store.get('side', 'left'), first: store.get('first', 'you'), start: 'serve', auto: store.get('auto', '0'), ring: store.get('ring', '1'),
-  controls: store.get('controls_v3', 'stick'), roster: store.get('roster', 'lowveld'), court: store.get('court', 'blue'), assist: store.get('assist', '1'), voice: store.get('voice', '1'), quality: store.get('quality', 'auto') };
+  controls: store.get('controls_v3', 'stick'), roster: store.get('roster', 'lowveld'), court: store.get('court', 'blue'), assist: store.get('assist', '1'), voice: store.get('voice', '1'), quality: store.get('quality', 'auto'), players: store.get('players', 'real') };
 
 // ------------------------------------------------------------------ look options
 const LOOK = {
@@ -1111,7 +1115,8 @@ const GEO = {
   collar: new THREE.TorusGeometry(.07, .018, 8, 20), toe: new THREE.SphereGeometry(.055, 12, 8), lace: new THREE.BoxGeometry(.006, .03, .12),
   stripe: new THREE.BoxGeometry(.012, .17, .05), band: new THREE.TorusGeometry(.04, .016, 8, 16), contact: new THREE.CircleGeometry(.55, 24), skull: new THREE.SphereGeometry(.115, 24, 18), brow: new THREE.CapsuleGeometry(.008, .035, 2, 6),
 };
-function makePlayer(look, num, marker) {
+function makePlayer(look, num, marker, slot) {
+  if (REAL.ready && realWanted() && slot != null) return makeRealPlayer(look, num, marker, slot);
   const g = new THREE.Group(), J = {};
   const skin = mat(look.skin, .7), shirtM = new THREE.MeshStandardMaterial({ map: shirtTexture(look.shirt, num), roughness: .8 });
   const shorts = mat(look.shorts, .85), sock = mat('#f3f6fb', .9), shoe = mat('#f3f6fb', .5), sole = mat(shade(look.shirt, .8), .6), hairM = mat(look.hairColor, .9);
@@ -1190,6 +1195,7 @@ const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 const lerp = (a, b, t) => a + (b - a) * t;
 // pose solver: swing types fore / back / over / serve, plus ready crouch and run cycle
 function animatePlayer(p, dt) {
+  if (p.mesh.J.real) return animateReal(p, dt);
   const J = p.mesh.J, P = J.pose, k = Math.min(1, dt * 14), t = performance.now() / 1000;
   const sp = Math.hypot(p.vx, p.vz), m = clamp(sp / 4, 0, 1), ph = p.run;
   let rY = lerp(-.25, -.4, m), rX = lerp(-.55, -.7 + Math.sin(ph) * .35, m), rE = lerp(1.35, 1.0, m), wr = lerp(-1.0, -.7, m), ro = 0,
@@ -1251,6 +1257,82 @@ function animatePlayer(p, dt) {
   J.legs.forEach((l, i) => { l.hip.rotation.x = P.legs[i][0]; l.knee.rotation.x = P.legs[i][1]; l.hip.rotation.z = lerp(l.hip.rotation.z, (i ? 1 : -1) * spread, k); });
 }
 
+// ------------------------------------------------------------------ realistic players (Adobe Mixamo characters + motion clips)
+// Loaded in the background; until they arrive, or if they fail, or on low graphics / "Classic" setting, the procedural players above are used.
+const REAL = { ready: false, failed: false, chars: {}, clips: {}, tried: false };
+const REAL_BODIES = ['remy', 'josh', 'sophie'];
+const REAL_SHIRT = /^(Tops|Ch23_Suit|Ch22_Shirt)$/;          // the garment that carries the team colour
+const REAL_STRIKE = { fore: .98, back: 1.03, smash: .83 };     // seconds into each clip where the racket arm is fastest
+function realWanted() { return settings.players !== 'classic' && typeof THREE.GLTFLoader === 'function' && typeof THREE.SkeletonUtils === 'object' && settings.quality !== 'low' && (typeof qLevel === 'undefined' || qLevel !== 'low'); }
+function loadRealPlayers(done) {
+  if (REAL.tried || !realWanted()) return; REAL.tried = true;
+  const L = new THREE.GLTFLoader(), get = u => new Promise((res, rej) => L.load('models/' + u + '.glb', res, undefined, rej));
+  Promise.all([...REAL_BODIES.map(get), ...['idle', 'jog', 'side', 'fore', 'back', 'smash', 'win', 'cheer'].map(n => get('a_' + n))]).then(list => {
+    REAL_BODIES.forEach((b, i) => { const g = list[i].scene; g.updateMatrixWorld(true);
+      let lo = 1e9, hi = -1e9; const v = new THREE.Vector3();
+      g.traverse(o => { if (o.isSkinnedMesh) { o.skeleton.update(); const pos = o.geometry.attributes.position;
+        for (let k = 0; k < pos.count; k += 5) { v.fromBufferAttribute(pos, k); o.boneTransform(k, v); v.applyMatrix4(o.matrixWorld); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); } } });
+      REAL.chars[b] = { scene: g, h: hi - lo, lo }; });
+    ['idle', 'jog', 'side', 'fore', 'back', 'smash', 'win', 'cheer'].forEach((n, i) => { const c = list[REAL_BODIES.length + i].animations[0];
+      c.tracks = c.tracks.filter(t => !/\.(position|scale)$/.test(t.name)); c.name = n; REAL.clips[n] = c; });   // rotations only: the game moves the player
+    REAL.ready = true; done && done();
+  }).catch(() => { REAL.failed = true; });
+}
+function realBodyFor(look, slot) {
+  if (look.body && REAL_BODIES.includes(look.body)) return look.body;
+  return slot % 2 ? 'josh' : 'remy';
+}
+function makeRealPlayer(look, num, marker, slot) {
+  const body = realBodyFor(look, slot || 0), src = REAL.chars[body];
+  const g = new THREE.Group(), J = { real: true };
+  const m = THREE.SkeletonUtils.clone(src.scene), s = 1.8 / src.h;
+  m.scale.setScalar(s); m.position.y = -src.lo * s; g.add(m);
+  let hand = null;
+  m.traverse(o => { if (o.isBone && o.name === 'mixamorigRightHand') hand = o;
+    if (o.isMesh) { o.castShadow = true; o.frustumCulled = false;
+      if (REAL_SHIRT.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: look.shirt, roughness: .8, skinning: true }); } });
+  // racket in the right hand, sized in world metres whatever the skeleton's units
+  const rk = new THREE.Group();
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(.018, .017, .13, 8), mat('#1b1b1b', .5)); grip.position.y = -.01; rk.add(grip);
+  const head = new THREE.Mesh(racketGeo, [mat(look.racket, .4, { metalness: .15 }), mat('#16191f', .35)]); head.position.y = -.002; rk.add(head);
+  if (hand) { m.updateMatrixWorld(true); const ws = hand.getWorldScale(new THREE.Vector3()).x || 1; rk.scale.setScalar(1.15 / ws);
+    rk.position.set(0, .09 / ws, .02 / ws); rk.rotation.set(Math.PI / 2, 0, Math.PI / 2); hand.add(rk); }
+  J.racket = rk;
+  const contact = new THREE.Mesh(GEO.contact, CONTACT_MAT); contact.rotation.x = -Math.PI / 2; contact.position.y = .009; g.add(contact);
+  const lefty = look.hand === 'L'; if (lefty) g.scale.x = -1;
+  if (marker) { const mk = new THREE.Mesh(new THREE.RingGeometry(.42, .5, 32), new THREE.MeshBasicMaterial({ color: marker, transparent: true, opacity: .9, depthWrite: false }));
+    mk.rotation.x = -Math.PI / 2; mk.position.y = .012; g.add(mk); J.marker = mk; }
+  J.mixer = new THREE.AnimationMixer(m); J.act = {}; for (const n in REAL.clips) J.act[n] = J.mixer.clipAction(REAL.clips[n]);
+  J.cur = null; J.swingFor = 0;
+  realPlay(J, 'idle', 0);
+  return { g, J, lefty };
+}
+function realPlay(J, n, fade, opts) {
+  const a = J.act[n]; if (!a) return;
+  if (J.cur === n && !(opts && opts.restart)) { if (opts && opts.ts != null) a.timeScale = opts.ts; return; }
+  a.reset(); a.enabled = true; a.setEffectiveWeight(1); a.timeScale = opts && opts.ts != null ? opts.ts : 1;
+  a.setLoop(opts && opts.once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = !!(opts && opts.once);
+  if (opts && opts.at != null) a.time = opts.at;
+  a.play(); if (J.cur && J.act[J.cur] && J.cur !== n) J.act[J.cur].crossFadeTo(a, fade, false); else if (fade) a.fadeIn(fade);
+  J.cur = n; }
+function animateReal(p, dt) {
+  const J = p.mesh.J, sp = Math.hypot(p.vx || 0, p.vz || 0);
+  if (p.swing > 0) {
+    const kind = p.swingType === 'over' ? 'smash' : p.swingType === 'back' ? 'back' : 'fore';   // serve uses the forehand clip, low and slow
+    const W = p.swingType === 'serve' ? .55 : .7, ts = W / .32;
+    const fresh = !(J.prevSwing > 0) || p.swing > J.prevSwing + 1e-4 || J.cur !== kind;        // a new swing started (or jumped straight to contact)
+    if (fresh) { const done = clamp((.32 - p.swing) / .32, 0, 1);                            // part of the swing already gone (e.g. joined at contact)
+      realPlay(J, kind, .06, { restart: true, once: true, at: Math.max(0, REAL_STRIKE[kind] - W * .47 + W * done), ts }); J.swingFor = .55; }
+  } else if (J.swingFor > 0) { J.swingFor -= dt;                       // let the follow-through finish
+  } else if (p.celebrate > 0) realPlay(J, p.celeType === 'win' ? 'cheer' : 'idle', .2);
+  else if (sp > .6) {
+    const gy = p.mesh.g.rotation.y, fwd = p.vx * Math.sin(gy) + p.vz * Math.cos(gy), lat = p.vx * Math.cos(gy) - p.vz * Math.sin(gy);
+    if (Math.abs(lat) > Math.abs(fwd) * 1.15) realPlay(J, 'side', .15, { ts: clamp(sp / 3, .8, 1.8) });
+    else realPlay(J, 'jog', .15, { ts: clamp(sp / 3.2, .7, 1.7) });
+  } else realPlay(J, 'idle', .25);
+  J.prevSwing = p.swing; J.mixer.update(dt);
+}
+
 // ------------------------------------------------------------------ match state
 const players = {
   Player:      { team: 'P', home: [-2.3, 8.4], human: true },
@@ -1284,8 +1366,9 @@ function me() { const a = career.attrs; return {
 function buildModels(ctx) {
   const looks = { Player: { look: career.look, num: career.num, marker: 0xff8a3d }, Partner: { look: PART[ctx.partner].look, num: PART[ctx.partner].look.num },
     'CPU Left': { look: ctx.opp.looks[0], num: ctx.opp.nums[0] }, 'CPU Right': { look: ctx.opp.looks[1], num: ctx.opp.nums[1] } };
+  let slot = 0;
   for (const [k, p] of Object.entries(players)) { disposeModel(p.mesh); const L = looks[k];
-    p.mesh = makePlayer(L.look, L.num, L.marker); p.mesh.g.rotation.y = p.team === 'P' ? Math.PI : 0; scene.add(p.mesh.g);
+    p.mesh = makePlayer(L.look, L.num, L.marker, slot++); p.mesh.g.rotation.y = p.team === 'P' ? Math.PI : 0; scene.add(p.mesh.g);
     if (k === 'Player') { const a = new THREE.Mesh(new THREE.ConeGeometry(.16, .3, 4), new THREE.MeshBasicMaterial({ color: 0xff8a3d })); a.rotation.x = Math.PI; a.position.y = 2.35; p.mesh.g.add(a); p.mesh.J.youArrow = a; } }
 }
 function configureAI(ctx) {
@@ -2213,7 +2296,7 @@ $('lbWeek').addEventListener('click', () => setLbTab('week')); $('lbAll').addEve
 function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders'); loadLeaders(); }
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '2247390', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '405ed60', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -2535,6 +2618,7 @@ function renderLook() {
     <label for="inCountry">Country</label><select id="inCountry" class="txt">${COUNTRIES.map(([c, n]) => `<option value="${c}" ${career.country === c ? 'selected' : ''}>${flag(c)} ${n}</option>`).join('')}</select>
     <label for="inNum">Number</label><input id="inNum" class="txt" type="number" min="1" max="99" value="${career.num}" style="max-width:90px">
     <span class="lab">Plays</span><div class="seg"><button data-look="hand" data-v="R" aria-pressed="${L.hand !== 'L'}">Right-handed</button><button data-look="hand" data-v="L" aria-pressed="${L.hand === 'L'}">Left-handed</button></div>
+    ${REAL.ready && realWanted() ? `<span class="lab">Body</span><div class="seg">${[['remy', 'Remy'], ['josh', 'Josh'], ['sophie', 'Sophie']].map(([v, n]) => `<button data-look="body" data-v="${v}" aria-pressed="${(L.body || 'remy') === v}">${n}</button>`).join('')}</div>` : ''}
     <span class="lab">Skin</span>${sw('skin', LOOK.skin)}
     <span class="lab">Hair</span><div class="seg">${LOOK.hair.map(h => `<button data-look="hair" data-v="${h}" aria-pressed="${L.hair === h}">${HAIR_NAMES[h]}</button>`).join('')}</div>
     <span class="lab">Hair colour</span>${sw('hairColor', LOOK.hairColor)}
@@ -2565,7 +2649,7 @@ function initPreview() {
     pv = { r2, sc, cam, model: null, p: { vx: 0, vz: 0, run: 0, swing: 0, swingType: 'fore' }, t: 0, k: 0 };
   } catch (e) { pv = null; }
 }
-function rebuildPreview() { if (!pv) return; if (pv.model) disposeModel(pv.model); pv.model = makePlayer(career.look, career.num); pv.sc.add(pv.model.g); pv.p.mesh = pv.model; }
+function rebuildPreview() { if (!pv) return; if (pv.model) disposeModel(pv.model); pv.model = makePlayer(career.look, career.num, undefined, 0); pv.sc.add(pv.model.g); pv.p.mesh = pv.model; }
 function previewSwing(type) { if (pv) { pv.p.swing = .32; pv.p.swingType = type; } }
 function drawPreview(dt) {
   if (!pv || !pv.model || $('player').hidden) return;
@@ -2597,13 +2681,15 @@ $('btnStart').addEventListener('click', () => { audio(); if (pendingCtx) startMa
 // menu scene: your team and a sparring pair on court behind the menus
 function rebuildMenuScene() { drillReset(); S.mode = 'match'; buildModels({ partner: career.partner, opp: menuOpp }); for (const p of Object.values(players)) { p.x = p.home[0]; p.z = p.home[1]; } }
 const menuOpp = makeOpp([.3, .5]);
+function realArrived() { if (S.phase === 'menu') rebuildMenuScene(); if (!$('player').hidden) { renderLook(); rebuildPreview(); } }
+setTimeout(() => loadRealPlayers(realArrived), 1200);
 
 // ------------------------------------------------------------------ wiring
 for (const seg of document.querySelectorAll('.seg[data-key]')) {
   const key = seg.dataset.key;
   const sync = () => seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(String(settings[key]) === b.dataset.v)));
   seg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.getAttribute('aria-disabled') === 'true') return;
-    settings[key] = key === 'games' ? +b.dataset.v : b.dataset.v; if (key !== 'start') store.set(key === 'controls' ? 'controls_v3' : key === 'cam' ? 'cam_v2' : key, b.dataset.v); sync(); if (key === 'side') applySides(); if (key === 'quality') applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality); if (key === 'voice' && settings.voice === '1') speak('Fifteen love'); renderSettingsHint(); if (key === 'controls') applyControlsClass(); if (key === 'roster') applyRoster(); if (key === 'court') setCourtColour(settings.court); });
+    settings[key] = key === 'games' ? +b.dataset.v : b.dataset.v; if (key !== 'start') store.set(key === 'controls' ? 'controls_v3' : key === 'cam' ? 'cam_v2' : key, b.dataset.v); sync(); if (key === 'side') applySides(); if (key === 'players') { loadRealPlayers(realArrived); rebuildMenuScene(); } if (key === 'quality') applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality); if (key === 'voice' && settings.voice === '1') speak('Fifteen love'); renderSettingsHint(); if (key === 'controls') applyControlsClass(); if (key === 'roster') applyRoster(); if (key === 'court') setCourtColour(settings.court); });
   sync();
 }
 document.querySelectorAll('[data-go="home"]').forEach(b => b.addEventListener('click', goHome));

@@ -41,7 +41,8 @@ const GEO = {
   collar: new THREE.TorusGeometry(.07, .018, 8, 20), toe: new THREE.SphereGeometry(.055, 12, 8), lace: new THREE.BoxGeometry(.006, .03, .12),
   stripe: new THREE.BoxGeometry(.012, .17, .05), band: new THREE.TorusGeometry(.04, .016, 8, 16), contact: new THREE.CircleGeometry(.55, 24), skull: new THREE.SphereGeometry(.115, 24, 18), brow: new THREE.CapsuleGeometry(.008, .035, 2, 6),
 };
-function makePlayer(look, num, marker) {
+function makePlayer(look, num, marker, slot) {
+  if (REAL.ready && realWanted() && slot != null) return makeRealPlayer(look, num, marker, slot);
   const g = new THREE.Group(), J = {};
   const skin = mat(look.skin, .7), shirtM = new THREE.MeshStandardMaterial({ map: shirtTexture(look.shirt, num), roughness: .8 });
   const shorts = mat(look.shorts, .85), sock = mat('#f3f6fb', .9), shoe = mat('#f3f6fb', .5), sole = mat(shade(look.shirt, .8), .6), hairM = mat(look.hairColor, .9);
@@ -120,6 +121,7 @@ const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 const lerp = (a, b, t) => a + (b - a) * t;
 // pose solver: swing types fore / back / over / serve, plus ready crouch and run cycle
 function animatePlayer(p, dt) {
+  if (p.mesh.J.real) return animateReal(p, dt);
   const J = p.mesh.J, P = J.pose, k = Math.min(1, dt * 14), t = performance.now() / 1000;
   const sp = Math.hypot(p.vx, p.vz), m = clamp(sp / 4, 0, 1), ph = p.run;
   let rY = lerp(-.25, -.4, m), rX = lerp(-.55, -.7 + Math.sin(ph) * .35, m), rE = lerp(1.35, 1.0, m), wr = lerp(-1.0, -.7, m), ro = 0,
@@ -179,4 +181,80 @@ function animatePlayer(p, dt) {
   if (typeof ball !== 'undefined' && p.x != null) { let yaw = Math.atan2(ball.x - p.x, ball.z - p.z) - gy - P.tw; yaw = ((yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;   // eyes on the ball
     J.head.rotation.y = lerp(J.head.rotation.y, clamp(yaw, -.9, .9) * (p.mesh.lefty ? -1 : 1), k); }
   J.legs.forEach((l, i) => { l.hip.rotation.x = P.legs[i][0]; l.knee.rotation.x = P.legs[i][1]; l.hip.rotation.z = lerp(l.hip.rotation.z, (i ? 1 : -1) * spread, k); });
+}
+
+// ------------------------------------------------------------------ realistic players (Adobe Mixamo characters + motion clips)
+// Loaded in the background; until they arrive, or if they fail, or on low graphics / "Classic" setting, the procedural players above are used.
+const REAL = { ready: false, failed: false, chars: {}, clips: {}, tried: false };
+const REAL_BODIES = ['remy', 'josh', 'sophie'];
+const REAL_SHIRT = /^(Tops|Ch23_Suit|Ch22_Shirt)$/;          // the garment that carries the team colour
+const REAL_STRIKE = { fore: .98, back: 1.03, smash: .83 };     // seconds into each clip where the racket arm is fastest
+function realWanted() { return settings.players !== 'classic' && typeof THREE.GLTFLoader === 'function' && typeof THREE.SkeletonUtils === 'object' && settings.quality !== 'low' && (typeof qLevel === 'undefined' || qLevel !== 'low'); }
+function loadRealPlayers(done) {
+  if (REAL.tried || !realWanted()) return; REAL.tried = true;
+  const L = new THREE.GLTFLoader(), get = u => new Promise((res, rej) => L.load('models/' + u + '.glb', res, undefined, rej));
+  Promise.all([...REAL_BODIES.map(get), ...['idle', 'jog', 'side', 'fore', 'back', 'smash', 'win', 'cheer'].map(n => get('a_' + n))]).then(list => {
+    REAL_BODIES.forEach((b, i) => { const g = list[i].scene; g.updateMatrixWorld(true);
+      let lo = 1e9, hi = -1e9; const v = new THREE.Vector3();
+      g.traverse(o => { if (o.isSkinnedMesh) { o.skeleton.update(); const pos = o.geometry.attributes.position;
+        for (let k = 0; k < pos.count; k += 5) { v.fromBufferAttribute(pos, k); o.boneTransform(k, v); v.applyMatrix4(o.matrixWorld); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); } } });
+      REAL.chars[b] = { scene: g, h: hi - lo, lo }; });
+    ['idle', 'jog', 'side', 'fore', 'back', 'smash', 'win', 'cheer'].forEach((n, i) => { const c = list[REAL_BODIES.length + i].animations[0];
+      c.tracks = c.tracks.filter(t => !/\.(position|scale)$/.test(t.name)); c.name = n; REAL.clips[n] = c; });   // rotations only: the game moves the player
+    REAL.ready = true; done && done();
+  }).catch(() => { REAL.failed = true; });
+}
+function realBodyFor(look, slot) {
+  if (look.body && REAL_BODIES.includes(look.body)) return look.body;
+  return slot % 2 ? 'josh' : 'remy';
+}
+function makeRealPlayer(look, num, marker, slot) {
+  const body = realBodyFor(look, slot || 0), src = REAL.chars[body];
+  const g = new THREE.Group(), J = { real: true };
+  const m = THREE.SkeletonUtils.clone(src.scene), s = 1.8 / src.h;
+  m.scale.setScalar(s); m.position.y = -src.lo * s; g.add(m);
+  let hand = null;
+  m.traverse(o => { if (o.isBone && o.name === 'mixamorigRightHand') hand = o;
+    if (o.isMesh) { o.castShadow = true; o.frustumCulled = false;
+      if (REAL_SHIRT.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: look.shirt, roughness: .8, skinning: true }); } });
+  // racket in the right hand, sized in world metres whatever the skeleton's units
+  const rk = new THREE.Group();
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(.018, .017, .13, 8), mat('#1b1b1b', .5)); grip.position.y = -.01; rk.add(grip);
+  const head = new THREE.Mesh(racketGeo, [mat(look.racket, .4, { metalness: .15 }), mat('#16191f', .35)]); head.position.y = -.002; rk.add(head);
+  if (hand) { m.updateMatrixWorld(true); const ws = hand.getWorldScale(new THREE.Vector3()).x || 1; rk.scale.setScalar(1.15 / ws);
+    rk.position.set(0, .09 / ws, .02 / ws); rk.rotation.set(Math.PI / 2, 0, Math.PI / 2); hand.add(rk); }
+  J.racket = rk;
+  const contact = new THREE.Mesh(GEO.contact, CONTACT_MAT); contact.rotation.x = -Math.PI / 2; contact.position.y = .009; g.add(contact);
+  const lefty = look.hand === 'L'; if (lefty) g.scale.x = -1;
+  if (marker) { const mk = new THREE.Mesh(new THREE.RingGeometry(.42, .5, 32), new THREE.MeshBasicMaterial({ color: marker, transparent: true, opacity: .9, depthWrite: false }));
+    mk.rotation.x = -Math.PI / 2; mk.position.y = .012; g.add(mk); J.marker = mk; }
+  J.mixer = new THREE.AnimationMixer(m); J.act = {}; for (const n in REAL.clips) J.act[n] = J.mixer.clipAction(REAL.clips[n]);
+  J.cur = null; J.swingFor = 0;
+  realPlay(J, 'idle', 0);
+  return { g, J, lefty };
+}
+function realPlay(J, n, fade, opts) {
+  const a = J.act[n]; if (!a) return;
+  if (J.cur === n && !(opts && opts.restart)) { if (opts && opts.ts != null) a.timeScale = opts.ts; return; }
+  a.reset(); a.enabled = true; a.setEffectiveWeight(1); a.timeScale = opts && opts.ts != null ? opts.ts : 1;
+  a.setLoop(opts && opts.once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = !!(opts && opts.once);
+  if (opts && opts.at != null) a.time = opts.at;
+  a.play(); if (J.cur && J.act[J.cur] && J.cur !== n) J.act[J.cur].crossFadeTo(a, fade, false); else if (fade) a.fadeIn(fade);
+  J.cur = n; }
+function animateReal(p, dt) {
+  const J = p.mesh.J, sp = Math.hypot(p.vx || 0, p.vz || 0);
+  if (p.swing > 0) {
+    const kind = p.swingType === 'over' ? 'smash' : p.swingType === 'back' ? 'back' : 'fore';   // serve uses the forehand clip, low and slow
+    const W = p.swingType === 'serve' ? .55 : .7, ts = W / .32;
+    const fresh = !(J.prevSwing > 0) || p.swing > J.prevSwing + 1e-4 || J.cur !== kind;        // a new swing started (or jumped straight to contact)
+    if (fresh) { const done = clamp((.32 - p.swing) / .32, 0, 1);                            // part of the swing already gone (e.g. joined at contact)
+      realPlay(J, kind, .06, { restart: true, once: true, at: Math.max(0, REAL_STRIKE[kind] - W * .47 + W * done), ts }); J.swingFor = .55; }
+  } else if (J.swingFor > 0) { J.swingFor -= dt;                       // let the follow-through finish
+  } else if (p.celebrate > 0) realPlay(J, p.celeType === 'win' ? 'cheer' : 'idle', .2);
+  else if (sp > .6) {
+    const gy = p.mesh.g.rotation.y, fwd = p.vx * Math.sin(gy) + p.vz * Math.cos(gy), lat = p.vx * Math.cos(gy) - p.vz * Math.sin(gy);
+    if (Math.abs(lat) > Math.abs(fwd) * 1.15) realPlay(J, 'side', .15, { ts: clamp(sp / 3, .8, 1.8) });
+    else realPlay(J, 'jog', .15, { ts: clamp(sp / 3.2, .7, 1.7) });
+  } else realPlay(J, 'idle', .25);
+  J.prevSwing = p.swing; J.mixer.update(dt);
 }

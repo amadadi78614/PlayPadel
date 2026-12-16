@@ -32,8 +32,9 @@ function me() { const a = career.attrs; return {
 function buildModels(ctx) {
   const looks = { Player: { look: career.look, num: career.num, marker: 0xff8a3d }, Partner: { look: PART[ctx.partner].look, num: PART[ctx.partner].look.num },
     'CPU Left': { look: ctx.opp.looks[0], num: ctx.opp.nums[0] }, 'CPU Right': { look: ctx.opp.looks[1], num: ctx.opp.nums[1] } };
+  let slot = 0;
   for (const [k, p] of Object.entries(players)) { disposeModel(p.mesh); const L = looks[k];
-    p.mesh = makePlayer(L.look, L.num, L.marker); p.mesh.g.rotation.y = p.team === 'P' ? Math.PI : 0; scene.add(p.mesh.g);
+    p.mesh = makePlayer(L.look, L.num, L.marker, slot++); p.mesh.g.rotation.y = p.team === 'P' ? Math.PI : 0; scene.add(p.mesh.g);
     if (k === 'Player') { const a = new THREE.Mesh(new THREE.ConeGeometry(.16, .3, 4), new THREE.MeshBasicMaterial({ color: 0xff8a3d })); a.rotation.x = Math.PI; a.position.y = 2.35; p.mesh.g.add(a); p.mesh.J.youArrow = a; } }
 }
 function configureAI(ctx) {

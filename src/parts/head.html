@@ -232,7 +232,8 @@ button { font-family: inherit; }
 #legend b { color: var(--ball); font-weight: 800; }
 #legend { font-size: 11px; gap: 2px; padding: 5px 9px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); left: 50%; right: auto; transform: translateX(-50%); }
 #legend.gone { opacity: 0; visibility: hidden; transition: opacity .4s, visibility 0s .4s; }
-#hud:has(#call.show) #legend { opacity: 0; visibility: hidden; }   /* never draw the guide under the match banner */
+#hud:has(#call.show) #legend { opacity: 0; visibility: hidden; }
+#hud:has(#call.show) #meters { opacity: 0; transition: opacity .2s; }   /* never draw the guide under the match banner */
 @media (pointer: coarse) { body.stick #legend { display: grid; } body.stick #swing, body.stick .shotbtn { display: none !important; } body.stick #joy:not(.active) { opacity: .4; } body.stick #joy span { display: none; } }
 body.stick #joy.active { display: grid !important; opacity: .85; }
 .stars button { font-size: 22px; padding: 4px 10px; color: var(--muted); }

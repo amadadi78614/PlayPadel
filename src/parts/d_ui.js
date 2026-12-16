@@ -195,6 +195,7 @@ function renderLook() {
     <label for="inCountry">Country</label><select id="inCountry" class="txt">${COUNTRIES.map(([c, n]) => `<option value="${c}" ${career.country === c ? 'selected' : ''}>${flag(c)} ${n}</option>`).join('')}</select>
     <label for="inNum">Number</label><input id="inNum" class="txt" type="number" min="1" max="99" value="${career.num}" style="max-width:90px">
     <span class="lab">Plays</span><div class="seg"><button data-look="hand" data-v="R" aria-pressed="${L.hand !== 'L'}">Right-handed</button><button data-look="hand" data-v="L" aria-pressed="${L.hand === 'L'}">Left-handed</button></div>
+    ${REAL.ready && realWanted() ? `<span class="lab">Body</span><div class="seg">${[['remy', 'Remy'], ['josh', 'Josh'], ['sophie', 'Sophie']].map(([v, n]) => `<button data-look="body" data-v="${v}" aria-pressed="${(L.body || 'remy') === v}">${n}</button>`).join('')}</div>` : ''}
     <span class="lab">Skin</span>${sw('skin', LOOK.skin)}
     <span class="lab">Hair</span><div class="seg">${LOOK.hair.map(h => `<button data-look="hair" data-v="${h}" aria-pressed="${L.hair === h}">${HAIR_NAMES[h]}</button>`).join('')}</div>
     <span class="lab">Hair colour</span>${sw('hairColor', LOOK.hairColor)}
@@ -225,7 +226,7 @@ function initPreview() {
     pv = { r2, sc, cam, model: null, p: { vx: 0, vz: 0, run: 0, swing: 0, swingType: 'fore' }, t: 0, k: 0 };
   } catch (e) { pv = null; }
 }
-function rebuildPreview() { if (!pv) return; if (pv.model) disposeModel(pv.model); pv.model = makePlayer(career.look, career.num); pv.sc.add(pv.model.g); pv.p.mesh = pv.model; }
+function rebuildPreview() { if (!pv) return; if (pv.model) disposeModel(pv.model); pv.model = makePlayer(career.look, career.num, undefined, 0); pv.sc.add(pv.model.g); pv.p.mesh = pv.model; }
 function previewSwing(type) { if (pv) { pv.p.swing = .32; pv.p.swingType = type; } }
 function drawPreview(dt) {
   if (!pv || !pv.model || $('player').hidden) return;
@@ -257,13 +258,15 @@ $('btnStart').addEventListener('click', () => { audio(); if (pendingCtx) startMa
 // menu scene: your team and a sparring pair on court behind the menus
 function rebuildMenuScene() { drillReset(); S.mode = 'match'; buildModels({ partner: career.partner, opp: menuOpp }); for (const p of Object.values(players)) { p.x = p.home[0]; p.z = p.home[1]; } }
 const menuOpp = makeOpp([.3, .5]);
+function realArrived() { if (S.phase === 'menu') rebuildMenuScene(); if (!$('player').hidden) { renderLook(); rebuildPreview(); } }
+setTimeout(() => loadRealPlayers(realArrived), 1200);
 
 // ------------------------------------------------------------------ wiring
 for (const seg of document.querySelectorAll('.seg[data-key]')) {
   const key = seg.dataset.key;
   const sync = () => seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(String(settings[key]) === b.dataset.v)));
   seg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.getAttribute('aria-disabled') === 'true') return;
-    settings[key] = key === 'games' ? +b.dataset.v : b.dataset.v; if (key !== 'start') store.set(key === 'controls' ? 'controls_v3' : key === 'cam' ? 'cam_v2' : key, b.dataset.v); sync(); if (key === 'side') applySides(); if (key === 'quality') applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality); if (key === 'voice' && settings.voice === '1') speak('Fifteen love'); renderSettingsHint(); if (key === 'controls') applyControlsClass(); if (key === 'roster') applyRoster(); if (key === 'court') setCourtColour(settings.court); });
+    settings[key] = key === 'games' ? +b.dataset.v : b.dataset.v; if (key !== 'start') store.set(key === 'controls' ? 'controls_v3' : key === 'cam' ? 'cam_v2' : key, b.dataset.v); sync(); if (key === 'side') applySides(); if (key === 'players') { loadRealPlayers(realArrived); rebuildMenuScene(); } if (key === 'quality') applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality); if (key === 'voice' && settings.voice === '1') speak('Fifteen love'); renderSettingsHint(); if (key === 'controls') applyControlsClass(); if (key === 'roster') applyRoster(); if (key === 'court') setCourtColour(settings.court); });
   sync();
 }
 document.querySelectorAll('[data-go="home"]').forEach(b => b.addEventListener('click', goHome));

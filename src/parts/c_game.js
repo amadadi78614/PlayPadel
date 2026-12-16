@@ -490,8 +490,9 @@ function endPointer(e) {
 }
 // keep the host app / browser from grabbing drags (scroll, pull-to-refresh, swipe-to-close): otherwise a held drag gets cancelled and the player stops
 for (const t of ['touchstart', 'touchmove']) {
-  stageEl.addEventListener(t, e => { if (inMatch()) e.preventDefault(); }, { passive: false });
-  document.addEventListener(t, e => { if (inMatch() && e.target.closest && !e.target.closest('button, input, select, textarea, a, .overlay')) e.preventDefault(); }, { passive: false }); }
+  stageEl.addEventListener(t, e => { if (inMatch() && e.cancelable) e.preventDefault(); }, { passive: false });
+  document.addEventListener(t, e => { if (inMatch() && e.target.closest && !e.target.closest('button, input, select, textarea, a, .overlay') && e.cancelable) e.preventDefault(); }, { passive: false }); }
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#hud button'); if (b && e.detail > 0) b.blur(); }, true);   // mouse clicks don't leave focus on HUD buttons
 document.documentElement.style.overscrollBehavior = 'none'; document.body.style.overscrollBehavior = 'none';
 stageEl.addEventListener('pointerup', endPointer); stageEl.addEventListener('pointercancel', endPointer);
 addEventListener('contextmenu', e => e.preventDefault());

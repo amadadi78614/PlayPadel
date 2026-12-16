@@ -133,7 +133,7 @@ for (const sx of [-1, 1]) panel(SIDE_GLASS_Z * 2, SIDE_H, meshMaterial(30, 7.5),
 // back-glass branding
 for (const s of [-1, 1]) {
   const t = canvasTex(512, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = '800 64px "Saira Condensed", Arial Narrow, sans-serif';
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,255,255,.22)'; g.fillText('PADEL · DOUBLES', w / 2, h / 2 + 4); });
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,255,255,.22)'; g.fillText('PLAYPADEL', w / 2, h / 2 + 4); });
   const m = panel(5, 1.25, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }), 0, 1.7, s * (COURT_Z + .01), s > 0 ? Math.PI : 0);
 }
 // net

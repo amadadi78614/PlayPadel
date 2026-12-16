@@ -43,6 +43,7 @@ function advanceTour(won, score) {
 function finishMatch(forfeit) {
   if (S.ctx && S.ctx.mode === 'challenge') { if (forfeit && CH) { CH.done = false; CH.stars = 0; } return finishChallenge(); }
   $('hud').hidden = true; prompt(''); ring.visible = boxHL.visible = reticle.visible = false;
+  if (S.ctx && S.ctx.mode === 'career' && !career.tour) S.ctx = { ...S.ctx, mode: 'quick' };   // championship already over: settle it as a friendly, never crash
   const ctx = S.ctx, won = !forfeit && S.matchWinner === 'P', st = S.stats, score = S.gP + '–' + S.gC;
   const t = ctx.mode === 'career' ? TIER[career.tour.tier] : null, mult = t ? t.xp : .5;
   let xp = Math.round((30 + 4 * st.ptsWon + 10 * st.winners + (won ? 50 : 10)) * mult), coins = t && won ? 15 * t.stars : 0;

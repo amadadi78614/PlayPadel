@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#0a1120"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Padel 3D"><meta name="description" content="PlayPadel: real padel on your phone. Swipe to hit, bounce serves, glass walls, bandeja, víbora, por cuatro, championships and world rankings."><meta property="og:title" content="PlayPadel"><meta property="og:description" content="Real padel on your phone. Free, no download needed."><meta property="og:image" content="icon-512.png"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><style>[hidden]{display:none!important}body{margin:0}</style></head><body>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#0a1120"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="PlayPadel"><meta name="description" content="PlayPadel: real padel on your phone. Swipe to hit, bounce serves, glass walls, bandeja, víbora, por cuatro, championships and world rankings."><meta property="og:title" content="PlayPadel"><meta property="og:description" content="Real padel on your phone. Free, no download needed."><meta property="og:image" content="icon-512.png"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><style>[hidden]{display:none!important}body{margin:0}</style></head><body>
 <title>PlayPadel</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -51,7 +51,7 @@ button { font-family: inherit; }
 #tbtag { position: absolute; top: calc(76px + env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px));
   font-size: 13px; letter-spacing: .12em; color: var(--ball); font-weight: 700; pointer-events: none; }
 #tools { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); display: flex; gap: 8px; }
-.iconbtn { width: 40px; height: 40px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); color: var(--chalk);
+.iconbtn { width: 44px; height: 44px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); color: var(--chalk);
   display: grid; place-items: center; cursor: pointer; }
 .iconbtn:focus-visible, .btn:focus-visible, .seg button:focus-visible, .tile:focus-visible, .sw:focus-visible { outline: 2px solid var(--ball); outline-offset: 2px; }
 .iconbtn svg { width: 20px; height: 20px; }
@@ -79,7 +79,7 @@ button { font-family: inherit; }
   color: var(--chalk); font: 800 14px var(--display); letter-spacing: .08em; display: none; place-items: center; touch-action: none; cursor: pointer; }
 .shotbtn:active, .shotbtn.hot { background: #f3f6fb55; }
 #btnLob { right: calc(max(18px, env(safe-area-inset-right, 0px)) + 116px); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
-#btnDrop { right: calc(max(18px, env(safe-area-inset-right, 0px)) + 92px); bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+#btnDrop { right: calc(max(18px, env(safe-area-inset-right, 0px)) + 128px); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }   /* clears SWING (110px) and LOB */
 #shotTag { position: absolute; left: 50%; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
   font: 800 clamp(20px, 3.4vw, 30px) var(--display); letter-spacing: .14em; text-transform: uppercase; opacity: 0; transition: opacity .25s;
   text-shadow: 0 2px 12px #000d; pointer-events: none; white-space: nowrap; }
@@ -103,17 +103,17 @@ button { font-family: inherit; }
 .opts { display: grid; grid-template-columns: auto 1fr; gap: 10px 14px; align-items: center; }
 .opts > label, .opts > .lab { font-family: var(--display); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; font-size: 14px; color: var(--muted); }
 .seg { display: flex; flex-wrap: wrap; gap: 6px; }
-.seg button { font: 600 14px var(--body); color: var(--chalk); background: var(--panel); border: 1px solid var(--line); padding: 8px 12px; border-radius: 6px; cursor: pointer; }
+.seg button { min-height: 44px; font: 600 14px var(--body); color: var(--chalk); background: var(--panel); border: 1px solid var(--line); padding: 8px 12px; border-radius: 6px; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--ball); color: var(--night); border-color: var(--ball); }
 .seg button[aria-disabled="true"] { opacity: .45; pointer-events: none; }
 .btn { font: 800 21px var(--display); letter-spacing: .12em; text-transform: uppercase; background: var(--ball); color: var(--night);
   border: 0; border-radius: 8px; padding: 13px 20px; cursor: pointer; }
 .btn.ghost { background: transparent; color: var(--chalk); border: 1px solid var(--line); font-size: 17px; }
-.btn.small { font-size: 15px; padding: 8px 12px; }
+.btn.small { font-size: 15px; padding: 8px 12px; min-height: 44px; }
 .btn[disabled] { opacity: .4; cursor: default; }
 .row2 { display: flex; gap: 10px; flex-wrap: wrap; } .row2 > * { flex: 1 1 150px; }
 .topbar { display: flex; align-items: center; gap: 10px; justify-content: space-between; flex-wrap: wrap; }
-.back { font: 700 15px var(--display); letter-spacing: .12em; text-transform: uppercase; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 6px 0; }
+.back { min-height: 44px; display: inline-flex; align-items: center; font: 700 15px var(--display); letter-spacing: .12em; text-transform: uppercase; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 6px 0; }
 .back:hover { color: var(--chalk); }
 .coins { font: 800 18px var(--display); color: var(--gold); letter-spacing: .06em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .coins::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--gold); margin-right: 6px; box-shadow: inset 0 0 0 2px #b8892a; vertical-align: -1px; }
@@ -168,13 +168,13 @@ button { font-family: inherit; }
 .attr .meter i { height: 10px; border-radius: 2px; background: var(--panel-2); }
 .attr .meter i.on { background: var(--ball); }
 .attr .val { font: 800 18px var(--display); text-align: right; font-variant-numeric: tabular-nums; }
-.plus { width: 58px; height: 32px; font-size: 16px !important; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ball); font: 800 20px var(--display); cursor: pointer; }
+.plus { width: 58px; height: 44px; font-size: 16px !important; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ball); font: 800 20px var(--display); cursor: pointer; }
 .plus[disabled] { opacity: .25; cursor: default; }
 .attr .hint { grid-column: 1 / -1; font-size: 12px; color: var(--muted); margin-top: -4px; }
 .swatches { display: flex; flex-wrap: wrap; gap: 6px; }
 .sw { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; box-shadow: inset 0 0 0 1px #0004; }
 .sw[aria-pressed="true"] { border-color: var(--chalk); box-shadow: 0 0 0 2px var(--ball); }
-.txt { font: 600 15px var(--body); color: var(--chalk); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; width: 100%; max-width: 220px; }
+.txt { box-sizing: border-box; font: 600 15px var(--body); color: var(--chalk); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; width: 100%; max-width: 220px; }
 .tabs { display: flex; gap: 6px; }
 .tabs button { font: 700 15px var(--display); letter-spacing: .1em; text-transform: uppercase; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 6px 4px; cursor: pointer; }
 .tabs button[aria-selected="true"] { color: var(--chalk); border-color: var(--ball); }
@@ -234,6 +234,7 @@ button { font-family: inherit; }
 #legend b { color: var(--ball); font-weight: 800; }
 #legend { font-size: 11px; gap: 2px; padding: 5px 9px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); left: 50%; right: auto; transform: translateX(-50%); }
 #legend.gone { opacity: 0; visibility: hidden; transition: opacity .4s, visibility 0s .4s; }
+#hud:has(#call.show) #legend { opacity: 0; visibility: hidden; }   /* never draw the guide under the match banner */
 @media (pointer: coarse) { body.stick #legend { display: grid; } body.stick #swing, body.stick .shotbtn { display: none !important; } body.stick #joy:not(.active) { opacity: .4; } body.stick #joy span { display: none; } }
 body.stick #joy.active { display: grid !important; opacity: .85; }
 .stars button { font-size: 22px; padding: 4px 10px; color: var(--muted); }
@@ -324,6 +325,19 @@ body.stick #prompt { white-space: normal; text-align: center; width: 90vw; font-
   .card.home .s4strip { font-size: 12px; padding: 6px 10px; }
   .card.home .profile { padding: 8px 10px; }
 }
+</style>
+
+<style>
+/* audit fixes 17 Dec: tap targets, leaderboard, bracket, home summary */
+.tabs button, .txt, select.txt, .s4strip, .stars button { min-height: 44px; }
+.tier .btn, .pcard .btn, #chalList .btn, #drillList .btn { min-height: 44px; }
+.prefs { grid-template-columns: minmax(0, 1fr); }
+.sw { width: 44px; height: 44px; }
+.prefs .row2 > * { flex: 1 1 120px; }
+@media (max-width: 520px) {
+  .lb { min-width: 0; font-size: 13px; } .lb th { font-size: 10.5px; letter-spacing: .06em; padding: 6px 4px; } .lb td { padding: 8px 4px; }
+  .lb .rank { font-size: 17px; width: 24px; } .lb .dot { margin-right: 4px; }
+  .bracket { grid-auto-flow: row; grid-auto-columns: auto; } }
 </style>
 
 <div id="stage" aria-label="Padel court"></div>
@@ -888,7 +902,7 @@ for (const sx of [-1, 1]) panel(SIDE_GLASS_Z * 2, SIDE_H, meshMaterial(30, 7.5),
 // back-glass branding
 for (const s of [-1, 1]) {
   const t = canvasTex(512, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = '800 64px "Saira Condensed", Arial Narrow, sans-serif';
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,255,255,.22)'; g.fillText('PADEL · DOUBLES', w / 2, h / 2 + 4); });
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,255,255,.22)'; g.fillText('PLAYPADEL', w / 2, h / 2 + 4); });
   const m = panel(5, 1.25, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }), 0, 1.7, s * (COURT_Z + .01), s > 0 ? Math.PI : 0);
 }
 // net
@@ -1728,8 +1742,9 @@ function endPointer(e) {
 }
 // keep the host app / browser from grabbing drags (scroll, pull-to-refresh, swipe-to-close): otherwise a held drag gets cancelled and the player stops
 for (const t of ['touchstart', 'touchmove']) {
-  stageEl.addEventListener(t, e => { if (inMatch()) e.preventDefault(); }, { passive: false });
-  document.addEventListener(t, e => { if (inMatch() && e.target.closest && !e.target.closest('button, input, select, textarea, a, .overlay')) e.preventDefault(); }, { passive: false }); }
+  stageEl.addEventListener(t, e => { if (inMatch() && e.cancelable) e.preventDefault(); }, { passive: false });
+  document.addEventListener(t, e => { if (inMatch() && e.target.closest && !e.target.closest('button, input, select, textarea, a, .overlay') && e.cancelable) e.preventDefault(); }, { passive: false }); }
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#hud button'); if (b && e.detail > 0) b.blur(); }, true);   // mouse clicks don't leave focus on HUD buttons
 document.documentElement.style.overscrollBehavior = 'none'; document.body.style.overscrollBehavior = 'none';
 stageEl.addEventListener('pointerup', endPointer); stageEl.addEventListener('pointercancel', endPointer);
 addEventListener('contextmenu', e => e.preventDefault());
@@ -2197,7 +2212,7 @@ $('lbWeek').addEventListener('click', () => setLbTab('week')); $('lbAll').addEve
 function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders'); loadLeaders(); }
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '5f9c60e', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = 'e1bfff1', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -2367,6 +2382,7 @@ function advanceTour(won, score) {
 function finishMatch(forfeit) {
   if (S.ctx && S.ctx.mode === 'challenge') { if (forfeit && CH) { CH.done = false; CH.stars = 0; } return finishChallenge(); }
   $('hud').hidden = true; prompt(''); ring.visible = boxHL.visible = reticle.visible = false;
+  if (S.ctx && S.ctx.mode === 'career' && !career.tour) S.ctx = { ...S.ctx, mode: 'quick' };   // championship already over: settle it as a friendly, never crash
   const ctx = S.ctx, won = !forfeit && S.matchWinner === 'P', st = S.stats, score = S.gP + '–' + S.gC;
   const t = ctx.mode === 'career' ? TIER[career.tour.tier] : null, mult = t ? t.xp : .5;
   let xp = Math.round((30 + 4 * st.ptsWon + 10 * st.winners + (won ? 50 : 10)) * mult), coins = t && won ? 15 * t.stars : 0;

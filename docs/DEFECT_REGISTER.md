@@ -20,7 +20,7 @@ Status key: FIXED (in branch, tested) · OPEN · PARTIAL · UNVERIFIED
 
 | ID | Defect | Status |
 |---|---|---|
-| P1-01 | Rules live in two places: `awardPoint()` (played matches) and `simScore()` (AI sims). Consistent now and cross-checked by `isValidMatchScore`, but not one shared scoring engine | PARTIAL |
+| P1-01 | Rules lived in two places (`awardPoint()` and the AI-sim score picker) | FIXED: one engine `src/parts/a_scoring.js` (SCORING) used by played matches, AI v AI matches (now played out point by point), validation and labels; points after match end are ignored. `tests/scoring.test.js` 33/33, `tests/championship.test.js` 10 runs |
 | P1-02 | Only the ball runs on a fixed 120 Hz step; players, AI planning and timers use variable frame time | OPEN |
 | P1-03 | No explicit game-state machine; phases are strings changed in many places | OPEN |
 | P1-04 | Leaderboard and cloud saves accept client-reported values (no server-side validation) | OPEN |

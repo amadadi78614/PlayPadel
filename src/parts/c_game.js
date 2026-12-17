@@ -266,35 +266,25 @@ const maxContactY = z => Math.abs(z) < 7 ? 3.2 : 2.8;       // players jump for 
 
 // ------------------------------------------------------------------ scoring
 const CALLS = ['0', '15', '30', '40'];
-function scoreText() {
-  if (S.tie) return [String(S.pP), String(S.pC)];
-  if (S.pP >= 3 && S.pC >= 3) { if (S.pP === S.pC) return ['40', '40']; return S.pP > S.pC ? ['AD', '40'] : ['40', 'AD']; }
-  return [CALLS[S.pP], CALLS[S.pC]];
-}
+function scoreText() { return SCORING.labels(S); }
 function callScore() {                          // the serving team's score is always called first
   const srvP = players[S.order[S.serverIdx]].team === 'P', a = srvP ? S.pP : S.pC, b = srvP ? S.pC : S.pP;
   if (S.tie) return a + ' – ' + b;
   if (S.pP >= 3 && S.pC >= 3) return S.pP === S.pC ? (settings.deuce === 'golden' ? 'Golden point' : 'Deuce') : (S.pP > S.pC ? 'Advantage your team' : 'Advantage ' + (S.ctx ? S.ctx.opp.short : 'them'));
   return CALLS[a] + ' – ' + CALLS[b];
 }
+const matchFormat = () => ({ games: S.games, golden: settings.deuce === 'golden' });
 function awardPoint(w) {
-  let msg = '';
-  if (w === 'P') { S.pP++; S.stats.ptsWon++; S.energy = Math.min(1, (S.energy || 0) + .12); } else { S.pC++; S.stats.ptsLost++; }
-  let gameTo = null;
-  const golden = settings.deuce === 'golden';                     // golden point: at 40-40 the next point wins the game
-  if (!S.tie) { if (S.pP >= 4 && (golden || S.pP - S.pC >= 2)) gameTo = 'P'; else if (S.pC >= 4 && (golden || S.pC - S.pP >= 2)) gameTo = 'C'; }
-  else { if (S.pP >= 7 && S.pP - S.pC >= 2) gameTo = 'P'; else if (S.pC >= 7 && S.pC - S.pP >= 2) gameTo = 'C';
-         else if ((S.pP + S.pC) % 2 === 1) S.serverIdx = (S.serverIdx + 1) % 4; }
-  if (gameTo) {
-    if (gameTo === 'P') S.gP++; else S.gC++;
-    const wasTie = S.tie; S.pP = S.pC = 0; S.serverIdx = (S.serverIdx + 1) % 4;
-    msg = gameTo === 'P' ? 'Game, your team' : 'Game, ' + (S.ctx ? S.ctx.opp.short : 'opponents');
-    const N = S.games;
-    if (wasTie || (S.gP >= N && S.gP - S.gC >= 2)) S.matchWinner = S.gP > S.gC ? 'P' : null;
-    if (wasTie || (S.gC >= N && S.gC - S.gP >= 2)) S.matchWinner = S.matchWinner || (S.gC > S.gP ? 'C' : null);
-    if (!S.matchWinner && S.gP === N && S.gC === N) { S.tie = true; msg += ' · Tie-break, first to 7'; }
-  }
-  return msg || callScore();
+  if (S.matchWinner) return '';                                     // a finished match takes no more points
+  const ev = SCORING.point(S, w, matchFormat());
+  if (ev.ignored) return '';
+  if (w === 'P') { S.stats.ptsWon++; S.energy = Math.min(1, (S.energy || 0) + .12); } else S.stats.ptsLost++;
+  if (ev.tbRotate) S.serverIdx = (S.serverIdx + 1) % 4;
+  if (!ev.game) return callScore();
+  S.serverIdx = (S.serverIdx + 1) % 4;
+  let msg = ev.game === 'P' ? 'Game, your team' : 'Game, ' + (S.ctx ? S.ctx.opp.short : 'opponents');
+  if (ev.tieStart) msg += ' · Tie-break, first to 7';
+  return msg;
 }
 function setupServer() {
   S.server = S.order[S.serverIdx];

@@ -22,14 +22,14 @@ function enterTier(id) {
   saveCareer(); showBracket();
 }
 function ourMatch() { const T = career.tour; return T && T.rounds[T.round].find(m => (m.a === 0 || m.b === 0) && m.w === null); }
-// A valid final score for a match to N games with a two-game margin and a tie-break at N-N
-// (N=3: 3-0, 3-1, 4-2, 4-3). Shared rule with awardPoint(), see isValidMatchScore().
-function simScore(N) { const l = Math.floor(Math.random() * (N + 1)); return l <= N - 2 ? [N, l] : l === N - 1 ? [N + 1, N - 1] : [N + 1, N]; }
-function isValidMatchScore(a, b, N) { const hi = Math.max(a, b), lo = Math.min(a, b);
-  return (hi === N && lo <= N - 2) || (hi === lo + 2 && hi === N + 1 && lo === N - 1) || (hi === N + 1 && lo === N); }
+// AI v AI results come from the same scoring engine as played matches (SCORING).
+function simScore(N, pA) { const r = SCORING.simulate(pA == null ? .5 : pA, { games: N }); return r.a > r.b ? [r.a, r.b] : [r.b, r.a]; }
+function isValidMatchScore(a, b, N) { return SCORING.validFinal(a, b, { games: N }); }
 function simMatch(m, teams) {
   const ra = teams[m.a].rating, rb = teams[m.b].rating, pA = 1 / (1 + Math.exp(-(ra - rb) / 9));
-  m.w = Math.random() < pA ? m.a : m.b; const [hi, lo] = simScore(3); m.score = m.w === m.a ? hi + '–' + lo : lo + '–' + hi;
+  // match-win chance pA becomes a per-point chance, then the match is played out point by point
+  const pt = .5 + (pA - .5) * .22, r = SCORING.simulate(pt, { games: 3 });
+  m.w = r.winner === 'A' ? m.a : m.b; m.score = r.a + '–' + r.b;
 }
 function advanceTour(won, score) {
   const T = career.tour, m = ourMatch(); if (!m) return null;

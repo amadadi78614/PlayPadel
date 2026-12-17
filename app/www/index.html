@@ -742,6 +742,67 @@ function teamRating(partnerId) { const a = career.attrs, p = PART[partnerId].st;
   return Math.round(((me + pa) / 2) * 100); }
 const partnerRating = p => Math.round((p.st.speed + p.st.control + p.st.reach + p.st.power) / 40 * 100);
 
+// ------------------------------------------------------------------ scoring engine
+// The one set of match rules used by played matches, simulated (AI v AI) matches, challenges
+// and results. Pure functions, no DOM, so they are unit-tested in tests/scoring.test.js.
+//
+// Format (PlayPadel arcade "short match"; not a full FIP set):
+//   games   N   first to N games, two clear; at N-N a tie-break decides it (final score N+1 to N)
+//   golden      true: at 40-40 the next point wins the game (FIP "golden point" option);
+//               false: deuce and advantage
+//   tie-break   first to 7 points, two clear; golden point never applies in a tie-break
+// Points are counted 0,1,2,3,... and shown as 0/15/30/40/AD by scoreLabels().
+const SCORING = (() => {
+  const fmt = (o) => ({ games: (o && o.games) || 3, golden: !!(o && o.golden) });
+  const fresh = () => ({ pP: 0, pC: 0, gP: 0, gC: 0, tie: false, matchWinner: null });
+  // Applies one point won by w ('P' or 'C') to st (mutated). Returns what happened.
+  function point(st, w, f) {
+    f = fmt(f);
+    if (st.matchWinner) return { ignored: true };                  // match over: no more points (no duplicate settlement)
+    if (w !== 'P' && w !== 'C') return { ignored: true };
+    if (w === 'P') st.pP++; else st.pC++;
+    const a = st.pP, b = st.pC; let game = null, tbRotate = false;
+    if (!st.tie) {
+      if (a >= 4 && (f.golden ? a > b : a - b >= 2)) game = 'P';
+      else if (b >= 4 && (f.golden ? b > a : b - a >= 2)) game = 'C';
+    } else {
+      if (a >= 7 && a - b >= 2) game = 'P'; else if (b >= 7 && b - a >= 2) game = 'C';
+      else tbRotate = (a + b) % 2 === 1;                               // tie-break: serve changes after point 1, then every 2 points
+    }
+    const ev = { game, tbRotate, tieStart: false, match: null };
+    if (!game) return ev;
+    const wasTie = st.tie;
+    if (game === 'P') st.gP++; else st.gC++;
+    st.pP = st.pC = 0;
+    const N = f.games;
+    if (wasTie) st.matchWinner = game;
+    else if (st.gP >= N && st.gP - st.gC >= 2) st.matchWinner = 'P';
+    else if (st.gC >= N && st.gC - st.gP >= 2) st.matchWinner = 'C';
+    else if (st.gP === N && st.gC === N) { st.tie = true; ev.tieStart = true; }
+    ev.match = st.matchWinner;
+    return ev;
+  }
+  // Display labels for the current game, in team order [P, C].
+  function labels(st) {
+    if (st.tie) return [String(st.pP), String(st.pC)];
+    const C = ['0', '15', '30', '40'];
+    if (st.pP >= 3 && st.pC >= 3) { if (st.pP === st.pC) return ['40', '40']; return st.pP > st.pC ? ['AD', '40'] : ['40', 'AD']; }
+    return [C[Math.min(3, st.pP)], C[Math.min(3, st.pC)]];
+  }
+  // A completed match's final game score is valid for this format.
+  function validFinal(a, b, f) {
+    const N = fmt(f).games, hi = Math.max(a, b), lo = Math.min(a, b);
+    return (hi === N && lo <= N - 2) || (hi === N + 1 && (lo === N - 1 || lo === N));
+  }
+  // Simulates a whole match point by point. pA = chance team A wins any point.
+  function simulate(pA, f, rnd) {
+    rnd = rnd || Math.random; const st = fresh(); let guard = 0;
+    while (!st.matchWinner && guard++ < 5000) point(st, rnd() < pA ? 'P' : 'C', f);
+    return { a: st.gP, b: st.gC, winner: st.matchWinner === 'P' ? 'A' : 'B' };
+  }
+  return { fmt, fresh, point, labels, validFinal, simulate };
+})();
+
 
 // ------------------------------------------------------------------ Lowveld Padel league roster (from lowveldpadel.co.za, Season 3 squads + LP ratings)
 const LP_FR = { 'avalanche-aces': ['Avalanche Aces', '#3a86ff'], 'desert-falcons': ['Desert Falcons', '#e0a33a'], 'globo-boomerangs': ['Globo Boomerangs', '#06d6a0'],
@@ -1639,35 +1700,25 @@ const maxContactY = z => Math.abs(z) < 7 ? 3.2 : 2.8;       // players jump for 
 
 // ------------------------------------------------------------------ scoring
 const CALLS = ['0', '15', '30', '40'];
-function scoreText() {
-  if (S.tie) return [String(S.pP), String(S.pC)];
-  if (S.pP >= 3 && S.pC >= 3) { if (S.pP === S.pC) return ['40', '40']; return S.pP > S.pC ? ['AD', '40'] : ['40', 'AD']; }
-  return [CALLS[S.pP], CALLS[S.pC]];
-}
+function scoreText() { return SCORING.labels(S); }
 function callScore() {                          // the serving team's score is always called first
   const srvP = players[S.order[S.serverIdx]].team === 'P', a = srvP ? S.pP : S.pC, b = srvP ? S.pC : S.pP;
   if (S.tie) return a + ' – ' + b;
   if (S.pP >= 3 && S.pC >= 3) return S.pP === S.pC ? (settings.deuce === 'golden' ? 'Golden point' : 'Deuce') : (S.pP > S.pC ? 'Advantage your team' : 'Advantage ' + (S.ctx ? S.ctx.opp.short : 'them'));
   return CALLS[a] + ' – ' + CALLS[b];
 }
+const matchFormat = () => ({ games: S.games, golden: settings.deuce === 'golden' });
 function awardPoint(w) {
-  let msg = '';
-  if (w === 'P') { S.pP++; S.stats.ptsWon++; S.energy = Math.min(1, (S.energy || 0) + .12); } else { S.pC++; S.stats.ptsLost++; }
-  let gameTo = null;
-  const golden = settings.deuce === 'golden';                     // golden point: at 40-40 the next point wins the game
-  if (!S.tie) { if (S.pP >= 4 && (golden || S.pP - S.pC >= 2)) gameTo = 'P'; else if (S.pC >= 4 && (golden || S.pC - S.pP >= 2)) gameTo = 'C'; }
-  else { if (S.pP >= 7 && S.pP - S.pC >= 2) gameTo = 'P'; else if (S.pC >= 7 && S.pC - S.pP >= 2) gameTo = 'C';
-         else if ((S.pP + S.pC) % 2 === 1) S.serverIdx = (S.serverIdx + 1) % 4; }
-  if (gameTo) {
-    if (gameTo === 'P') S.gP++; else S.gC++;
-    const wasTie = S.tie; S.pP = S.pC = 0; S.serverIdx = (S.serverIdx + 1) % 4;
-    msg = gameTo === 'P' ? 'Game, your team' : 'Game, ' + (S.ctx ? S.ctx.opp.short : 'opponents');
-    const N = S.games;
-    if (wasTie || (S.gP >= N && S.gP - S.gC >= 2)) S.matchWinner = S.gP > S.gC ? 'P' : null;
-    if (wasTie || (S.gC >= N && S.gC - S.gP >= 2)) S.matchWinner = S.matchWinner || (S.gC > S.gP ? 'C' : null);
-    if (!S.matchWinner && S.gP === N && S.gC === N) { S.tie = true; msg += ' · Tie-break, first to 7'; }
-  }
-  return msg || callScore();
+  if (S.matchWinner) return '';                                     // a finished match takes no more points
+  const ev = SCORING.point(S, w, matchFormat());
+  if (ev.ignored) return '';
+  if (w === 'P') { S.stats.ptsWon++; S.energy = Math.min(1, (S.energy || 0) + .12); } else S.stats.ptsLost++;
+  if (ev.tbRotate) S.serverIdx = (S.serverIdx + 1) % 4;
+  if (!ev.game) return callScore();
+  S.serverIdx = (S.serverIdx + 1) % 4;
+  let msg = ev.game === 'P' ? 'Game, your team' : 'Game, ' + (S.ctx ? S.ctx.opp.short : 'opponents');
+  if (ev.tieStart) msg += ' · Tie-break, first to 7';
+  return msg;
 }
 function setupServer() {
   S.server = S.order[S.serverIdx];
@@ -2385,7 +2436,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '5dcf972', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '3d02c90', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -2540,14 +2591,14 @@ function enterTier(id) {
   saveCareer(); showBracket();
 }
 function ourMatch() { const T = career.tour; return T && T.rounds[T.round].find(m => (m.a === 0 || m.b === 0) && m.w === null); }
-// A valid final score for a match to N games with a two-game margin and a tie-break at N-N
-// (N=3: 3-0, 3-1, 4-2, 4-3). Shared rule with awardPoint(), see isValidMatchScore().
-function simScore(N) { const l = Math.floor(Math.random() * (N + 1)); return l <= N - 2 ? [N, l] : l === N - 1 ? [N + 1, N - 1] : [N + 1, N]; }
-function isValidMatchScore(a, b, N) { const hi = Math.max(a, b), lo = Math.min(a, b);
-  return (hi === N && lo <= N - 2) || (hi === lo + 2 && hi === N + 1 && lo === N - 1) || (hi === N + 1 && lo === N); }
+// AI v AI results come from the same scoring engine as played matches (SCORING).
+function simScore(N, pA) { const r = SCORING.simulate(pA == null ? .5 : pA, { games: N }); return r.a > r.b ? [r.a, r.b] : [r.b, r.a]; }
+function isValidMatchScore(a, b, N) { return SCORING.validFinal(a, b, { games: N }); }
 function simMatch(m, teams) {
   const ra = teams[m.a].rating, rb = teams[m.b].rating, pA = 1 / (1 + Math.exp(-(ra - rb) / 9));
-  m.w = Math.random() < pA ? m.a : m.b; const [hi, lo] = simScore(3); m.score = m.w === m.a ? hi + '–' + lo : lo + '–' + hi;
+  // match-win chance pA becomes a per-point chance, then the match is played out point by point
+  const pt = .5 + (pA - .5) * .22, r = SCORING.simulate(pt, { games: 3 });
+  m.w = r.winner === 'A' ? m.a : m.b; m.score = r.a + '–' + r.b;
 }
 function advanceTour(won, score) {
   const T = career.tour, m = ourMatch(); if (!m) return null;

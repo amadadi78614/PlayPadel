@@ -316,6 +316,8 @@ window.__padel = { camera, startDrill, D: () => D, S, ball, players, get career(
   advance(sec, cb) { for (let t = 0; t < sec; t += 1 / 60) { if (cb) cb(); update(1 / 60, 1 / 60); } },
   // drives the real per-frame path (stepFrame), unlike advance(), at a chosen frame rate
   frames(sec, fps, cb) { const d = 1 / (fps || 60); for (let t = 0; t < sec; t += d) { if (cb && cb() === false) break; stepFrame(d); } },
+  renderer, scene, goHome, buildModels, REAL: () => REAL, loadRealPlayers, rebuildPreview, initPreview, rebuildMenuScene,
+  setStepHook(fn) { STEP_HOOK = fn || null; },
   stepFrame, timeScale, simScore, isValidMatchScore, simMatch, finishMatch, togglePause, inMatch,
   setAuto(on) { S.lvl = { ...S.lvl, auto: on }; }, gesture(dx, dy) { input.aim = { x: 0, power: 0, kind: 'auto' }; swingStart(); aimFromSwipeStick(dx, dy); }, swing(aim) { input.aim = aim || { x: 0, power: .3, kind: 'auto' }; swingStart(); },
   flick(dx, dy, ms) { input.aim = aimFromFlick(dx, dy, ms); swingStart(); return input.aim; }, GS: () => GS, me, startMatch, makeOpp: makeOpp };

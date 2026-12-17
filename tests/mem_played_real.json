@@ -1,0 +1,45 @@
+{
+ "rows": [
+  {
+   "match": 0,
+   "heapMB": 7.4,
+   "listeners": 142,
+   "nodes": 1099,
+   "geo": 165,
+   "tex": 52,
+   "prog": 20,
+   "objs": 510,
+   "mixers": 4,
+   "dom": 468,
+   "real": true
+  },
+  {
+   "match": 1,
+   "heapMB": 8.3,
+   "listeners": 143,
+   "nodes": 1158,
+   "geo": 177,
+   "tex": 52,
+   "prog": 20,
+   "objs": 510,
+   "mixers": 4,
+   "dom": 499,
+   "real": true
+  },
+  {
+   "match": 5,
+   "heapMB": 9,
+   "listeners": 143,
+   "nodes": 1157,
+   "geo": 140,
+   "tex": 50,
+   "prog": 21,
+   "objs": 510,
+   "mixers": 4,
+   "dom": 499,
+   "real": true
+  }
+ ],
+ "crashed": "page.evaluate: TypeError: Cannot read properties of null (reading 'trim')\n    at new ys (http://127.0.0.1:8765/three.min",
+ "errs": []
+}

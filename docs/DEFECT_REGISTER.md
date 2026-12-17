@@ -25,7 +25,7 @@ Status key: FIXED (in branch, tested) · OPEN · PARTIAL · UNVERIFIED
 | P1-08 | Serve taps < 400 ms after the prompt silently ignored (Pro serve button 500 ms) | FIXED in `v4-engineering` | serve_timing 13/13 |
 | P1-09 | `<title>` inside body, generic metadata, "world rankings" claim | FIXED in `v4-engineering` | built web/index.html |
 | P1-10 | Shared Mixamo/contact textures disposed on each rebuild (re-uploads) | FIXED in `v4-engineering` | ownership tags |
-| P2-07 | Button spam wins 37–50% of Club matches | OPEN | AI_BALANCING_REPORT.md |
+| P2-07 | Button spam won 37–50% of Club matches | FIXED in `balance-early-taps`: taps 0.8–1.3 s early still play on time but as a weaker 'early' shot (pace ×0.86, pulled, 10% wide). Spam now 23% Club, 10% Regional, 0% Pro; basic play 93/90/27%, well-timed 100/100/83% | agents.test.js 30 per cell |
 | P2-08 | Perfect-timing tactical bot beats Pro 30/30 | OPEN | AI_BALANCING_REPORT.md |
 
 ## P1: major functional or UX defect (open)

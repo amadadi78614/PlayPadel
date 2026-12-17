@@ -186,7 +186,7 @@ function shot(who, aim) {
   } else {
     S.stats.yourShots++;
     if (Q === 'perfect') { if (speed) speed *= 1.12; S.slowmo = /lob|drop|chiquita/.test(kind) ? 0 : .22; }   // soft-touch shots are slow already: slow-mo read as the ball freezing in the air
-    if (Q === 'early') { tx -= Math.sign(p.x || 1) * (settings.controls !== 'classic' ? .7 : 1.3); if (speed) speed *= .95; if (grand() < .08) tx = Math.sign(tx || 1) * rand(5.4, 6); }   // pulled across the court
+    if (Q === 'early') { tx -= Math.sign(p.x || 1) * (settings.controls !== 'classic' ? .7 : 1.3); if (speed) speed *= .86; if (grand() < .1) tx = Math.sign(tx || 1) * rand(5.4, 6); }   // pulled across the court, slower: easier for them to attack
     if (Q === 'late') { tx += Math.sign(tx || p.x || 1) * (settings.controls !== 'classic' ? .7 : 1.3); if (speed) speed *= .9;                                                      // pushed wide and weak
       if (grand() < .14) { if (grand() < .5) netErr = true; else tz = dir * rand(10.4, 11.5); } }
     S.humanAims.push(Math.sign(tx) || 0); if (S.humanAims.length > 6) S.humanAims.shift();
@@ -319,7 +319,10 @@ function swingStart() {
   const c = S.hc; let q = 'good', win = .3;
   if (c) { const d = c.ttc - LEAD; q = Math.abs(d) <= .06 ? 'perfect' : (d > .2 ? 'early' : d < -.07 ? 'late' : 'good');
     if (c.ttc > 1.3) { P.swing = .32; P.swingType = c.type; input.swingT = 0; shotTag('', 'P', 'early'); $('shotTag').textContent = 'Too early'; return; }
-    if (c.ttc > .8) q = 'good';                                  // swiped well ahead: buffer it and play it on time (a clean, normal shot)
+    // Swiped well ahead (0.8-1.3 s): still played on time so you never whiff, but as an early,
+    // weaker shot. Only a swing timed near contact earns a clean or perfect shot, so mashing the
+    // button no longer turns into well-timed returns.
+    if (c.ttc > .8) q = 'early';
     win = c.ttc + .15; }
   else if (legal('P') && inReach(P, reachNow())) q = 'late';
   input.quality = q; input.swingT = win; input.delta = c ? c.ttc - LEAD : -.2;

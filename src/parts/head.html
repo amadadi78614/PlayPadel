@@ -35,7 +35,7 @@ button { font-family: inherit; }
   border-radius: 6px; overflow: hidden; font-size: 17px; letter-spacing: .04em; text-transform: uppercase;
   font-variant-numeric: tabular-nums; pointer-events: none; box-shadow: 0 6px 18px #0008; }
 #board .row { display: contents; }
-#board .name { padding: 5px 10px 5px 8px; font-weight: 700; white-space: nowrap; }
+#board .name { padding: 5px 10px 5px 8px; font-weight: 700; white-space: nowrap; max-width: min(32vw, 300px); overflow: hidden; text-overflow: ellipsis; }
 #board .srv { display: grid; place-items: center; }
 #board .srv i { width: 8px; height: 8px; border-radius: 50%; background: var(--ball); box-shadow: 0 0 8px var(--ball); visibility: hidden; }
 #board .srv i.on { visibility: visible; }

@@ -64,9 +64,14 @@ $('restoreGo').addEventListener('click', async () => {
 });
 // feedback
 let fbRating = 0;
-function showFeedback() {
-  fbRating = 0; $('fbText').value = ''; $('fbMsg').textContent = ''; $('fbSend').disabled = false; renderStars(); showScreen('feedback');
+let fbFromMatch = false;
+function showFeedback(fromMatch) {
+  fbRating = 0; $('fbText').value = ''; $('fbMsg').textContent = ''; $('fbSend').disabled = false; renderStars();
+  fbFromMatch = !!fromMatch; $('fbBack').textContent = fbFromMatch ? '← Back to match' : '← Home';
+  if (fbFromMatch) { $('pause').hidden = true; $('feedback').hidden = false; }   // match stays paused underneath
+  else showScreen('feedback');
 }
+$('fbBack').addEventListener('click', e => { if (!fbFromMatch) return; e.stopImmediatePropagation(); fbFromMatch = false; $('feedback').hidden = true; $('pause').hidden = false; }, true);
 function renderStars() { $('fbStars').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v <= fbRating))); }
 $('fbStars').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fbRating = +b.dataset.v; renderStars(); });
 $('fbSend').addEventListener('click', async () => {

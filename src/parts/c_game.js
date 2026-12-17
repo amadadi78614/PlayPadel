@@ -113,7 +113,8 @@ function shot(who, aim) {
   const p = players[who], team = p.team, dir = team === 'P' ? -1 : 1;
   S.prevShot = { who: S.rally.hitter, kind: S.lastKind };          // the shot before this one (forced errors)
   const r = S.rally; r.lastHit = team; r.hitter = who; r.bounces = 0; r.serveState = 0; r.shots++; r.netTouch = false; p.cy = ball.y;   // contact height drives the arm pose
-  if (!(p.swing > 0) || p.swing > .17) { if (!(p.swing > 0)) p.swingType = swingTypeFor(p); p.swing = .17; }   // racket meets the ball at the moment of contact p.cool = .35; p.prep = null;
+  if (!(p.swing > 0) || p.swing > .17) { if (!(p.swing > 0)) p.swingType = swingTypeFor(p); p.swing = .17; }   // racket meets the ball at the moment of contact
+  p.cool = .35; p.prep = null;
   const Q = p.human ? (aim.quality || 'good') : 'good';
   { const dx = ball.x - p.x, dz = ball.z - p.z, reach = p.human ? reachNow() : p.ai.reach; if (Math.hypot(dx, dz) > reach * .72) { p.lunge = .35; p.lungeDir = Math.sign(p.team === 'P' ? -dx : dx) || 1; } }
   for (const q of Object.values(players)) if (q.team !== team) { q.split = .24; if (!q.human) q.react = q.ai.react || .15; }
@@ -175,7 +176,8 @@ function shot(who, aim) {
     default: tz = dir * (p.human ? 5 + power * 3.6 + rand(-M.scatter, M.scatter) : rand(5, 9)); speed = p.human ? M.drive + power * 2 : rand(11.5, 14) * pw;
   }
   if (!p.human) {
-    let err = A.err * (1 + Math.max(0, r.shots - 10) * .08 + Math.max(0, r.shots - 20) ** 2 * .015);   // tiring legs: marathon AI rallies end before ~35 shots if (kind === 'smash' || kind === 'power') err *= 1.4; if (kind === 'bandeja') err *= .7;
+    let err = A.err * (1 + Math.max(0, r.shots - 10) * .08 + Math.max(0, r.shots - 20) ** 2 * .015);   // tiring legs: marathon AI rallies end before ~35 shots
+    if (kind === 'smash' || kind === 'power') err *= 1.4; if (kind === 'bandeja') err *= .7;
     if (Math.random() < err) { const e = Math.random();
       if (e < .25) tz = dir * rand(10.6, 12); else if (e < .55) tx = Math.sign(tx || 1) * rand(5.4, 6.2); else netErr = true; }
   } else {
@@ -422,8 +424,10 @@ function simpleServe(dx, dy, ms) {          // swipe during the toss: sideways a
 function aimFromSwipe(dx, dy) { input.aim = { x: clamp(dx / 90, -1, 1), power: clamp(-dy / 110, 0, 1), kind: dy > 55 ? 'lob' : 'auto' }; }
 function keyAim(kind) { const k = input.keys;
   return { x: (k.has('arrowright') || k.has('d') ? 1 : 0) - (k.has('arrowleft') || k.has('a') ? 1 : 0), power: k.has('arrowup') || k.has('w') ? 1 : 0, kind }; }
+const dialogOpen = () => !$('feedback').hidden || !$('retireAsk').hidden;
 addEventListener('keydown', e => {
   if (!inMatch()) return;
+  if (dialogOpen() || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) return;   // typing feedback never steers or unpauses
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   input.keys.add(e.key.toLowerCase());
   const proKey = { j: 'drive', k: 'lob', l: 'drop', i: 'smash', u: 'super' }[e.key.toLowerCase()];
@@ -446,7 +450,8 @@ stageEl.addEventListener('pointerdown', e => {
       input.joyId = e.pointerId; input.joy0 = [e.clientX, e.clientY]; input.steer = true;
       const j = $('joy'); j.classList.add('active'); j.style.left = (e.clientX - 60) + 'px'; j.style.top = (e.clientY - 60) + 'px'; j.style.bottom = 'auto'; return; }
     if (GS.id !== null) return;
-    Object.assign(GS, { id: e.pointerId, t0: e.timeStamp || performance.now(), x0: e.clientX, y0: e.clientY, mode: null, lastD: 0, px: players.Player.x, pz: players.Player.z });   // touch time, not processing time fx.pts = []; fxAdd(e.clientX, e.clientY);
+    Object.assign(GS, { id: e.pointerId, t0: e.timeStamp || performance.now(), x0: e.clientX, y0: e.clientY, mode: null, lastD: 0, px: players.Player.x, pz: players.Player.z });   // touch time, not processing time
+    fx.pts = []; fxAdd(e.clientX, e.clientY);
     return; }
   if (pro()) { if (input.joyId !== null) return; input.joyId = e.pointerId; input.joy0 = [e.clientX, e.clientY]; input.steer = true;
     const j = $('joy'); j.classList.add('active'); j.style.left = (e.clientX - 60) + 'px'; j.style.top = (e.clientY - 60) + 'px'; j.style.bottom = 'auto'; return; }
@@ -527,6 +532,7 @@ function moveServeAim(dt) {
   reticle.position.set(a.x, .012, a.z);
 }
 function newPoint() {
+  S.hitstop = 0; S.slowmo = 0;
   setupServer(); renderBoard(); placeForServe();
   S.phase = 'serveWait'; S.rally.active = false; S.rally.serveState = 0; input.tap = false; S.autoServe = 2.2; S.serveStart = performance.now(); PRO.id = null; $('pwr').classList.remove('on'); document.querySelectorAll('.pb.hot').forEach(b => b.classList.remove('hot'));
   prompt(S.server === 'Player' ? (mobile ? (pro() ? 'Your serve · move with the stick · hold SERVE, steer the target, release' : stick() ? 'Your serve · tap to bounce, then swipe up' : 'Left thumb places your serve · tap swing') : 'WASD move · arrows aim · space serve') : (mobile ? (pro() || stick() ? (S.server === 'Partner' ? PART[career.partner].short + ' serves' : 'Opponents serve') : 'Tap swing when ready') : 'Press space when ready'));
@@ -569,7 +575,7 @@ function startMatch(ctx) {
   $('legend').classList.remove('gone');
   S.ctx = ctx; S.games = ctx.games; S.mode = 'match'; drillReset();
   S.lvl = { time: .88, ring: settings.ring === '1', auto: settings.auto === '1' || pro() };
-  Object.assign(S, { pP: 0, pC: 0, gP: 0, gC: 0, tie: false, serverIdx: 0, matchWinner: null, paused: false, stats: newStats(), energy: 0, stamina: 1, superT: 0 });
+  Object.assign(S, { pP: 0, pC: 0, gP: 0, gC: 0, tie: false, serverIdx: 0, matchWinner: null, paused: false, stats: newStats(), energy: 0, stamina: 1, superT: 0, hitstop: 0, slowmo: 0, settled: false, matchId: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) });
   applySides(); buildModels(ctx); configureAI(ctx);
   const ours = settings.first === 'partner' ? ['Partner', 'Player'] : ['Player', 'Partner'];
   const cpu = Math.random() < .5 ? ['CPU Left', 'CPU Right'] : ['CPU Right', 'CPU Left'];
@@ -581,7 +587,7 @@ function startMatch(ctx) {
   showScreen(null); $('hud').hidden = false; crowd(true);
   newPoint(); setCamera(true); call(ctx.label || 'Quick match', (ctx.opp.full ? 'vs ' + ctx.opp.full.join(' & ') + ' · ' + ctx.opp.team + ' · ' : '') + 'First to ' + ctx.games + ' games', 2.6);
 }
-function togglePause() { if (!inMatch()) return; S.paused = !S.paused; $('pause').hidden = !S.paused;
+function togglePause() { if (!inMatch() || dialogOpen()) return; S.paused = !S.paused; $('pause').hidden = !S.paused;
   $('pauseNote').textContent = S.ctx && S.ctx.mode === 'career' ? 'Quitting a championship match counts as a loss.' : ''; }
 
 // ------------------------------------------------------------------ AI
@@ -742,9 +748,25 @@ const STEP = 1 / 120;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - last) / 1000); last = now;
-  const sc = S.hitstop > 0 ? .04 : S.slowmo > 0 ? 1 - .55 * Math.min(1, S.slowmo / .22) : 1;   // eases back to full speed, no hard stop/start S.hitstop -= dt; S.slowmo -= dt;
-  if (!S.paused && inMatch()) { update(dt * S.lvl.time * sc, dt); autoQuality(dt); }
+  stepFrame(dt);
   draw(dt); renderer.render(scene, camera); drawPreview(dt);
+}
+// One frame of game time. Hitstop and slow-motion are short effects measured in real
+// seconds: they tick down exactly once per frame, only while a match is running, and
+// can never go negative or NaN (a commented-out decrement once left the game at 4% speed).
+function timeScale() {
+  const h = S.hitstop > 0 ? S.hitstop : 0, m = S.slowmo > 0 ? S.slowmo : 0;
+  return h > 0 ? .04 : m > 0 ? 1 - .55 * Math.min(1, m / .22) : 1;
+}
+function tickEffects(realDt) {
+  S.hitstop = Math.max(0, (+S.hitstop || 0) - realDt);
+  S.slowmo = Math.max(0, (+S.slowmo || 0) - realDt);
+}
+function stepFrame(dt) {
+  if (!(dt > 0) || !isFinite(dt)) return;
+  if (S.paused || !inMatch()) return;
+  const sc = timeScale(); tickEffects(dt);
+  update(dt * S.lvl.time * sc, dt); autoQuality(dt);
 }
 function update(dt, realDt) {
   if (S.callT > 0) { S.callT -= realDt; if (S.callT <= 0) $('call').classList.remove('show'); }

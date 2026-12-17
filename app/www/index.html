@@ -326,6 +326,7 @@ body.stick #prompt { white-space: normal; text-align: center; width: 90vw; font-
   .card.home .s4strip { font-size: 12px; padding: 6px 10px; }
   .card.home .profile { padding: 8px 10px; }
 }
+body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position: fixed; inset: auto 0 40% 0; text-align: center; color: #eef3ff; font-weight: 700; z-index: 50; }
 </style>
 
 <style>
@@ -515,7 +516,7 @@ body.stick #prompt { white-space: normal; text-align: center; width: 90vw; font-
 <!-- FEEDBACK -->
 <div class="overlay" id="feedback" hidden>
   <div class="card">
-    <div class="topbar"><button class="back" data-go="home">← Home</button></div>
+    <div class="topbar"><button class="back" id="fbBack" data-go="home">← Home</button></div>
     <p class="eyebrow">Beta test</p><h2 class="h2">Send feedback</h2>
     <p class="sub">Tell us what felt good and what felt wrong: controls, timing, difficulty, anything confusing. It goes straight to the developer.</p>
     <div class="seg stars" id="fbStars" aria-label="Rating"><button data-v="1" aria-label="1 star">★</button><button data-v="2" aria-label="2 stars">★</button><button data-v="3" aria-label="3 stars">★</button><button data-v="4" aria-label="4 stars">★</button><button data-v="5" aria-label="5 stars">★</button></div>
@@ -586,6 +587,13 @@ body.stick #prompt { white-space: normal; text-align: center; width: 90vw; font-
   </div>
 </div>
 
+<div class="overlay" id="retireAsk" hidden role="alertdialog" aria-labelledby="retireTitle" aria-describedby="retireText">
+  <div class="card">
+    <h2 class="h2" id="retireTitle">Retire from this match?</h2>
+    <p class="sub" id="retireText">You will lose the match and may be eliminated from the championship.</p>
+    <div class="row2"><button class="btn" id="retireKeep">Continue playing</button><button class="btn ghost" id="retireGo">Retire from match</button></div>
+  </div>
+</div>
 <div class="overlay" id="pause" hidden>
   <div class="card">
     <h2 class="h2">Paused</h2>
@@ -839,7 +847,36 @@ function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e
 
 // ------------------------------------------------------------------ three.js scene
 const stageEl = $('stage');
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+// Start the 3D renderer safely. Try full quality, then lighter settings; if the browser cannot
+// give us WebGL at all, show a clear message with Retry instead of a menu that silently does nothing.
+function gfxFail(reason) {
+  const d = document.createElement('div'); d.id = 'gfxFail'; d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-labelledby', 'gfxFailT');
+  d.style.cssText = 'position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:24px;background:#070d1a;color:#eef3ff;font:16px/1.5 system-ui,sans-serif;text-align:center';
+  d.innerHTML = '<div style="max-width:420px"><h1 id="gfxFailT" style="font-size:24px;margin:0 0 10px">Your court couldn\u2019t load</h1>' +
+    '<p style="opacity:.85;margin:0 0 18px">Your browser could not start the 3D graphics PlayPadel needs. Try turning on hardware acceleration in your browser settings, updating your browser, or using another device.</p>' +
+    '<div style="display:grid;gap:10px"><button id="gfxRetry" style="min-height:48px;border:0;border-radius:12px;background:#c6f432;color:#0b1426;font-weight:800;font-size:16px">Retry</button>' +
+    '<button id="gfxLow" style="min-height:48px;border:1px solid #334;border-radius:12px;background:transparent;color:#eef3ff;font-size:15px">Retry with low graphics</button>' +
+    '<a href="https://www.lowveldpadel.co.za/" style="color:#c6f432;padding:10px">Back to Lowveld Padel</a></div>' +
+    '<p style="opacity:.5;font-size:12px;margin-top:14px">Your saved progress is safe on this device.</p></div>';
+  document.body.appendChild(d);
+  d.querySelector('#gfxRetry').onclick = () => location.reload();
+  d.querySelector('#gfxLow').onclick = () => { try { localStorage.setItem('padel3d.quality', 'low'); } catch (e) {} location.reload(); };
+  try { console.warn('PlayPadel graphics unavailable:', reason); } catch (e) {}
+  addEventListener('error', e => { if (String(e.message).includes('PP_NO_WEBGL')) e.preventDefault(); });
+  throw new Error('PP_NO_WEBGL');
+}
+function makeRenderer() {
+  const tries = [{ antialias: true, powerPreference: 'high-performance' }, { antialias: false }, { antialias: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: false }];
+  let last = null;
+  for (const o of tries) { try { return new THREE.WebGLRenderer(o); } catch (e) { last = e; } }
+  return gfxFail(last && last.message);
+}
+const renderer = makeRenderer();
+renderer.domElement.addEventListener('webglcontextlost', e => {          // GPU reset or memory pressure: pause, keep the match
+  e.preventDefault(); try { if (typeof inMatch === 'function' && inMatch() && !S.paused) togglePause(); } catch (err) {}
+  document.body.classList.add('gfx-lost');
+}, false);
+renderer.domElement.addEventListener('webglcontextrestored', () => { document.body.classList.remove('gfx-lost'); }, false);
 const mobile = matchMedia('(pointer: coarse)').matches;
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.75 : 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1334,6 +1371,7 @@ function animateReal(p, dt) {
   J.prevSwing = p.swing; J.mixer.update(dt);
 }
 
+
 // ------------------------------------------------------------------ match state
 const players = {
   Player:      { team: 'P', home: [-2.3, 8.4], human: true },
@@ -1448,7 +1486,8 @@ function shot(who, aim) {
   const p = players[who], team = p.team, dir = team === 'P' ? -1 : 1;
   S.prevShot = { who: S.rally.hitter, kind: S.lastKind };          // the shot before this one (forced errors)
   const r = S.rally; r.lastHit = team; r.hitter = who; r.bounces = 0; r.serveState = 0; r.shots++; r.netTouch = false; p.cy = ball.y;   // contact height drives the arm pose
-  if (!(p.swing > 0) || p.swing > .17) { if (!(p.swing > 0)) p.swingType = swingTypeFor(p); p.swing = .17; }   // racket meets the ball at the moment of contact p.cool = .35; p.prep = null;
+  if (!(p.swing > 0) || p.swing > .17) { if (!(p.swing > 0)) p.swingType = swingTypeFor(p); p.swing = .17; }   // racket meets the ball at the moment of contact
+  p.cool = .35; p.prep = null;
   const Q = p.human ? (aim.quality || 'good') : 'good';
   { const dx = ball.x - p.x, dz = ball.z - p.z, reach = p.human ? reachNow() : p.ai.reach; if (Math.hypot(dx, dz) > reach * .72) { p.lunge = .35; p.lungeDir = Math.sign(p.team === 'P' ? -dx : dx) || 1; } }
   for (const q of Object.values(players)) if (q.team !== team) { q.split = .24; if (!q.human) q.react = q.ai.react || .15; }
@@ -1510,7 +1549,8 @@ function shot(who, aim) {
     default: tz = dir * (p.human ? 5 + power * 3.6 + rand(-M.scatter, M.scatter) : rand(5, 9)); speed = p.human ? M.drive + power * 2 : rand(11.5, 14) * pw;
   }
   if (!p.human) {
-    let err = A.err * (1 + Math.max(0, r.shots - 10) * .08 + Math.max(0, r.shots - 20) ** 2 * .015);   // tiring legs: marathon AI rallies end before ~35 shots if (kind === 'smash' || kind === 'power') err *= 1.4; if (kind === 'bandeja') err *= .7;
+    let err = A.err * (1 + Math.max(0, r.shots - 10) * .08 + Math.max(0, r.shots - 20) ** 2 * .015);   // tiring legs: marathon AI rallies end before ~35 shots
+    if (kind === 'smash' || kind === 'power') err *= 1.4; if (kind === 'bandeja') err *= .7;
     if (Math.random() < err) { const e = Math.random();
       if (e < .25) tz = dir * rand(10.6, 12); else if (e < .55) tx = Math.sign(tx || 1) * rand(5.4, 6.2); else netErr = true; }
   } else {
@@ -1757,8 +1797,10 @@ function simpleServe(dx, dy, ms) {          // swipe during the toss: sideways a
 function aimFromSwipe(dx, dy) { input.aim = { x: clamp(dx / 90, -1, 1), power: clamp(-dy / 110, 0, 1), kind: dy > 55 ? 'lob' : 'auto' }; }
 function keyAim(kind) { const k = input.keys;
   return { x: (k.has('arrowright') || k.has('d') ? 1 : 0) - (k.has('arrowleft') || k.has('a') ? 1 : 0), power: k.has('arrowup') || k.has('w') ? 1 : 0, kind }; }
+const dialogOpen = () => !$('feedback').hidden || !$('retireAsk').hidden;
 addEventListener('keydown', e => {
   if (!inMatch()) return;
+  if (dialogOpen() || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) return;   // typing feedback never steers or unpauses
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   input.keys.add(e.key.toLowerCase());
   const proKey = { j: 'drive', k: 'lob', l: 'drop', i: 'smash', u: 'super' }[e.key.toLowerCase()];
@@ -1781,7 +1823,8 @@ stageEl.addEventListener('pointerdown', e => {
       input.joyId = e.pointerId; input.joy0 = [e.clientX, e.clientY]; input.steer = true;
       const j = $('joy'); j.classList.add('active'); j.style.left = (e.clientX - 60) + 'px'; j.style.top = (e.clientY - 60) + 'px'; j.style.bottom = 'auto'; return; }
     if (GS.id !== null) return;
-    Object.assign(GS, { id: e.pointerId, t0: e.timeStamp || performance.now(), x0: e.clientX, y0: e.clientY, mode: null, lastD: 0, px: players.Player.x, pz: players.Player.z });   // touch time, not processing time fx.pts = []; fxAdd(e.clientX, e.clientY);
+    Object.assign(GS, { id: e.pointerId, t0: e.timeStamp || performance.now(), x0: e.clientX, y0: e.clientY, mode: null, lastD: 0, px: players.Player.x, pz: players.Player.z });   // touch time, not processing time
+    fx.pts = []; fxAdd(e.clientX, e.clientY);
     return; }
   if (pro()) { if (input.joyId !== null) return; input.joyId = e.pointerId; input.joy0 = [e.clientX, e.clientY]; input.steer = true;
     const j = $('joy'); j.classList.add('active'); j.style.left = (e.clientX - 60) + 'px'; j.style.top = (e.clientY - 60) + 'px'; j.style.bottom = 'auto'; return; }
@@ -1862,6 +1905,7 @@ function moveServeAim(dt) {
   reticle.position.set(a.x, .012, a.z);
 }
 function newPoint() {
+  S.hitstop = 0; S.slowmo = 0;
   setupServer(); renderBoard(); placeForServe();
   S.phase = 'serveWait'; S.rally.active = false; S.rally.serveState = 0; input.tap = false; S.autoServe = 2.2; S.serveStart = performance.now(); PRO.id = null; $('pwr').classList.remove('on'); document.querySelectorAll('.pb.hot').forEach(b => b.classList.remove('hot'));
   prompt(S.server === 'Player' ? (mobile ? (pro() ? 'Your serve · move with the stick · hold SERVE, steer the target, release' : stick() ? 'Your serve · tap to bounce, then swipe up' : 'Left thumb places your serve · tap swing') : 'WASD move · arrows aim · space serve') : (mobile ? (pro() || stick() ? (S.server === 'Partner' ? PART[career.partner].short + ' serves' : 'Opponents serve') : 'Tap swing when ready') : 'Press space when ready'));
@@ -1904,7 +1948,7 @@ function startMatch(ctx) {
   $('legend').classList.remove('gone');
   S.ctx = ctx; S.games = ctx.games; S.mode = 'match'; drillReset();
   S.lvl = { time: .88, ring: settings.ring === '1', auto: settings.auto === '1' || pro() };
-  Object.assign(S, { pP: 0, pC: 0, gP: 0, gC: 0, tie: false, serverIdx: 0, matchWinner: null, paused: false, stats: newStats(), energy: 0, stamina: 1, superT: 0 });
+  Object.assign(S, { pP: 0, pC: 0, gP: 0, gC: 0, tie: false, serverIdx: 0, matchWinner: null, paused: false, stats: newStats(), energy: 0, stamina: 1, superT: 0, hitstop: 0, slowmo: 0, settled: false, matchId: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) });
   applySides(); buildModels(ctx); configureAI(ctx);
   const ours = settings.first === 'partner' ? ['Partner', 'Player'] : ['Player', 'Partner'];
   const cpu = Math.random() < .5 ? ['CPU Left', 'CPU Right'] : ['CPU Right', 'CPU Left'];
@@ -1916,7 +1960,7 @@ function startMatch(ctx) {
   showScreen(null); $('hud').hidden = false; crowd(true);
   newPoint(); setCamera(true); call(ctx.label || 'Quick match', (ctx.opp.full ? 'vs ' + ctx.opp.full.join(' & ') + ' · ' + ctx.opp.team + ' · ' : '') + 'First to ' + ctx.games + ' games', 2.6);
 }
-function togglePause() { if (!inMatch()) return; S.paused = !S.paused; $('pause').hidden = !S.paused;
+function togglePause() { if (!inMatch() || dialogOpen()) return; S.paused = !S.paused; $('pause').hidden = !S.paused;
   $('pauseNote').textContent = S.ctx && S.ctx.mode === 'career' ? 'Quitting a championship match counts as a loss.' : ''; }
 
 // ------------------------------------------------------------------ AI
@@ -2077,9 +2121,25 @@ const STEP = 1 / 120;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - last) / 1000); last = now;
-  const sc = S.hitstop > 0 ? .04 : S.slowmo > 0 ? 1 - .55 * Math.min(1, S.slowmo / .22) : 1;   // eases back to full speed, no hard stop/start S.hitstop -= dt; S.slowmo -= dt;
-  if (!S.paused && inMatch()) { update(dt * S.lvl.time * sc, dt); autoQuality(dt); }
+  stepFrame(dt);
   draw(dt); renderer.render(scene, camera); drawPreview(dt);
+}
+// One frame of game time. Hitstop and slow-motion are short effects measured in real
+// seconds: they tick down exactly once per frame, only while a match is running, and
+// can never go negative or NaN (a commented-out decrement once left the game at 4% speed).
+function timeScale() {
+  const h = S.hitstop > 0 ? S.hitstop : 0, m = S.slowmo > 0 ? S.slowmo : 0;
+  return h > 0 ? .04 : m > 0 ? 1 - .55 * Math.min(1, m / .22) : 1;
+}
+function tickEffects(realDt) {
+  S.hitstop = Math.max(0, (+S.hitstop || 0) - realDt);
+  S.slowmo = Math.max(0, (+S.slowmo || 0) - realDt);
+}
+function stepFrame(dt) {
+  if (!(dt > 0) || !isFinite(dt)) return;
+  if (S.paused || !inMatch()) return;
+  const sc = timeScale(); tickEffects(dt);
+  update(dt * S.lvl.time * sc, dt); autoQuality(dt);
 }
 function update(dt, realDt) {
   if (S.callT > 0) { S.callT -= realDt; if (S.callT <= 0) $('call').classList.remove('show'); }
@@ -2156,6 +2216,7 @@ function applyQuality(l) { if (qLevel === l || !QUAL[l]) return; qLevel = l; con
 function autoQuality(dt) { if (settings.quality !== 'auto') return; qFrames++; qTime += dt;
   if (qTime > 3) { const fps = qFrames / qTime; qFrames = 0; qTime = 0; if (fps < 38) applyQuality(qLevel === 'high' ? 'medium' : 'low'); } }
 applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality);
+
 
 // ------------------------------------------------------------------ training drills (ball machine)
 const DRILLS = [
@@ -2322,8 +2383,9 @@ function setLbTab(t) { lbTab = t; [['lbWeek', 'week'], ['lbAll', 'all'], ['lbCou
 $('lbWeek').addEventListener('click', () => setLbTab('week')); $('lbAll').addEventListener('click', () => setLbTab('all')); $('lbCountry').addEventListener('click', () => setLbTab('country'));
 function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders'); loadLeaders(); }
 
+
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '3d41cc0', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '5dcf972', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -2387,9 +2449,14 @@ $('restoreGo').addEventListener('click', async () => {
 });
 // feedback
 let fbRating = 0;
-function showFeedback() {
-  fbRating = 0; $('fbText').value = ''; $('fbMsg').textContent = ''; $('fbSend').disabled = false; renderStars(); showScreen('feedback');
+let fbFromMatch = false;
+function showFeedback(fromMatch) {
+  fbRating = 0; $('fbText').value = ''; $('fbMsg').textContent = ''; $('fbSend').disabled = false; renderStars();
+  fbFromMatch = !!fromMatch; $('fbBack').textContent = fbFromMatch ? '← Back to match' : '← Home';
+  if (fbFromMatch) { $('pause').hidden = true; $('feedback').hidden = false; }   // match stays paused underneath
+  else showScreen('feedback');
 }
+$('fbBack').addEventListener('click', e => { if (!fbFromMatch) return; e.stopImmediatePropagation(); fbFromMatch = false; $('feedback').hidden = true; $('pause').hidden = false; }, true);
 function renderStars() { $('fbStars').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v <= fbRating))); }
 $('fbStars').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fbRating = +b.dataset.v; renderStars(); });
 $('fbSend').addEventListener('click', async () => {
@@ -2449,6 +2516,7 @@ async function diagSend(reason) {
   try { await sb('/rest/v1/rpc/game_feedback_send', { p_id: online.id, p_secret: online.secret, p_rating: null, p_message: msg, p_platform: PLATFORM, p_version: APP_VERSION, p_device: (navigator.userAgent || '').slice(0, 300) }); return true; } catch (e) { return false; }
 }
 
+
 // ------------------------------------------------------------------ opponents + tournaments
 function makeOpp(band, used) {
   const lp = settings.roster === 'lowveld' ? makeLowveldPair(band, used) : null;
@@ -2472,9 +2540,14 @@ function enterTier(id) {
   saveCareer(); showBracket();
 }
 function ourMatch() { const T = career.tour; return T && T.rounds[T.round].find(m => (m.a === 0 || m.b === 0) && m.w === null); }
+// A valid final score for a match to N games with a two-game margin and a tie-break at N-N
+// (N=3: 3-0, 3-1, 4-2, 4-3). Shared rule with awardPoint(), see isValidMatchScore().
+function simScore(N) { const l = Math.floor(Math.random() * (N + 1)); return l <= N - 2 ? [N, l] : l === N - 1 ? [N + 1, N - 1] : [N + 1, N]; }
+function isValidMatchScore(a, b, N) { const hi = Math.max(a, b), lo = Math.min(a, b);
+  return (hi === N && lo <= N - 2) || (hi === lo + 2 && hi === N + 1 && lo === N - 1) || (hi === N + 1 && lo === N); }
 function simMatch(m, teams) {
   const ra = teams[m.a].rating, rb = teams[m.b].rating, pA = 1 / (1 + Math.exp(-(ra - rb) / 9));
-  m.w = Math.random() < pA ? m.a : m.b; const l = Math.floor(Math.random() * 3); m.score = m.w === m.a ? '3–' + l : l + '–3';
+  m.w = Math.random() < pA ? m.a : m.b; const [hi, lo] = simScore(3); m.score = m.w === m.a ? hi + '–' + lo : lo + '–' + hi;
 }
 function advanceTour(won, score) {
   const T = career.tour, m = ourMatch(); if (!m) return null;
@@ -2491,21 +2564,24 @@ function advanceTour(won, score) {
 
 // ------------------------------------------------------------------ rewards
 function finishMatch(forfeit) {
+  if (S.settled) return;                                            // a match is settled exactly once (no double rewards)
+  S.settled = true;
   if (S.ctx && S.ctx.mode === 'challenge') { if (forfeit && CH) { CH.done = false; CH.stars = 0; } return finishChallenge(); }
   $('hud').hidden = true; prompt(''); ring.visible = boxHL.visible = reticle.visible = false;
   if (S.ctx && S.ctx.mode === 'career' && !career.tour) S.ctx = { ...S.ctx, mode: 'quick' };   // championship already over: settle it as a friendly, never crash
   const ctx = S.ctx, won = !forfeit && S.matchWinner === 'P', st = S.stats, score = S.gP + '–' + S.gC;
   const t = ctx.mode === 'career' ? TIER[career.tour.tier] : null, mult = t ? t.xp : .5;
-  let xp = Math.round((30 + 4 * st.ptsWon + 10 * st.winners + (won ? 50 : 10)) * mult), coins = t && won ? 15 * t.stars : 0;
+  // Retiring earns only what was played (points and winners): no completion XP, no placement XP, no prize money.
+  let xp = Math.round((forfeit ? 4 * st.ptsWon + 10 * st.winners : 30 + 4 * st.ptsWon + 10 * st.winners + (won ? 50 : 10)) * mult), coins = t && won ? 15 * t.stars : 0;
   let headline = won ? 'Match won' : (forfeit ? 'Retired' : 'Match lost'), eyebrow = ctx.label || 'Quick match', extra = '';
   if (ctx.mode === 'career') {
     const res = advanceTour(won, forfeit ? '0–3' : score);
     if (res && res.done) {
-      const place = res.place, prizeShare = { Champion: 1, Final: .4, 'Semi-final': .18, 'Quarter-final': .08 }[place] || 0;
+      const place = res.place, prizeShare = forfeit ? 0 : ({ Champion: 1, Final: .4, 'Semi-final': .18, 'Quarter-final': .08 }[place] || 0);
       const prize = Math.round(t.prize * prizeShare); coins += prize;
-      xp += Math.round((place === 'Champion' ? 150 : place === 'Final' ? 70 : 25) * t.xp);
+      if (!forfeit) xp += Math.round((place === 'Champion' ? 150 : place === 'Final' ? 70 : 25) * t.xp);
       if (place === 'Champion') { career.titles[t.id] = (career.titles[t.id] || 0) + 1; headline = 'Champions!'; eyebrow = t.name; extra = 'You lift the ' + t.name + ' trophy.'; sfx('cheer'); buzz([40, 60, 40, 60, 80]); }
-      else extra = 'Knocked out in the ' + place.toLowerCase() + '. Prize money: ' + prize + '.';
+      else extra = forfeit ? 'You retired in the ' + place.toLowerCase() + ', so no prize money.' : 'Knocked out in the ' + place.toLowerCase() + '. Prize money: ' + prize + '.';
       career.lastTour = { tier: t.id, place }; career.tour = null;
     } else if (res) extra = 'Through to the ' + ROUND_NAMES[t.size][career.tour.round].toLowerCase() + '.';
   }
@@ -2729,7 +2805,9 @@ $('goSettings').addEventListener('click', () => { audio(); showScreen('settings'
 $('goFeedback').addEventListener('click', () => { audio(); showFeedback(); });
 $('pauseReport').addEventListener('click', async () => { $('reportMsg').textContent = 'Sending…'; $('reportMsg').textContent = (await diagSend('manual from pause menu')) ? 'Sent. Thank you, the developer will look at it.' : 'Could not send. Check your internet connection.'; });
 if (/[?&]debug/.test(location.search)) $('dbg').hidden = false;
-$('pauseFeedback').addEventListener('click', () => { if (S.ctx && S.ctx.mode === 'career') { S.phase = 'done'; finishMatch(true); } showFeedback(); });
+// Feedback from the pause menu opens over the paused match and returns to it. It never retires,
+// settles or changes the match.
+$('pauseFeedback').addEventListener('click', () => { if (!inMatch()) { showFeedback(); return; } showFeedback(true); });
 function applyControlsClass() { document.body.classList.toggle('stick', settings.controls === 'stick'); document.body.classList.toggle('pro', settings.controls === 'pro'); }
 function renderSettingsHint() { $('settingsHint').textContent = [({ pro: 'Console controls', stick: 'Simple swipe controls' })[settings.controls] || 'Classic controls', settings.assist === '1' ? 'aim assist on' : 'aim assist off', 'graphics ' + settings.quality].join(' · '); }
 applyControlsClass();
@@ -2738,8 +2816,12 @@ $('goLeaders').addEventListener('click', () => { audio(); showLeaders(); });
 $('btnResHome').addEventListener('click', goHome);
 $('btnPause').addEventListener('click', togglePause);
 $('btnResume').addEventListener('click', togglePause);
-$('btnQuit').addEventListener('click', () => { $('pause').hidden = true; S.paused = false;
-  if (S.ctx && S.ctx.mode === 'career') { S.phase = 'done'; finishMatch(true); } else goHome(); });
+// Quitting a championship match is a retirement: ask first.
+$('btnQuit').addEventListener('click', () => {
+  if (S.ctx && S.ctx.mode === 'career') { $('pause').hidden = true; $('retireAsk').hidden = false; $('retireKeep').focus(); return; }
+  $('pause').hidden = true; S.paused = false; goHome(); });
+$('retireKeep').addEventListener('click', () => { $('retireAsk').hidden = true; $('pause').hidden = false; });
+$('retireGo').addEventListener('click', () => { $('retireAsk').hidden = true; S.paused = false; S.phase = 'done'; finishMatch(true); });
 $('btnFull').addEventListener('click', () => { try { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); } catch (e) {} });
 $('btnSound').addEventListener('click', () => { settings.sound = !settings.sound; store.set('sound', settings.sound ? '1' : '0'); $('snWave').style.opacity = settings.sound ? 1 : .15; });
 $('snWave').style.opacity = settings.sound ? 1 : .15;
@@ -2750,8 +2832,12 @@ initPreview(); goHome(); requestAnimationFrame(frame); initCloud(); renderOnline
 // test hook (state + fast-forward for automated checks)
 window.__padel = { camera, startDrill, D: () => D, S, ball, players, get career() { return career; }, settings, input, awardPoint, scoreText, makeOpp, showToss, startMatch, enterTier,
   advance(sec, cb) { for (let t = 0; t < sec; t += 1 / 60) { if (cb) cb(); update(1 / 60, 1 / 60); } },
+  // drives the real per-frame path (stepFrame), unlike advance(), at a chosen frame rate
+  frames(sec, fps, cb) { const d = 1 / (fps || 60); for (let t = 0; t < sec; t += d) { if (cb && cb() === false) break; stepFrame(d); } },
+  stepFrame, timeScale, simScore, isValidMatchScore, simMatch, finishMatch, togglePause, inMatch,
   setAuto(on) { S.lvl = { ...S.lvl, auto: on }; }, gesture(dx, dy) { input.aim = { x: 0, power: 0, kind: 'auto' }; swingStart(); aimFromSwipeStick(dx, dy); }, swing(aim) { input.aim = aim || { x: 0, power: .3, kind: 'auto' }; swingStart(); },
   flick(dx, dy, ms) { input.aim = aimFromFlick(dx, dy, ms); swingStart(); return input.aim; }, GS: () => GS, me, startMatch, makeOpp: makeOpp };
+
 
 // ------------------------------------------------------------------ challenges (Stick Cricket style): one goal, 1–3 stars, tiers unlock with stars
 const CHALLENGES = [

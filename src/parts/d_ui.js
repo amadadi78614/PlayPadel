@@ -22,9 +22,14 @@ function enterTier(id) {
   saveCareer(); showBracket();
 }
 function ourMatch() { const T = career.tour; return T && T.rounds[T.round].find(m => (m.a === 0 || m.b === 0) && m.w === null); }
+// A valid final score for a match to N games with a two-game margin and a tie-break at N-N
+// (N=3: 3-0, 3-1, 4-2, 4-3). Shared rule with awardPoint(), see isValidMatchScore().
+function simScore(N) { const l = Math.floor(Math.random() * (N + 1)); return l <= N - 2 ? [N, l] : l === N - 1 ? [N + 1, N - 1] : [N + 1, N]; }
+function isValidMatchScore(a, b, N) { const hi = Math.max(a, b), lo = Math.min(a, b);
+  return (hi === N && lo <= N - 2) || (hi === lo + 2 && hi === N + 1 && lo === N - 1) || (hi === N + 1 && lo === N); }
 function simMatch(m, teams) {
   const ra = teams[m.a].rating, rb = teams[m.b].rating, pA = 1 / (1 + Math.exp(-(ra - rb) / 9));
-  m.w = Math.random() < pA ? m.a : m.b; const l = Math.floor(Math.random() * 3); m.score = m.w === m.a ? '3–' + l : l + '–3';
+  m.w = Math.random() < pA ? m.a : m.b; const [hi, lo] = simScore(3); m.score = m.w === m.a ? hi + '–' + lo : lo + '–' + hi;
 }
 function advanceTour(won, score) {
   const T = career.tour, m = ourMatch(); if (!m) return null;
@@ -41,21 +46,24 @@ function advanceTour(won, score) {
 
 // ------------------------------------------------------------------ rewards
 function finishMatch(forfeit) {
+  if (S.settled) return;                                            // a match is settled exactly once (no double rewards)
+  S.settled = true;
   if (S.ctx && S.ctx.mode === 'challenge') { if (forfeit && CH) { CH.done = false; CH.stars = 0; } return finishChallenge(); }
   $('hud').hidden = true; prompt(''); ring.visible = boxHL.visible = reticle.visible = false;
   if (S.ctx && S.ctx.mode === 'career' && !career.tour) S.ctx = { ...S.ctx, mode: 'quick' };   // championship already over: settle it as a friendly, never crash
   const ctx = S.ctx, won = !forfeit && S.matchWinner === 'P', st = S.stats, score = S.gP + '–' + S.gC;
   const t = ctx.mode === 'career' ? TIER[career.tour.tier] : null, mult = t ? t.xp : .5;
-  let xp = Math.round((30 + 4 * st.ptsWon + 10 * st.winners + (won ? 50 : 10)) * mult), coins = t && won ? 15 * t.stars : 0;
+  // Retiring earns only what was played (points and winners): no completion XP, no placement XP, no prize money.
+  let xp = Math.round((forfeit ? 4 * st.ptsWon + 10 * st.winners : 30 + 4 * st.ptsWon + 10 * st.winners + (won ? 50 : 10)) * mult), coins = t && won ? 15 * t.stars : 0;
   let headline = won ? 'Match won' : (forfeit ? 'Retired' : 'Match lost'), eyebrow = ctx.label || 'Quick match', extra = '';
   if (ctx.mode === 'career') {
     const res = advanceTour(won, forfeit ? '0–3' : score);
     if (res && res.done) {
-      const place = res.place, prizeShare = { Champion: 1, Final: .4, 'Semi-final': .18, 'Quarter-final': .08 }[place] || 0;
+      const place = res.place, prizeShare = forfeit ? 0 : ({ Champion: 1, Final: .4, 'Semi-final': .18, 'Quarter-final': .08 }[place] || 0);
       const prize = Math.round(t.prize * prizeShare); coins += prize;
-      xp += Math.round((place === 'Champion' ? 150 : place === 'Final' ? 70 : 25) * t.xp);
+      if (!forfeit) xp += Math.round((place === 'Champion' ? 150 : place === 'Final' ? 70 : 25) * t.xp);
       if (place === 'Champion') { career.titles[t.id] = (career.titles[t.id] || 0) + 1; headline = 'Champions!'; eyebrow = t.name; extra = 'You lift the ' + t.name + ' trophy.'; sfx('cheer'); buzz([40, 60, 40, 60, 80]); }
-      else extra = 'Knocked out in the ' + place.toLowerCase() + '. Prize money: ' + prize + '.';
+      else extra = forfeit ? 'You retired in the ' + place.toLowerCase() + ', so no prize money.' : 'Knocked out in the ' + place.toLowerCase() + '. Prize money: ' + prize + '.';
       career.lastTour = { tier: t.id, place }; career.tour = null;
     } else if (res) extra = 'Through to the ' + ROUND_NAMES[t.size][career.tour.round].toLowerCase() + '.';
   }
@@ -279,7 +287,9 @@ $('goSettings').addEventListener('click', () => { audio(); showScreen('settings'
 $('goFeedback').addEventListener('click', () => { audio(); showFeedback(); });
 $('pauseReport').addEventListener('click', async () => { $('reportMsg').textContent = 'Sending…'; $('reportMsg').textContent = (await diagSend('manual from pause menu')) ? 'Sent. Thank you, the developer will look at it.' : 'Could not send. Check your internet connection.'; });
 if (/[?&]debug/.test(location.search)) $('dbg').hidden = false;
-$('pauseFeedback').addEventListener('click', () => { if (S.ctx && S.ctx.mode === 'career') { S.phase = 'done'; finishMatch(true); } showFeedback(); });
+// Feedback from the pause menu opens over the paused match and returns to it. It never retires,
+// settles or changes the match.
+$('pauseFeedback').addEventListener('click', () => { if (!inMatch()) { showFeedback(); return; } showFeedback(true); });
 function applyControlsClass() { document.body.classList.toggle('stick', settings.controls === 'stick'); document.body.classList.toggle('pro', settings.controls === 'pro'); }
 function renderSettingsHint() { $('settingsHint').textContent = [({ pro: 'Console controls', stick: 'Simple swipe controls' })[settings.controls] || 'Classic controls', settings.assist === '1' ? 'aim assist on' : 'aim assist off', 'graphics ' + settings.quality].join(' · '); }
 applyControlsClass();
@@ -288,8 +298,12 @@ $('goLeaders').addEventListener('click', () => { audio(); showLeaders(); });
 $('btnResHome').addEventListener('click', goHome);
 $('btnPause').addEventListener('click', togglePause);
 $('btnResume').addEventListener('click', togglePause);
-$('btnQuit').addEventListener('click', () => { $('pause').hidden = true; S.paused = false;
-  if (S.ctx && S.ctx.mode === 'career') { S.phase = 'done'; finishMatch(true); } else goHome(); });
+// Quitting a championship match is a retirement: ask first.
+$('btnQuit').addEventListener('click', () => {
+  if (S.ctx && S.ctx.mode === 'career') { $('pause').hidden = true; $('retireAsk').hidden = false; $('retireKeep').focus(); return; }
+  $('pause').hidden = true; S.paused = false; goHome(); });
+$('retireKeep').addEventListener('click', () => { $('retireAsk').hidden = true; $('pause').hidden = false; });
+$('retireGo').addEventListener('click', () => { $('retireAsk').hidden = true; S.paused = false; S.phase = 'done'; finishMatch(true); });
 $('btnFull').addEventListener('click', () => { try { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); } catch (e) {} });
 $('btnSound').addEventListener('click', () => { settings.sound = !settings.sound; store.set('sound', settings.sound ? '1' : '0'); $('snWave').style.opacity = settings.sound ? 1 : .15; });
 $('snWave').style.opacity = settings.sound ? 1 : .15;
@@ -300,6 +314,9 @@ initPreview(); goHome(); requestAnimationFrame(frame); initCloud(); renderOnline
 // test hook (state + fast-forward for automated checks)
 window.__padel = { camera, startDrill, D: () => D, S, ball, players, get career() { return career; }, settings, input, awardPoint, scoreText, makeOpp, showToss, startMatch, enterTier,
   advance(sec, cb) { for (let t = 0; t < sec; t += 1 / 60) { if (cb) cb(); update(1 / 60, 1 / 60); } },
+  // drives the real per-frame path (stepFrame), unlike advance(), at a chosen frame rate
+  frames(sec, fps, cb) { const d = 1 / (fps || 60); for (let t = 0; t < sec; t += d) { if (cb && cb() === false) break; stepFrame(d); } },
+  stepFrame, timeScale, simScore, isValidMatchScore, simMatch, finishMatch, togglePause, inMatch,
   setAuto(on) { S.lvl = { ...S.lvl, auto: on }; }, gesture(dx, dy) { input.aim = { x: 0, power: 0, kind: 'auto' }; swingStart(); aimFromSwipeStick(dx, dy); }, swing(aim) { input.aim = aim || { x: 0, power: .3, kind: 'auto' }; swingStart(); },
   flick(dx, dy, ms) { input.aim = aimFromFlick(dx, dy, ms); swingStart(); return input.aim; }, GS: () => GS, me, startMatch, makeOpp: makeOpp };
 })();

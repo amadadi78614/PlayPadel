@@ -173,7 +173,7 @@
 <!-- FEEDBACK -->
 <div class="overlay" id="feedback" hidden>
   <div class="card">
-    <div class="topbar"><button class="back" data-go="home">← Home</button></div>
+    <div class="topbar"><button class="back" id="fbBack" data-go="home">← Home</button></div>
     <p class="eyebrow">Beta test</p><h2 class="h2">Send feedback</h2>
     <p class="sub">Tell us what felt good and what felt wrong: controls, timing, difficulty, anything confusing. It goes straight to the developer.</p>
     <div class="seg stars" id="fbStars" aria-label="Rating"><button data-v="1" aria-label="1 star">★</button><button data-v="2" aria-label="2 stars">★</button><button data-v="3" aria-label="3 stars">★</button><button data-v="4" aria-label="4 stars">★</button><button data-v="5" aria-label="5 stars">★</button></div>
@@ -244,6 +244,13 @@
   </div>
 </div>
 
+<div class="overlay" id="retireAsk" hidden role="alertdialog" aria-labelledby="retireTitle" aria-describedby="retireText">
+  <div class="card">
+    <h2 class="h2" id="retireTitle">Retire from this match?</h2>
+    <p class="sub" id="retireText">You will lose the match and may be eliminated from the championship.</p>
+    <div class="row2"><button class="btn" id="retireKeep">Continue playing</button><button class="btn ghost" id="retireGo">Retire from match</button></div>
+  </div>
+</div>
 <div class="overlay" id="pause" hidden>
   <div class="card">
     <h2 class="h2">Paused</h2>

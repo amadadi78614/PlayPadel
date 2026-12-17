@@ -65,7 +65,36 @@ function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e
 
 // ------------------------------------------------------------------ three.js scene
 const stageEl = $('stage');
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+// Start the 3D renderer safely. Try full quality, then lighter settings; if the browser cannot
+// give us WebGL at all, show a clear message with Retry instead of a menu that silently does nothing.
+function gfxFail(reason) {
+  const d = document.createElement('div'); d.id = 'gfxFail'; d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-labelledby', 'gfxFailT');
+  d.style.cssText = 'position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:24px;background:#070d1a;color:#eef3ff;font:16px/1.5 system-ui,sans-serif;text-align:center';
+  d.innerHTML = '<div style="max-width:420px"><h1 id="gfxFailT" style="font-size:24px;margin:0 0 10px">Your court couldn\u2019t load</h1>' +
+    '<p style="opacity:.85;margin:0 0 18px">Your browser could not start the 3D graphics PlayPadel needs. Try turning on hardware acceleration in your browser settings, updating your browser, or using another device.</p>' +
+    '<div style="display:grid;gap:10px"><button id="gfxRetry" style="min-height:48px;border:0;border-radius:12px;background:#c6f432;color:#0b1426;font-weight:800;font-size:16px">Retry</button>' +
+    '<button id="gfxLow" style="min-height:48px;border:1px solid #334;border-radius:12px;background:transparent;color:#eef3ff;font-size:15px">Retry with low graphics</button>' +
+    '<a href="https://www.lowveldpadel.co.za/" style="color:#c6f432;padding:10px">Back to Lowveld Padel</a></div>' +
+    '<p style="opacity:.5;font-size:12px;margin-top:14px">Your saved progress is safe on this device.</p></div>';
+  document.body.appendChild(d);
+  d.querySelector('#gfxRetry').onclick = () => location.reload();
+  d.querySelector('#gfxLow').onclick = () => { try { localStorage.setItem('padel3d.quality', 'low'); } catch (e) {} location.reload(); };
+  try { console.warn('PlayPadel graphics unavailable:', reason); } catch (e) {}
+  addEventListener('error', e => { if (String(e.message).includes('PP_NO_WEBGL')) e.preventDefault(); });
+  throw new Error('PP_NO_WEBGL');
+}
+function makeRenderer() {
+  const tries = [{ antialias: true, powerPreference: 'high-performance' }, { antialias: false }, { antialias: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: false }];
+  let last = null;
+  for (const o of tries) { try { return new THREE.WebGLRenderer(o); } catch (e) { last = e; } }
+  return gfxFail(last && last.message);
+}
+const renderer = makeRenderer();
+renderer.domElement.addEventListener('webglcontextlost', e => {          // GPU reset or memory pressure: pause, keep the match
+  e.preventDefault(); try { if (typeof inMatch === 'function' && inMatch() && !S.paused) togglePause(); } catch (err) {}
+  document.body.classList.add('gfx-lost');
+}, false);
+renderer.domElement.addEventListener('webglcontextrestored', () => { document.body.classList.remove('gfx-lost'); }, false);
 const mobile = matchMedia('(pointer: coarse)').matches;
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.75 : 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;

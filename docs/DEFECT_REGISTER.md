@@ -1,0 +1,44 @@
+# PlayPadel defect register
+
+Last updated: 17 Dec 2026 · branch `elite-p0-fixes`
+Status key: FIXED (in branch, tested) · OPEN · PARTIAL · UNVERIFIED
+
+## P0: critical gameplay, data loss or release blocker
+
+| ID | Defect | Cause | Status | Evidence |
+|---|---|---|---|---|
+| P0-01 | After any smash or super shot the game ran at 4% speed forever (ball "frozen", players unresponsive) | `S.hitstop -= dt; S.slowmo -= dt;` was swallowed into a line comment by commit 97ae12c (lob fix, 17 Dec). **Live on lowveldpadel.co.za/play since then.** | FIXED | Before/after on real rAF loop: main build hitstop still 0.07 after 4 s, 0.05 s of game time; fix: 0, 0.97 s. `tests/p0_regression.js` 25 timer cases at 30/60/90/120/144 fps |
+| P0-02 | Three more statements swallowed by comments the same way: post-hit cooldown (`p.cool`, `p.prep`), extra error on smash/power and less on bandeja, swipe-trail reset | Comment-appending edits in earlier sessions | FIXED | Comment scan over all parts: 0 remaining |
+| P0-03 | No WebGL: renderer threw at startup, menu shown but nothing worked | `new THREE.WebGLRenderer` unguarded at top level | FIXED | `tests/webgl_fail.js`: error screen with Retry / Retry with low graphics / Back to Lowveld Padel; no uncaught error; screenshot `tests/shots/webgl_fail_portrait.png` |
+| P0-04 | Pause → Send feedback in a championship match retired the player (loss, elimination) | Handler called `finishMatch(true)` | FIXED | Test: match phase, score, tour and record unchanged; back returns to pause; resume continues |
+| P0-05 | Simulated AI matches produced impossible results (3–2) | `simMatch` drew 3–0/3–1/3–2 | FIXED | 20 000 draws: only 3–0, 3–1, 4–2, 4–3; validator rejects 3–2, 3–3 |
+| P0-06 | Retiring still paid completion XP, placement XP and prize money for the round reached | `finishMatch(forfeit)` used normal formulas | FIXED | Test: retire → 0 coins, one loss, "no prize money" |
+| P0-07 | A match could be settled twice | No guard in `finishMatch` | FIXED | Test: extra `finishMatch` calls change nothing |
+| P0-08 | Test hook `advance()` bypassed the real frame loop, so P0-01 was never caught | Process defect | FIXED | New `frames(sec, fps)` hook drives `stepFrame()` |
+
+## P1: major functional or UX defect (open)
+
+| ID | Defect | Status |
+|---|---|---|
+| P1-01 | Rules live in two places: `awardPoint()` (played matches) and `simScore()` (AI sims). Consistent now and cross-checked by `isValidMatchScore`, but not one shared scoring engine | PARTIAL |
+| P1-02 | Only the ball runs on a fixed 120 Hz step; players, AI planning and timers use variable frame time | OPEN |
+| P1-03 | No explicit game-state machine; phases are strings changed in many places | OPEN |
+| P1-04 | Leaderboard and cloud saves accept client-reported values (no server-side validation) | OPEN |
+| P1-05 | Cloud save conflict handling (two devices) not verified | UNVERIFIED |
+| P1-06 | Context loss/restore verified in Chromium only; not on real Android | UNVERIFIED |
+| P1-07 | Human auto-play loses most matches 0–3 vs mid-level AI in simulation; balance at each level not measured with real players | UNVERIFIED |
+
+## P2–P4: quality, enhancement, strategic (open)
+
+| ID | Item | Priority |
+|---|---|---|
+| P2-01 | No interactive tutorial (learn by doing) | P2 |
+| P2-02 | Shots have no spin model; topspin/slice/kick smash not simulated | P2 |
+| P2-03 | AI "personalities" are style weights only; no adaptation to player tendencies | P2 |
+| P2-04 | Strike animations are Mixamo axe moves, not padel strokes | P2 |
+| P2-05 | Audio: basic synthesised effects, single volume switch | P2 |
+| P2-06 | Game page title/description generic; no structured data | P2 |
+| P3-01 | Spectators, stadium detail, broadcast presentation | P3 |
+| P3-02 | Translations (all text hard-coded English) | P3 |
+| P4-01 | Online multiplayer, friend challenges | P4 |
+| P4-02 | Sponsor inventory model and reporting, cosmetic store (behind flag), white-label config | P4 |

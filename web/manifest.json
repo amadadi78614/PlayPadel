@@ -2,7 +2,7 @@
  "id": "padel-doubles-3d",
  "name": "PlayPadel",
  "short_name": "PlayPadel",
- "description": "Real padel doubles on your phone: swipe to hit, championships and world rankings.",
+ "description": "Free 3D padel doubles game: swipe to hit, glass rebounds, championships and an online leaderboard.",
  "start_url": "./",
  "scope": "./",
  "display": "fullscreen",

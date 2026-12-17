@@ -5,8 +5,14 @@ const COURT_X = 5, COURT_Z = 10, NET_H = 0.9, SVC_Z = 6.95, G = 9.81, R = 0.035;
 const SIDE_GLASS_Z = 6, BACK_H = 4, BACK_GLASS_H = 3, SIDE_H = 3;
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const rand = (a, b) => a + Math.random() * (b - a);
-const pick = a => a[Math.floor(Math.random() * a.length)];
+// Random streams. Gameplay (physics, AI decisions, shot errors) draws only from RNG.game, which
+// startMatch() seeds, so a match replays identically at any frame rate. Cosmetic effects (camera
+// shake, crowd, particles) use Math.random and can never change a match outcome.
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const RNG = { game: mulberry32((Math.random() * 4294967296) >>> 0), seed(s) { RNG.game = mulberry32(s >>> 0); } };
+const grand = () => RNG.game();
+const rand = (a, b) => a + grand() * (b - a);
+const pick = a => a[Math.floor(grand() * a.length)];
 const sideOf = z => (z > 0 ? 'P' : 'C');
 const other = t => (t === 'P' ? 'C' : 'P');
 const store = { get(k, d) { try { const v = localStorage.getItem('padel3d.' + k); return v == null ? d : v; } catch (e) { return d; } },

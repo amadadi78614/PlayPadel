@@ -1,0 +1,97 @@
+{
+ "rows": [
+  {
+   "match": 0,
+   "heapMB": 6,
+   "listeners": 142,
+   "nodes": 1103,
+   "geo": 192,
+   "tex": 20,
+   "prog": 15,
+   "objs": 443,
+   "mixers": 0,
+   "dom": 468,
+   "real": false
+  },
+  {
+   "match": 1,
+   "heapMB": 6.5,
+   "listeners": 143,
+   "nodes": 1162,
+   "geo": 206,
+   "tex": 20,
+   "prog": 15,
+   "objs": 443,
+   "mixers": 0,
+   "dom": 500,
+   "real": false
+  },
+  {
+   "match": 5,
+   "heapMB": 6.7,
+   "listeners": 143,
+   "nodes": 1162,
+   "geo": 206,
+   "tex": 20,
+   "prog": 15,
+   "objs": 443,
+   "mixers": 0,
+   "dom": 500,
+   "real": false
+  },
+  {
+   "match": 10,
+   "heapMB": 6.9,
+   "listeners": 143,
+   "nodes": 1162,
+   "geo": 206,
+   "tex": 20,
+   "prog": 15,
+   "objs": 443,
+   "mixers": 0,
+   "dom": 500,
+   "real": false
+  },
+  {
+   "match": 20,
+   "heapMB": 7.1,
+   "listeners": 143,
+   "nodes": 1162,
+   "geo": 206,
+   "tex": 20,
+   "prog": 15,
+   "objs": 443,
+   "mixers": 0,
+   "dom": 500,
+   "real": false
+  },
+  {
+   "match": 30,
+   "heapMB": 7.2,
+   "listeners": 143,
+   "nodes": 1162,
+   "geo": 206,
+   "tex": 20,
+   "prog": 15,
+   "objs": 443,
+   "mixers": 0,
+   "dom": 500,
+   "real": false
+  },
+  {
+   "match": 50,
+   "heapMB": 7.4,
+   "listeners": 143,
+   "nodes": 1162,
+   "geo": 206,
+   "tex": 20,
+   "prog": 15,
+   "objs": 443,
+   "mixers": 0,
+   "dom": 500,
+   "real": false
+  }
+ ],
+ "crashed": "page.evaluate: Target page, context or browser has been closed\nBrowser logs:\n\n<launching> /opt/pw-browsers/chromium_head",
+ "errs": []
+}

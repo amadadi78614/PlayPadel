@@ -1,7 +1,7 @@
 
 // ------------------------------------------------------------------ players: jointed models
 const matCache = new Map();
-function mat(color, rough = .75, extra) { const k = color + rough + (extra ? JSON.stringify(extra) : ''); if (!matCache.has(k)) matCache.set(k, new THREE.MeshStandardMaterial({ color, roughness: rough, ...(extra || {}) })); return matCache.get(k); }
+function mat(color, rough = .75, extra) { const k = color + rough + (extra ? JSON.stringify(extra) : ''); if (!matCache.has(k)) { const m = new THREE.MeshStandardMaterial({ color, roughness: rough, ...(extra || {}) }); m.userData.shared = true; matCache.set(k, m); } return matCache.get(k); }
 function shade(hex, f) { const c = new THREE.Color(hex); c.multiplyScalar(f); return '#' + c.getHexString(); }
 function shirtTexture(color, num) {
   return canvasTex(256, 128, (g, w, h) => {
@@ -114,9 +114,28 @@ function makePlayer(look, num, marker, slot) {
   J.pose = { rY: -.25, rX: -.55, rE: 1.35, wr: -1, ro: 0, lY: -.2, lX: -.8, lE: 1.2, tw: 0, legs: [[-.3, .55], [-.3, .55]], py: 0 };
   return { g, J, lefty };
 }
+// Ownership: a player model owns only what it creates for itself (shirt texture and material,
+// small one-off geometries, markers). Shared assets (GEO, racket, cached mat(), CONTACT_MAT and
+// every GLB geometry/material/texture used by clones) are tagged userData.shared and never disposed.
+// Each cloned realistic player owns its Skeletons; three.js gives every skeleton a GPU bone texture,
+// and these were never freed (+30 GPU textures per rebuild of four players, ~60 per match: the
+// extended-session crash). disposeModel() now disposes the clone's skeletons and mixer.
+function markShared(root) {
+  const tag = x => { if (x) x.userData.shared = true; };
+  root.traverse(o => { if (!o.isMesh) return; tag(o.geometry);
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach(mm => { tag(mm); for (const k in mm) if (mm[k] && mm[k].isTexture) tag(mm[k]); }); });
+}
+// shared building blocks used by every player model
+for (const gg of [racketGeo, throatGeo, ...Object.values(GEO)]) if (gg && gg.userData) gg.userData.shared = true;
+CONTACT_MAT.userData.shared = true; if (CONTACT_MAT.map) CONTACT_MAT.map.userData.shared = true;
 function disposeModel(m) { if (!m) return; m.g.parent && m.g.parent.remove(m.g);
-  m.g.traverse(o => { if (o.isMesh) { if (o.geometry !== racketGeo && o.geometry !== throatGeo) o.geometry.dispose();
-    (Array.isArray(o.material) ? o.material : [o.material]).forEach(mm => { if (mm.map) { mm.map.dispose(); mm.dispose(); } }); } }); }
+  if (m.J && m.J.mixer) { m.J.mixer.stopAllAction(); m.J.mixer.uncacheRoot(m.J.mixer.getRoot()); m.J.mixer = null; }
+  m.g.traverse(o => { if (!o.isMesh) return;
+    if (o.isSkinnedMesh && o.skeleton && o.skeleton !== (o.userData.srcSkeleton)) o.skeleton.dispose();   // each clone owns its skeleton and its GPU bone texture
+    if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach(mm => { if (!mm || mm.userData.shared) return;
+      for (const k in mm) if (mm[k] && mm[k].isTexture && !mm[k].userData.shared) mm[k].dispose();
+      mm.dispose(); }); }); }
 const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 const lerp = (a, b, t) => a + (b - a) * t;
 // pose solver: swing types fore / back / over / serve, plus ready crouch and run cycle
@@ -198,6 +217,7 @@ function loadRealPlayers(done) {
       let lo = 1e9, hi = -1e9; const v = new THREE.Vector3();
       g.traverse(o => { if (o.isSkinnedMesh) { o.skeleton.update(); const pos = o.geometry.attributes.position;
         for (let k = 0; k < pos.count; k += 5) { v.fromBufferAttribute(pos, k); o.boneTransform(k, v); v.applyMatrix4(o.matrixWorld); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); } } });
+      markShared(g);                                                   // cloned players reuse these: never dispose them
       REAL.chars[b] = { scene: g, h: hi - lo, lo }; });
     ['idle', 'jog', 'side', 'fore', 'back', 'smash', 'win', 'cheer'].forEach((n, i) => { const c = list[REAL_BODIES.length + i].animations[0];
       c.tracks = c.tracks.filter(t => !/\.(position|scale)$/.test(t.name)); c.name = n; REAL.clips[n] = c; });   // rotations only: the game moves the player

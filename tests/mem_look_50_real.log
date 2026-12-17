@@ -1,0 +1,7 @@
+{"match":1,"heapMB":7.8,"listeners":145,"nodes":1099,"geo":168,"tex":52,"prog":20,"objs":510,"mixers":4,"dom":468,"real":true}
+{"match":5,"heapMB":8,"listeners":157,"nodes":1099,"geo":174,"tex":52,"prog":20,"objs":510,"mixers":4,"dom":468,"real":true}
+{"match":10,"heapMB":8.5,"listeners":172,"nodes":1099,"geo":176,"tex":52,"prog":20,"objs":510,"mixers":4,"dom":468,"real":true}
+{"match":20,"heapMB":9,"listeners":202,"nodes":1099,"geo":176,"tex":52,"prog":20,"objs":510,"mixers":4,"dom":468,"real":true}
+{"match":30,"heapMB":9.5,"listeners":232,"nodes":1099,"geo":176,"tex":52,"prog":20,"objs":510,"mixers":4,"dom":468,"real":true}
+{"match":50,"heapMB":10.4,"listeners":292,"nodes":1099,"geo":176,"tex":52,"prog":20,"objs":510,"mixers":4,"dom":468,"real":true}
+{"scen":"look","players":"real","crashed":null,"errs":[]}

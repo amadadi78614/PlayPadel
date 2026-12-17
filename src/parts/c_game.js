@@ -17,7 +17,9 @@ const S = {
   stats: null, order: ['Player', 'CPU Right', 'Partner', 'CPU Left'], serveAim: { x: 0, z: -5 }, lastKind: 'drive', ctx: null,
   simT: 0, slowmo: 0, hitstop: 0, shake: 0, hc: null, humanAims: [],
 };
-const newStats = () => ({ winners: 0, errors: 0, aces: 0, longest: 0, yourShots: 0, smashes: 0, bandejas: 0, drops: 0, viboras: 0, chiquitas: 0, ptsWon: 0, ptsLost: 0 });
+const newStats = () => ({ winners: 0, errors: 0, aces: 0, longest: 0, yourShots: 0, smashes: 0, bandejas: 0, drops: 0, viboras: 0, chiquitas: 0, ptsWon: 0, ptsLost: 0,
+  // contribution (who actually played the points)
+  partnerShots: 0, partnerWinners: 0, partnerErrors: 0, ralliesPlayed: 0, ralliesNoYou: 0, leftForYou: 0, oppErrors: 0, rallyShots: 0 });
 S.stats = newStats();
 function applySides() {
   const s = settings.side === 'right' ? 1 : -1;
@@ -112,6 +114,7 @@ function swingTypeFor(p) {
 function shot(who, aim) {
   const p = players[who], team = p.team, dir = team === 'P' ? -1 : 1;
   S.prevShot = { who: S.rally.hitter, kind: S.lastKind };          // the shot before this one (forced errors)
+  if (who === 'Partner') S.stats.partnerShots++; if (who === 'Player') S.rally.youHit = true;
   const r = S.rally; r.lastHit = team; r.hitter = who; r.bounces = 0; r.serveState = 0; r.shots++; r.netTouch = false; p.cy = ball.y;   // contact height drives the arm pose
   if (!(p.swing > 0) || p.swing > .17) { if (!(p.swing > 0)) p.swingType = swingTypeFor(p); p.swing = .17; }   // racket meets the ball at the moment of contact
   p.cool = .35; p.prep = null;
@@ -138,12 +141,12 @@ function shot(who, aim) {
   } else {
     const oppAtNet = opp.some(q => Math.abs(q.z) < 5.5), oppDeep = opp.every(q => Math.abs(q.z) > 7);
     const atk = A.style === 'attacker' ? 1.35 : A.style === 'defender' ? .6 : 1, def = A.style === 'defender' ? 1.5 : 1;
-    if (overhead) { const r = Math.random();
-      kind = nearNet && ball.y > 2 && r < .5 * atk ? 'smash' : r < .5 + .2 * atk ? (Math.random() < .35 * atk ? 'vibora' : 'bandeja') : r < .9 ? 'bandeja' : 'lob'; }
-    else if (oppDeep && nearNet && Math.random() < .28 * atk) kind = 'drop';
-    else if (oppAtNet && Math.abs(p.z) > 6 && Math.random() < .22 * def) kind = 'chiquita';
-    else if (Math.random() < (oppAtNet ? .3 : .08) * def) kind = 'lob';
-    else kind = Math.random() < .2 * atk ? 'power' : 'drive';
+    if (overhead) { const r = grand();
+      kind = nearNet && ball.y > 2 && r < .5 * atk ? 'smash' : r < .5 + .2 * atk ? (grand() < .35 * atk ? 'vibora' : 'bandeja') : r < .9 ? 'bandeja' : 'lob'; }
+    else if (oppDeep && nearNet && grand() < .28 * atk) kind = 'drop';
+    else if (oppAtNet && Math.abs(p.z) > 6 && grand() < .22 * def) kind = 'chiquita';
+    else if (grand() < (oppAtNet ? .3 : .08) * def) kind = 'lob';
+    else kind = grand() < .2 * atk ? 'power' : 'drive';
   }
   let tx;
   const gapL = Math.min(...opp.map(q => Math.abs(q.x + 3))), gapR = Math.min(...opp.map(q => Math.abs(q.x - 3)));
@@ -160,14 +163,14 @@ function shot(who, aim) {
   switch (kind) {
     case 'lob': tz = dir * rand(8.2, 9.3); T = rand(1.9, 2.3); break;
     case 'drop': tz = dir * rand(1.1, 2.6); T = clamp(.55 + az * .07, .7, 1.3); spin = 'drop'; tx *= .6;
-      if (az > 6.5 && Math.random() < (p.human ? .45 - career.attrs.control * .03 : .25)) netErr = true;
+      if (az > 6.5 && grand() < (p.human ? .45 - career.attrs.control * .03 : .25)) netErr = true;
       if (p.human) S.stats.drops++; break;
     case 'bandeja': tz = dir * rand(6.3, 8.6); speed = 12.5 * pw; spin = 'slice'; if (p.human) S.stats.bandejas++; break;
-    case 'vibora': tz = dir * rand(6.8, 9); tx = Math.sign(tx || (Math.random() < .5 ? -1 : 1)) * rand(2.8, 4.4); speed = (p.human ? 13 + career.attrs.smash * .35 : 15 * pw); spin = 'vibora';
+    case 'vibora': tz = dir * rand(6.8, 9); tx = Math.sign(tx || (grand() < .5 ? -1 : 1)) * rand(2.8, 4.4); speed = (p.human ? 13 + career.attrs.smash * .35 : 15 * pw); spin = 'vibora';
       if (p.human) S.stats.viboras++; break;
     case 'chiquita': tz = dir * rand(2.4, 4.2); tx *= .7; speed = 9.5; spin = 'chiq'; if (p.human) S.stats.chiquitas++; break;
     case 'smash':
-      if (ball.y > 2.2 && az < 5.6 && power > .8 && (p.human ? M.kick : A.style === 'attacker' || Math.random() < .4)) { tz = dir * rand(4.2, 5.6); speed = 25; spin = 'kick'; tagKind = 'kick'; }
+      if (ball.y > 2.2 && az < 5.6 && power > .8 && (p.human ? M.kick : A.style === 'attacker' || grand() < .4)) { tz = dir * rand(4.2, 5.6); speed = 25; spin = 'kick'; tagKind = 'kick'; }
       else { tz = dir * rand(5.5, 8); speed = p.human ? M.smash + power * 2.5 : 20 * pw; spin = 'top'; }
       if (p.human) S.stats.smashes++; break;
     case 'superdrive': tz = dir * rand(8.4, 9.3); tx = Math.sign(tx || (gapL > gapR ? -1 : 1)) * rand(3.6, 4.4); speed = 25 + career.attrs.power * .4; spin = 'top'; break;
@@ -178,14 +181,14 @@ function shot(who, aim) {
   if (!p.human) {
     let err = A.err * (1 + Math.max(0, r.shots - 10) * .08 + Math.max(0, r.shots - 20) ** 2 * .015);   // tiring legs: marathon AI rallies end before ~35 shots
     if (kind === 'smash' || kind === 'power') err *= 1.4; if (kind === 'bandeja') err *= .7;
-    if (Math.random() < err) { const e = Math.random();
+    if (grand() < err) { const e = grand();
       if (e < .25) tz = dir * rand(10.6, 12); else if (e < .55) tx = Math.sign(tx || 1) * rand(5.4, 6.2); else netErr = true; }
   } else {
     S.stats.yourShots++;
     if (Q === 'perfect') { if (speed) speed *= 1.12; S.slowmo = /lob|drop|chiquita/.test(kind) ? 0 : .22; }   // soft-touch shots are slow already: slow-mo read as the ball freezing in the air
-    if (Q === 'early') { tx -= Math.sign(p.x || 1) * (settings.controls !== 'classic' ? .7 : 1.3); if (speed) speed *= .95; if (Math.random() < .08) tx = Math.sign(tx || 1) * rand(5.4, 6); }   // pulled across the court
+    if (Q === 'early') { tx -= Math.sign(p.x || 1) * (settings.controls !== 'classic' ? .7 : 1.3); if (speed) speed *= .95; if (grand() < .08) tx = Math.sign(tx || 1) * rand(5.4, 6); }   // pulled across the court
     if (Q === 'late') { tx += Math.sign(tx || p.x || 1) * (settings.controls !== 'classic' ? .7 : 1.3); if (speed) speed *= .9;                                                      // pushed wide and weak
-      if (Math.random() < .14) { if (Math.random() < .5) netErr = true; else tz = dir * rand(10.4, 11.5); } }
+      if (grand() < .14) { if (grand() < .5) netErr = true; else tz = dir * rand(10.4, 11.5); } }
     S.humanAims.push(Math.sign(tx) || 0); if (S.humanAims.length > 6) S.humanAims.shift();
   }
   const isSuper = kind === 'superdrive' || kind === 'supersmash';
@@ -355,7 +358,7 @@ function proTick() { padState(); meters(); if (!pro() && PRO.id === null) return
 }
 for (const b of document.querySelectorAll('.pb')) {
   b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); audio(); if (!inMatch()) return; if (PRO.id !== null && performance.now() - PRO.t0 < 2500) return;
-    if (['serveWait', 'humanServe', 'aiServe'].includes(S.phase) && (S.server !== 'Player' || b.dataset.shot !== 'drive' || performance.now() - (S.serveStart || 0) < 500)) return;
+    if (['serveWait', 'humanServe', 'aiServe'].includes(S.phase) && (S.server !== 'Player' || b.dataset.shot !== 'drive')) return;   // a fresh press during your serve is always accepted
     if (PRO.btn) PRO.btn.classList.remove('hot');
     try { b.setPointerCapture(e.pointerId); } catch (_) {}
     Object.assign(PRO, { id: e.pointerId, shot: b.dataset.shot, t0: performance.now(), btn: b }); b.classList.add('hot'); $('pwr').classList.add('on'); $('pwrFill').style.width = '0%'; });
@@ -396,7 +399,10 @@ function startSteer(x, y) { GS.mode = 'move'; GS.ax = x; GS.ay = y; const j = $(
 function stopSteer() { input.steer = false; input.mx = input.mz = 0; const j = $('joy'); j.classList.remove('active'); j.style.left = j.style.top = j.style.bottom = ''; $('joyKnob').style.transform = ''; }
 function stickTick() { fxDraw();             // touch and hold on the right, then drag = run (same as the left thumb)
   if (stick() && GS.id !== null && GS.mode === null && S.phase === 'rally' && performance.now() - GS.t0 > 260 && (GS.lastD || 0) < 12) { startSteer(GS.x0, GS.y0); GS.auto = true; GS.moved = false; } }
-const myServeReady = () => S.phase === 'serveWait' && S.server === 'Player' && performance.now() - (S.serveStart || 0) > 400;
+// Serve input: any touch that starts after the serve prompt appears is accepted at once (no silent
+// 400 ms rejection). A finger still down from the previous point (touch began before the prompt)
+// is ignored, so a late rally tap can never fire the serve.
+const myServeReady = t0 => S.phase === 'serveWait' && S.server === 'Player' && (t0 != null ? t0 >= (S.serveStart || 0) - 50 : performance.now() - (S.serveStart || 0) > 150);
 const preServePhase = () => (S.phase === 'serveWait' || S.phase === 'aiServe') && S.mode === 'match';
 function walkTo(dx, dy) {                   // drag before the serve: walk to a new spot (server stays behind the service line, in his half)
   const P = players.Player, srv = S.server === 'Player', sx = S.serveX;
@@ -458,7 +464,7 @@ stageEl.addEventListener('pointermove', e => {
     const dx = e.clientX - GS.x0, dy = e.clientY - GS.y0, ms = (e.timeStamp || performance.now()) - GS.t0; GS.lastD = Math.hypot(dx, dy); fxAdd(e.clientX, e.clientY);
     if (preServePhase() && !S.toss && (GS.mode === 'walk' || (GS.mode === null && GS.lastD > 10))) { GS.mode = 'walk'; walkTo(dx, dy); return; }
     if (GS.mode === null && GS.lastD > 28) {
-      if (myServeReady() && S.toss) { GS.mode = 'serve'; if (S.toss.t > .45) simpleServe(dx, dy, ms); else S.toss.queued = [dx, dy, ms]; }
+      if (myServeReady(GS.t0) && S.toss) { GS.mode = 'serve'; if (S.toss.t > .45) simpleServe(dx, dy, ms); else S.toss.queued = [dx, dy, ms]; }
       else if (S.phase === 'rally' && ms < 280) { GS.mode = 'flick'; input.aim = aimFromFlick(dx, dy, ms); swingStart(); }     // quick swipe = shot
       else if (S.phase === 'rally') { startSteer(GS.x0, GS.y0); GS.auto = false; GS.moved = true; steerTo(e.clientX, e.clientY); } }                            // slow drag = run
     else if (GS.mode === 'move' && GS.auto && !GS.moved && ms < 280 && GS.lastD > 28 && S.phase === 'rally') {   // a slow frame started 'run' before the flick arrived: it was a shot
@@ -479,7 +485,7 @@ function endPointer(e) {
   if (e.type === 'pointercancel' && (e.pointerId === input.joyId || (e.pointerId === GS.id && GS.mode === 'move')) && ++dragCancels === 2)
     call('Your phone interrupted the drag', EMBEDDED ? 'Tip: play at lowveldpadel.co.za/play in Chrome for full control' : 'Tip: tap full screen (top right) and try again', 4);
   if (stick() && e.pointerId === GS.id) {
-    if (GS.mode === null && (e.timeStamp || performance.now()) - GS.t0 < 450) { if (myServeReady() && !S.toss) startToss(); else if (S.phase === 'rally') { input.aim = { x: 0, power: 0, kind: 'tap' }; swingStart(); } }
+    if (GS.mode === null && (e.timeStamp || performance.now()) - GS.t0 < 450) { if (myServeReady(GS.t0) && !S.toss) startToss(); else if (S.phase === 'rally') { input.aim = { x: 0, power: 0, kind: 'tap' }; swingStart(); } }
     if (GS.mode === 'move') stopSteer();
     GS.id = null; GS.mode = null; $('swing').classList.remove('hot');
     if (e.pointerId !== input.swId) return; }
@@ -524,7 +530,7 @@ function moveServeAim(dt) {
 function newPoint() {
   S.hitstop = 0; S.slowmo = 0;
   setupServer(); renderBoard(); placeForServe();
-  S.phase = 'serveWait'; S.rally.active = false; S.rally.serveState = 0; input.tap = false; S.autoServe = 2.2; S.serveStart = performance.now(); PRO.id = null; $('pwr').classList.remove('on'); document.querySelectorAll('.pb.hot').forEach(b => b.classList.remove('hot'));
+  S.phase = 'serveWait'; S.rally.active = false; S.rally.serveState = 0; S.rally.youHit = false; input.tap = false; S.autoServe = 2.2; S.serveStart = performance.now(); PRO.id = null; $('pwr').classList.remove('on'); document.querySelectorAll('.pb.hot').forEach(b => b.classList.remove('hot'));
   prompt(S.server === 'Player' ? (mobile ? (pro() ? 'Your serve · move with the stick · hold SERVE, steer the target, release' : stick() ? 'Your serve · tap to bounce, then swipe up' : 'Left thumb places your serve · tap swing') : 'WASD move · arrows aim · space serve') : (mobile ? (pro() || stick() ? (S.server === 'Partner' ? PART[career.partner].short + ' serves' : 'Opponents serve') : 'Tap swing when ready') : 'Press space when ready'));
 }
 function secondServe() { placeForServe(); S.phase = 'serveWait'; input.tap = false; S.serveStart = performance.now();
@@ -536,7 +542,7 @@ function doServe() {
   Object.assign(S.rally, { active: true, lastHit: team, hitter: S.server, bounces: 0, serveState: 1, shots: 0, netTouch: false });
   let tx = -S.serveX * rand(1.2, 4), tz = oppSide * rand(2.2, 6.2), speed = rand(9.5, 12);
   if (srv.human) { tx = S.serveAim.x + rand(-M.serveScatter, M.serveScatter); tz = S.serveAim.z + rand(-M.serveScatter, M.serveScatter); speed = M.serveSpeed + (input.aim.power || 0) * 3; }
-  else if (Math.random() < .04 + srv.ai.err * .4) tz = oppSide * rand(7.2, 8);
+  else if (grand() < .04 + srv.ai.err * .4) tz = oppSide * rand(7.2, 8);
   launchTo(tx, tz, Math.hypot(tx - ball.x, tz - ball.z) / speed);
   ball.spin = null; ball.spinUsed = true; reticle.visible = false; S.lastKind = 'serve';
   if (!(srv.swing > .04)) srv.swing = .32; srv.swingType = 'serve'; sfx('hit'); if (srv.human) buzz(22);
@@ -551,6 +557,10 @@ function afterRally() {
   S.stats.longest = Math.max(S.stats.longest, r.shots);
   if (o.winner === 'P') { if (/Ace/.test(o.reason)) S.stats.aces++; if (r.hitter === 'Player' && r.lastHit === 'P') S.stats.winners++; }
   if (o.winner === 'C' && r.hitter === 'Player' && r.lastHit === 'P') S.stats.errors++;
+  if (!o.fault && r.shots > 0) { const st = S.stats; st.ralliesPlayed++; st.rallyShots += r.shots; if (!r.youHit) st.ralliesNoYou++;
+    if (o.winner === 'P' && r.hitter === 'Partner' && r.lastHit === 'P') st.partnerWinners++;
+    if (o.winner === 'C' && r.hitter === 'Partner' && r.lastHit === 'P') st.partnerErrors++;
+    if (o.winner === 'P' && r.lastHit === 'C') st.oppErrors++; }
   const srvTeam = players[S.server].team, servedBy = S.server, gBefore = [S.gP, S.gC];
   const msg = awardPoint(o.winner);
   if (S.ctx && S.ctx.mode === 'challenge') challengeAfterPoint(o, r, srvTeam, servedBy, gBefore);
@@ -564,13 +574,20 @@ function afterRally() {
 function startMatch(ctx) {
   $('legend').classList.remove('gone');
   S.ctx = ctx; S.games = ctx.games; S.mode = 'match'; drillReset();
+  S.seed = (ctx.seed != null ? ctx.seed : (Math.random() * 4294967296)) >>> 0; RNG.seed(S.seed);   // replayable: same seed + same inputs = same match
   S.lvl = { time: .88, ring: settings.ring === '1', auto: settings.auto === '1' || pro() };
-  Object.assign(S, { pP: 0, pC: 0, gP: 0, gC: 0, tie: false, serverIdx: 0, matchWinner: null, paused: false, stats: newStats(), energy: 0, stamina: 1, superT: 0, hitstop: 0, slowmo: 0, settled: false, matchId: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) });
+  Object.assign(S, { pP: 0, pC: 0, gP: 0, gC: 0, tie: false, serverIdx: 0, matchWinner: null, paused: false, stats: newStats(), energy: 0, stamina: 1, superT: 0, hitstop: 0, slowmo: 0, settled: false, matchId: Date.now().toString(36) + grand().toString(36).slice(2, 6) });
   applySides(); buildModels(ctx); configureAI(ctx);
   const ours = settings.first === 'partner' ? ['Partner', 'Player'] : ['Player', 'Partner'];
-  const cpu = Math.random() < .5 ? ['CPU Left', 'CPU Right'] : ['CPU Right', 'CPU Left'];
+  const cpu = grand() < .5 ? ['CPU Left', 'CPU Right'] : ['CPU Right', 'CPU Left'];
   S.order = settings.start === 'serve' ? [ours[0], cpu[0], ours[1], cpu[1]] : [cpu[0], ours[0], cpu[1], ours[1]];
-  for (const p of Object.values(players)) { p.x = p.home[0]; p.z = p.home[1]; p.vx = p.vz = 0; }
+  // Reset every per-match transient so nothing from the previous match or the menu scene
+  // carries over (needed for replayable matches and for fairness).
+  for (const p of Object.values(players)) Object.assign(p, { x: p.home[0], z: p.home[1], vx: 0, vz: 0, target: null, prep: null, cool: 0, swing: 0, cy: 0, swingType: 'fore', squeak: 0, run: 0, lunge: 0, lungeDir: 0, formZ: undefined, formFor: undefined });
+  Object.assign(ball, { x: 0, y: 1, z: 5, vx: 0, vy: 0, vz: 0, out: false, spin: null, spinUsed: true });
+  Object.assign(input, { mx: 0, mz: 0, swingT: 0, aim: { x: 0, power: 0, kind: 'auto' }, tap: false });
+  S.rally = { active: false, lastHit: 'P', hitter: null, bounces: 0, serveState: 0, shots: 0 }; S.simT = 0; S.toss = null; S.prevShot = null; S.lastKind = null;
+  acc = 0; simAcc = 0; planT = 0;
   $('nameP').textContent = (career.name || 'You') + ' + ' + PART[ctx.partner].short; $('nameC').textContent = ctx.opp.name;
   $('chipP').style.background = career.look.shirt; $('chipC').style.background = ctx.opp.kit;
   $('round').hidden = !ctx.label; $('round').textContent = ctx.label || '';
@@ -610,7 +627,7 @@ function plan() {
     if (r.active && r.lastHit === p.team) {                      // we just hit: press the net together or hold the back
       if (p.formFor !== r.shots + ':' + r.hitter) { p.formFor = r.shots + ':' + r.hitter;
         const soft = /lob|bandeja|vibora|drop|chiquita/.test(S.lastKind), hitterAtNet = Math.abs(players[r.hitter] ? players[r.hitter].z : 9) < 6;
-        const mateForm = teammate(k).formZ, go = soft || hitterAtNet || Math.random() < netBias * .55;
+        const mateForm = teammate(k).formZ, go = soft || hitterAtNet || grand() < netBias * .55;
         p.formZ = mateForm && teammate(k).formFor === p.formFor ? mateForm : (go ? s * 4.2 : s * 7.9); }
       p.target = [p.home[0] * .9 + shadeFor(p), p.formZ];
     } else p.target = [p.home[0] + shadeFor(p), s * 8];
@@ -694,6 +711,13 @@ function aiPreSwing() {
     p.cy = hit.y; if (hit.t < .55) p.prep = type;
     if (hit.t <= .17 && !(p.swing > 0) && p.cool <= 0) { p.swing = .32; p.swingType = type; } }
 }
+// Doubles ownership: a ball on your half (or the middle, slightly to your side) that you can reach
+// is yours. The partner leaves it and calls "Yours!" instead of taking every ball it can reach.
+function yourBall() {
+  const hum = players.Player; if (S.mode === 'drill' || isServeReturn() || store.get('partnerOwn', '1') === '0') return false;   // partnerOwn=0: old behaviour, kept for A/B tests
+  return ball.x * hum.sideSign > -.3 && inReach(hum, reachNow() * 1.1);
+}
+function partnerCall(text) { if (settings.calls === '0') return; const el = $('shotTag'); if (!el) return; el.textContent = 'Partner: ' + text; el.style.color = '#9fe7ff'; el.classList.add('show'); clearTimeout(shotTag.t); shotTag.t = setTimeout(() => el.classList.remove('show'), 900); }
 function tryHits() {
   if (!S.rally.active) return;
   const hum = players.Player;
@@ -703,12 +727,13 @@ function tryHits() {
   if (S.mode === 'drill') return;
   for (const k of ['Partner', 'CPU Left', 'CPU Right']) {
     const p = players[k]; if (p.cool > 0 || !canHit(k)) continue;
+    if (k === 'Partner' && yourBall()) { if (S.rally.leftCalled !== S.rally.shots) { S.rally.leftCalled = S.rally.shots; S.stats.leftForYou++; partnerCall('Yours!'); } continue; }
     if (S.rally.bounces === 0 && Math.abs(ball.z) > 5.2 && !(ball.y > 1.9)) continue;
     if (inReach(p, p.ai.reach)) {
       const fast = Math.hypot(ball.vx, ball.vz) > 15 || /smash|kick/.test(S.lastKind);
-      if (/super/.test(S.lastKind) && p.team === 'C' && Math.random() < .85) { p.cool = .8; continue; }
-      if (fast && Math.random() < (p.team === 'C' ? .5 - p.ai.reach * .1 : .3)) { p.cool = .6; continue; }
-      if (Math.random() < .55) { shot(k, null); return; }
+      if (/super/.test(S.lastKind) && p.team === 'C' && grand() < .85) { p.cool = .8; continue; }
+      if (fast && grand() < (p.team === 'C' ? .5 - p.ai.reach * .1 : .3)) { p.cool = .6; continue; }
+      if (grand() < .55) { shot(k, null); return; }
     }
   }
 }
@@ -737,7 +762,7 @@ let last = performance.now(), acc = 0;
 const STEP = 1 / 120;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  const dt = Math.min(MAX_CATCHUP, (now - last) / 1000); last = now;
   stepFrame(dt);
   draw(dt); renderer.render(scene, camera); drawPreview(dt);
 }
@@ -752,11 +777,23 @@ function tickEffects(realDt) {
   S.hitstop = Math.max(0, (+S.hitstop || 0) - realDt);
   S.slowmo = Math.max(0, (+S.slowmo || 0) - realDt);
 }
+// Fixed-timestep simulation: the game always advances in 1/120 s steps, whatever the frame rate,
+// so the same seed and inputs give the same match at 5 fps or 144 fps. Real time is accumulated
+// (bounded to 0.25 s so a stall or backgrounding never fast-forwards a rally) and at most 30 steps
+// run per frame (no spiral of death on slow devices: the game slows down instead).
+const FIXED = 1 / 120, MAX_CATCHUP = .25, MAX_STEPS = 30;
+let simAcc = 0, STEP_HOOK = null;   // STEP_HOOK: test-only, called once per fixed step (scripted inputs)
 function stepFrame(dt) {
   if (!(dt > 0) || !isFinite(dt)) return;
-  if (S.paused || !inMatch()) return;
-  const sc = timeScale(); tickEffects(dt);
-  update(dt * S.lvl.time * sc, dt); autoQuality(dt);
+  if (S.paused || !inMatch()) { simAcc = 0; return; }
+  simAcc = Math.min(simAcc + dt, MAX_CATCHUP);
+  let n = 0;
+  while (simAcc >= FIXED && n < MAX_STEPS && !S.paused && inMatch()) {
+    if (STEP_HOOK) STEP_HOOK();
+    const sc = timeScale(); tickEffects(FIXED);
+    update(FIXED * S.lvl.time * sc, FIXED); simAcc -= FIXED; n++;
+  }
+  autoQuality(dt);
 }
 function update(dt, realDt) {
   if (S.callT > 0) { S.callT -= realDt; if (S.callT <= 0) $('call').classList.remove('show'); }
@@ -780,7 +817,7 @@ function update(dt, realDt) {
   else if (S.phase === 'over') { S.wait -= realDt; if (S.wait <= 0) { S.phase = 'done'; S.mode === 'drill' ? finishDrill() : finishMatch(); } }
   if (S.phase === 'serveWait' && S.server === 'Player' && (!pro() || PRO.id !== null)) moveServeAim(realDt);
   if (['serveWait', 'aiServe', 'humanServe'].includes(S.phase)) {
-    const srv = players[S.server], t = performance.now() / 1000, rs = (srv.team === 'P' ? 1 : -1) * (srv.mesh && srv.mesh.lefty ? -1 : 1), fw = srv.team === 'P' ? -1 : 1;
+    const srv = players[S.server], t = S.simT, rs = (srv.team === 'P' ? 1 : -1) * (srv.mesh && srv.mesh.lefty ? -1 : 1), fw = srv.team === 'P' ? -1 : 1;
     let y = .9 + Math.sin(t * 2) * .015, lat = -.3, fo = .34, fire = false;          // ball held in the free hand, not the racket hand
     if (S.toss) { const T = S.toss.t += srv.human ? realDt : dt, k = clamp(T / .3, 0, 1); lat = lerp(-.3, .38, k); fo = lerp(.34, .5, k);   // dropped in front, on the racket side
       if (T < .43) y = Math.max(.06, .95 - 4.905 * T * T);                                      // drop

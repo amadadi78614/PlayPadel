@@ -12,8 +12,15 @@ function tone(ctx, t, type, f0, f1, dur, vol, dest) { const o = ctx.createOscill
   const g = env(ctx, t, vol, .002, dur); o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + .05); }
 function burst(ctx, t, ftype, freq, q, dur, vol, dest, off = 0) { const n = nz(ctx, dur), f = ctx.createBiquadFilter(); f.type = ftype; f.frequency.value = freq; f.Q.value = q;
   const g = env(ctx, t, vol, .001, dur); n.connect(f); f.connect(g); g.connect(dest); n.start(t, off + Math.random()); n.stop(t + dur + .05); }
+const SFXQ = [];
 function sfx(kind, vol = 1) {
-  if (!settings.sound) return; const ctx = audio(); if (!ctx) return; const t = ctx.currentTime + .005, o = out(ctx), pr = .92 + Math.random() * .16;
+  if (!settings.sound) return; const ctx = audio(); if (!ctx) return;
+  // Never queue sounds the device cannot play: a suspended or interrupted audio context (before the
+  // first tap, during a phone call) has a frozen clock, so scheduled nodes never end and pile up in
+  // native memory. Also cap the rate, so a burst of events (or accelerated play) cannot flood it.
+  if (ctx.state !== 'running') return;
+  const nowMs = performance.now(); SFXQ.push(nowMs); while (SFXQ.length && nowMs - SFXQ[0] > 1000) SFXQ.shift(); if (SFXQ.length > 40) return;
+  const t = ctx.currentTime + .005, o = out(ctx), pr = .92 + Math.random() * .16;
   if (kind === 'hit' || kind === 'smash' || kind === 'soft') {
     // padel "pock": hollow foam-core body + short string/face crack
     const big = kind === 'smash', soft = kind === 'soft';

@@ -2,7 +2,7 @@
 // scenario: setup (start/finish/home, render 20 frames each) | played (auto-play through stepFrame, rendered every 10th step) | menu | look
 const { chromium } = require('playwright');
 const [,, SCEN = 'setup', N = '100', PL = 'classic'] = process.argv;
-const MARKS = [0, 1, 5, 10, 20, 30, 50, 75, 100, 150, 200].filter(x => x <= +N);
+const MARKS = [0, 1, 2, 3, 4, 5, 10, 20, 30, 50, 75, 100, 150, 200].filter(x => x <= +N);
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--js-flags=--expose-gc'] });
   const ctx = await b.newContext({ viewport: { width: 844, height: 390 } }); await ctx.route(u => !/127\.0\.0\.1/.test(u.host), r => r.abort());
@@ -25,11 +25,11 @@ const MARKS = [0, 1, 5, 10, 20, 30, 50, 75, 100, 150, 200].filter(x => x <= +N);
     await p.evaluate(async (scen) => {
       const P = __padel, S = P.S, rnd = (n) => { for (let k = 0; k < n; k++) P.renderer.render(P.scene, P.camera); };
       if (scen === 'menu') { P.goHome(); rnd(5); return; }
-      if (scen === 'look') { P.career.look.shirt = '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0'); P.rebuildPreview();   // the app calls initPreview() once at startup; only the model is rebuilt P.goHome(); rnd(5); return; }
+      if (scen === 'look') { P.career.look.shirt = '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0'); P.rebuildPreview(); P.goHome(); rnd(5); return; }   // the app calls initPreview() once at startup; only the model is rebuilt
       P.startMatch({ mode: 'quick', partner: P.career.partner, games: 3, opp: P.makeOpp([.4, .5]), label: 'Mem' }); P.setAuto(true); rnd(10);
       // yield to the browser every 120 steps, as real frames do (a long blocking loop stops
       // the browser from delivering events such as webglcontextlost)
-      if (scen === 'played') { let t = 0, n = 0; while (!['done', 'menu'].includes(S.phase) && t < 900) { if (S.phase === 'serveWait' && S.server === 'Player') P.input.tap = true; P.stepFrame(1 / 60); t += 1 / 60; n++; if (n % 10 === 0) P.renderer.render(P.scene, P.camera); if (n % 120 === 0) await new Promise(r => setTimeout(r, 0)); } }
+      if (scen === 'played') { let t = 0, n = 0; while (!['done', 'menu'].includes(S.phase) && t < 900) { if (S.phase === 'serveWait' && S.server === 'Player') P.input.tap = true; P.stepFrame(1 / 60); t += 1 / 60; n++; if (n % 30 === 0) P.renderer.render(P.scene, P.camera); if (n % 120 === 0) await new Promise(r => setTimeout(r, 0)); } }
       else { let g = 0; while (!S.matchWinner && g++ < 400) P.awardPoint(g % 3 ? 'P' : 'C'); S.phase = 'done'; P.finishMatch(); }
       rnd(5); P.goHome(); rnd(5);
     }, SCEN).catch(e => { crashed = crashed || e.message.slice(0, 120); });

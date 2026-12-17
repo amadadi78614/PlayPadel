@@ -17,7 +17,9 @@ const S = {
   stats: null, order: ['Player', 'CPU Right', 'Partner', 'CPU Left'], serveAim: { x: 0, z: -5 }, lastKind: 'drive', ctx: null,
   simT: 0, slowmo: 0, hitstop: 0, shake: 0, hc: null, humanAims: [],
 };
-const newStats = () => ({ winners: 0, errors: 0, aces: 0, longest: 0, yourShots: 0, smashes: 0, bandejas: 0, drops: 0, viboras: 0, chiquitas: 0, ptsWon: 0, ptsLost: 0 });
+const newStats = () => ({ winners: 0, errors: 0, aces: 0, longest: 0, yourShots: 0, smashes: 0, bandejas: 0, drops: 0, viboras: 0, chiquitas: 0, ptsWon: 0, ptsLost: 0,
+  // contribution (who actually played the points)
+  partnerShots: 0, partnerWinners: 0, partnerErrors: 0, ralliesPlayed: 0, ralliesNoYou: 0, leftForYou: 0, oppErrors: 0, rallyShots: 0 });
 S.stats = newStats();
 function applySides() {
   const s = settings.side === 'right' ? 1 : -1;
@@ -112,6 +114,7 @@ function swingTypeFor(p) {
 function shot(who, aim) {
   const p = players[who], team = p.team, dir = team === 'P' ? -1 : 1;
   S.prevShot = { who: S.rally.hitter, kind: S.lastKind };          // the shot before this one (forced errors)
+  if (who === 'Partner') S.stats.partnerShots++; if (who === 'Player') S.rally.youHit = true;
   const r = S.rally; r.lastHit = team; r.hitter = who; r.bounces = 0; r.serveState = 0; r.shots++; r.netTouch = false; p.cy = ball.y;   // contact height drives the arm pose
   if (!(p.swing > 0) || p.swing > .17) { if (!(p.swing > 0)) p.swingType = swingTypeFor(p); p.swing = .17; }   // racket meets the ball at the moment of contact
   p.cool = .35; p.prep = null;
@@ -527,7 +530,7 @@ function moveServeAim(dt) {
 function newPoint() {
   S.hitstop = 0; S.slowmo = 0;
   setupServer(); renderBoard(); placeForServe();
-  S.phase = 'serveWait'; S.rally.active = false; S.rally.serveState = 0; input.tap = false; S.autoServe = 2.2; S.serveStart = performance.now(); PRO.id = null; $('pwr').classList.remove('on'); document.querySelectorAll('.pb.hot').forEach(b => b.classList.remove('hot'));
+  S.phase = 'serveWait'; S.rally.active = false; S.rally.serveState = 0; S.rally.youHit = false; input.tap = false; S.autoServe = 2.2; S.serveStart = performance.now(); PRO.id = null; $('pwr').classList.remove('on'); document.querySelectorAll('.pb.hot').forEach(b => b.classList.remove('hot'));
   prompt(S.server === 'Player' ? (mobile ? (pro() ? 'Your serve · move with the stick · hold SERVE, steer the target, release' : stick() ? 'Your serve · tap to bounce, then swipe up' : 'Left thumb places your serve · tap swing') : 'WASD move · arrows aim · space serve') : (mobile ? (pro() || stick() ? (S.server === 'Partner' ? PART[career.partner].short + ' serves' : 'Opponents serve') : 'Tap swing when ready') : 'Press space when ready'));
 }
 function secondServe() { placeForServe(); S.phase = 'serveWait'; input.tap = false; S.serveStart = performance.now();
@@ -554,6 +557,10 @@ function afterRally() {
   S.stats.longest = Math.max(S.stats.longest, r.shots);
   if (o.winner === 'P') { if (/Ace/.test(o.reason)) S.stats.aces++; if (r.hitter === 'Player' && r.lastHit === 'P') S.stats.winners++; }
   if (o.winner === 'C' && r.hitter === 'Player' && r.lastHit === 'P') S.stats.errors++;
+  if (!o.fault && r.shots > 0) { const st = S.stats; st.ralliesPlayed++; st.rallyShots += r.shots; if (!r.youHit) st.ralliesNoYou++;
+    if (o.winner === 'P' && r.hitter === 'Partner' && r.lastHit === 'P') st.partnerWinners++;
+    if (o.winner === 'C' && r.hitter === 'Partner' && r.lastHit === 'P') st.partnerErrors++;
+    if (o.winner === 'P' && r.lastHit === 'C') st.oppErrors++; }
   const srvTeam = players[S.server].team, servedBy = S.server, gBefore = [S.gP, S.gC];
   const msg = awardPoint(o.winner);
   if (S.ctx && S.ctx.mode === 'challenge') challengeAfterPoint(o, r, srvTeam, servedBy, gBefore);
@@ -704,6 +711,13 @@ function aiPreSwing() {
     p.cy = hit.y; if (hit.t < .55) p.prep = type;
     if (hit.t <= .17 && !(p.swing > 0) && p.cool <= 0) { p.swing = .32; p.swingType = type; } }
 }
+// Doubles ownership: a ball on your half (or the middle, slightly to your side) that you can reach
+// is yours. The partner leaves it and calls "Yours!" instead of taking every ball it can reach.
+function yourBall() {
+  const hum = players.Player; if (S.mode === 'drill' || isServeReturn() || store.get('partnerOwn', '1') === '0') return false;   // partnerOwn=0: old behaviour, kept for A/B tests
+  return ball.x * hum.sideSign > -.3 && inReach(hum, reachNow() * 1.1);
+}
+function partnerCall(text) { if (settings.calls === '0') return; const el = $('shotTag'); if (!el) return; el.textContent = 'Partner: ' + text; el.style.color = '#9fe7ff'; el.classList.add('show'); clearTimeout(shotTag.t); shotTag.t = setTimeout(() => el.classList.remove('show'), 900); }
 function tryHits() {
   if (!S.rally.active) return;
   const hum = players.Player;
@@ -713,6 +727,7 @@ function tryHits() {
   if (S.mode === 'drill') return;
   for (const k of ['Partner', 'CPU Left', 'CPU Right']) {
     const p = players[k]; if (p.cool > 0 || !canHit(k)) continue;
+    if (k === 'Partner' && yourBall()) { if (S.rally.leftCalled !== S.rally.shots) { S.rally.leftCalled = S.rally.shots; S.stats.leftForYou++; partnerCall('Yours!'); } continue; }
     if (S.rally.bounces === 0 && Math.abs(ball.z) > 5.2 && !(ball.y > 1.9)) continue;
     if (inReach(p, p.ai.reach)) {
       const fast = Math.hypot(ball.vx, ball.vz) > 15 || /smash|kick/.test(S.lastKind);

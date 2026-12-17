@@ -16,12 +16,24 @@ Status key: FIXED (in branch, tested) · OPEN · PARTIAL · UNVERIFIED
 | P0-07 | A match could be settled twice | No guard in `finishMatch` | FIXED | Test: extra `finishMatch` calls change nothing |
 | P0-08 | Test hook `advance()` bypassed the real frame loop, so P0-01 was never caught | Process defect | FIXED | New `frames(sec, fps)` hook drives `stepFrame()` |
 
+## Found in v4 cycle
+| ID | Defect | Status | Evidence |
+|---|---|---|---|
+| P0-09 | GPU bone textures leaked: +60 textures per match with realistic players (crash after ~30 matches) | FIXED in `v4-engineering` | memory_profile: textures 52 → 52 over 100 matches (was 6,052) |
+| P0-10 | Audio nodes piled up when the audio context is suspended or under accelerated play: browser RSS ~6 GB, "Target crashed" | FIXED in `v4-engineering` | agents 540 matches, RSS peak 928 MB |
+| P0-11 | Results depended on frame rate (variable-step sim, shared RNG, state carried between matches) | FIXED in `v4-engineering` | determinism 27/27 |
+| P1-08 | Serve taps < 400 ms after the prompt silently ignored (Pro serve button 500 ms) | FIXED in `v4-engineering` | serve_timing 13/13 |
+| P1-09 | `<title>` inside body, generic metadata, "world rankings" claim | FIXED in `v4-engineering` | built web/index.html |
+| P1-10 | Shared Mixamo/contact textures disposed on each rebuild (re-uploads) | FIXED in `v4-engineering` | ownership tags |
+| P2-07 | Button spam wins 37–50% of Club matches | OPEN | AI_BALANCING_REPORT.md |
+| P2-08 | Perfect-timing tactical bot beats Pro 30/30 | OPEN | AI_BALANCING_REPORT.md |
+
 ## P1: major functional or UX defect (open)
 
 | ID | Defect | Status |
 |---|---|---|
 | P1-01 | Rules lived in two places (`awardPoint()` and the AI-sim score picker) | FIXED: one engine `src/parts/a_scoring.js` (SCORING) used by played matches, AI v AI matches (now played out point by point), validation and labels; points after match end are ignored. `tests/scoring.test.js` 33/33, `tests/championship.test.js` 10 runs |
-| P1-02 | Only the ball runs on a fixed 120 Hz step; players, AI planning and timers use variable frame time | OPEN |
+| P1-02 | Only the ball ran on a fixed step | FIXED (P0-11) |
 | P1-03 | No explicit game-state machine; phases are strings changed in many places | OPEN |
 | P1-04 | Leaderboard and cloud saves accept client-reported values (no server-side validation) | OPEN |
 | P1-05 | Cloud save conflict handling (two devices) not verified | UNVERIFIED |

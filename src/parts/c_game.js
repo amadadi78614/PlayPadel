@@ -118,6 +118,7 @@ function swingTypeFor(p) {
   if (p.mesh && p.mesh.lefty) rightSide = !rightSide;              // left-handed: forehand on the left
   return rightSide || Math.abs(ball.x - p.x) < .15 ? 'fore' : 'back';
 }
+const isSuperKind = k => k === 'superdrive' || k === 'supersmash';
 function shot(who, aim) {
   const p = players[who], team = p.team, dir = team === 'P' ? -1 : 1;
   S.prevShot = { who: S.rally.hitter, kind: S.lastKind };          // the shot before this one (forced errors)
@@ -126,8 +127,11 @@ function shot(who, aim) {
   if (p.human) (S.rally.q = S.rally.q || []).push(aim && aim.quality || 'good');
   const r = S.rally; r.lastHit = team; r.hitter = who; r.bounces = 0; r.serveState = 0; r.shots++; r.netTouch = false; p.cy = ball.y;   // contact height drives the arm pose
   if (!(p.swing > 0) || p.swing > .17) p.swing = .17;
-  p.swingType = swingTypeFor(p);
-  p.visualHit = { type: p.swingType, x: ball.x, y: ball.y, z: ball.z };   // racket meets the ball at the moment of contact
+  { let f = contactFit(p, ball.x, ball.y, ball.z, FIT_B), cx = ball.x, cy = ball.y, cz = ball.z;   // the same solution the hit test used
+    if (f.res > CONTACT_TOL && ball.px != null && Math.hypot(ball.x - ball.px, ball.z - ball.pz) < .6) { const mx = (ball.x + ball.px) / 2, my = (ball.y + ball.py) / 2, mz = (ball.z + ball.pz) / 2, g = contactFit(p, mx, my, mz, FIT);
+      if (g.res < f.res) { f = Object.assign(FIT_B, g); cx = mx; cy = my; cz = mz; } }
+    p.swingType = f.res < .5 ? f.type : swingTypeFor(p);
+    p.visualHit = { type: p.swingType, x: cx, y: cy, z: cz, t: f.res < .5 ? f.t : 0, dyaw: f.res < .5 ? f.dyaw : 0, lift: f.res < .5 ? f.lift : 0, res: f.res }; }   // racket meets the ball at the moment of contact
   p.cool = .35; p.prep = null;
   const Q = p.human ? (aim.quality || 'good') : 'good';
   if (p.human) S.lastHumanQ = Q;
@@ -215,6 +219,12 @@ function shot(who, aim) {
     if (Q === 'early') { tx -= Math.sign(p.x || 1) * (settings.controls !== 'classic' ? .7 : 1.3); if (speed) speed *= .86; if (grand() < .1) tx = Math.sign(tx || 1) * rand(5.4, 6); }   // pulled across the court, slower: easier for them to attack
     if (Q === 'late') { tx += Math.sign(tx || p.x || 1) * (settings.controls !== 'classic' ? .7 : 1.3); if (speed) speed *= .9;                                                      // pushed wide and weak
       if (grand() < .14) { if (grand() < .5) netErr = true; else tz = dir * rand(10.4, 11.5); } }
+    { // Realistic unforced errors for you too: riskier shots, poor timing, a stretched contact and lower control all add risk.
+      const base = { power: .09, smash: .10, kick: .12, vibora: .06, bandeja: .04, lob: .05, drop: .08, chiquita: .06 }[kind] || .03;
+      const qf = Q === 'perfect' ? .4 : Q === 'good' ? 1 : Q === 'early' ? 2.2 : 2.5, ctrl = clamp(1.3 - career.attrs.control * .08, .8, 1.3);
+      const stretch = 1 + clamp((p.visualHit && p.visualHit.res || 0) / CONTACT_TOL, 0, 1) * .6, lvl = settings.diff === 'hard' ? 1.15 : settings.diff === 'easy' ? .8 : 1;
+      if (!isSuperKind(kind) && grand() < base * qf * ctrl * stretch * lvl) { S.stats.errors = (S.stats.errors || 0); const e = grand();
+        if (e < .3) tz = dir * rand(10.5, 11.8); else if (e < .55) tx = Math.sign(tx || 1) * rand(5.4, 6.2); else netErr = true; } }
     S.humanAims.push(Math.sign(tx) || 0); if (S.humanAims.length > 6) S.humanAims.shift();
   }
   const isSuper = kind === 'superdrive' || kind === 'supersmash';
@@ -291,12 +301,63 @@ function canHit(who) {
   if (isServeReturn() && who !== receiverName()) return false;
   return offFloor();
 }
-function inReach(p, reach) { const dx = ball.x - p.x, dz = ball.z - p.z; return dx * dx + dz * dz < reach * reach && ball.y < maxContactY(p.z) && !overPast(p, ball.z, ball.y); }
+function inReach(p, reach) {
+  if (!(ball.y < maxContactY(p.z)) || overPast(p, ball.z, ball.y)) return false;
+  const nominal = p.human ? reachNow() : p.ai ? p.ai.reach : reach, tol = CONTACT_TOL + Math.max(0, reach / nominal - 1) * 1.5;   // callers asking a looser question pass a larger reach
+  let f = contactFit(p, ball.x, ball.y, ball.z, FIT);
+  if (f.res > tol && ball.px != null && Math.hypot(ball.x - ball.px, ball.z - ball.pz) < .6) { const g = contactFit(p, (ball.x + ball.px) / 2, (ball.y + ball.py) / 2, (ball.z + ball.pz) / 2, FIT_B); if (g.res < f.res) Object.assign(FIT, g); f = FIT; }   // swept: the ball moves up to 0.2 m a step
+  return f.res <= tol;
+}
 const maxContactY = z => Math.abs(z) < 5 ? 3.1 : 2.75;      // a jump near the net reaches higher than a retreating overhead
 // An overhead needs you under or behind the ball: a lob already past you (over your head, towards your own
 // glass) cannot be smashed. You have to turn, let it bounce and play it off the glass.
 const OVER_BEHIND = .35;
 const overPast = (p, bz, by) => by > 1.6 && (bz - p.z) * (p.team === 'P' ? 1 : -1) > OVER_BEHIND;
+// ------------------------------------------------------------------ shared contact model (docs/CONTACT_MODEL.md)
+// One function decides both whether a player can hit the ball and how the body meets it. The racket-head centre
+// was measured on the three realistic bodies along each stroke's swing arc (body frame: +z forward, -x = racket
+// side for a right-hander; heights for a 1.8 m player). A ball is hittable only when, after the movements a
+// player really makes at contact (a little extra shoulder turn, a knee bend or small jump, and at most an arm's
+// adjustment), the racket centre is within CONTACT_TOL of the ball. The animation applies exactly the same
+// solution, so what counts as a hit is what you see.
+const CONTACT_ARC = {   // [clip s from strike frame, racket centre x,y,z, hand x,y,z, shoulder x,y,z, max shoulder-hand]: front part of each arc (tests/contact_arcs.cjs)
+  fore: [[-0.06, -0.936, 1.098, 0.061, -0.678, 1.151, 0.28, -0.264, 1.373, 0.13, 0.495], [-0.04, -0.927, 1.132, 0.327, -0.61, 1.195, 0.439, -0.251, 1.38, 0.157, 0.495], [-0.02, -0.837, 1.181, 0.567, -0.5, 1.243, 0.567, -0.236, 1.389, 0.179, 0.495], [0, -0.679, 1.217, 0.749, -0.354, 1.272, 0.658, -0.224, 1.395, 0.197, 0.495], [0.02, -0.475, 1.277, 0.882, -0.187, 1.312, 0.699, -0.208, 1.402, 0.212, 0.495], [0.04, -0.172, 1.33, 0.964, 0.018, 1.338, 0.68, -0.183, 1.4, 0.232, 0.495]],
+  back: [[-0.04, 0.678, 1.169, 0.117, 0.353, 1.252, 0.188, 0.021, 1.529, 0.047, 0.495], [-0.02, 0.65, 1.161, 0.26, 0.321, 1.253, 0.239, -0.001, 1.528, 0.033, 0.495], [0, 0.589, 1.151, 0.393, 0.28, 1.25, 0.284, -0.02, 1.525, 0.022, 0.495], [0.02, 0.494, 1.151, 0.521, 0.229, 1.243, 0.324, -0.038, 1.516, 0.02, 0.495], [0.04, 0.372, 1.138, 0.615, 0.172, 1.231, 0.353, -0.056, 1.506, 0.02, 0.495], [0.06, 0.23, 1.126, 0.68, 0.113, 1.218, 0.371, -0.074, 1.493, 0.02, 0.495]],
+  over: [[-0.04, -0.359, 1.963, 0.057, -0.392, 1.84, 0.375, -0.08, 1.505, 0.217, 0.495], [-0.02, -0.366, 1.961, 0.186, -0.347, 1.8, 0.488, -0.069, 1.495, 0.235, 0.495], [0, -0.357, 1.948, 0.326, -0.295, 1.739, 0.59, -0.06, 1.485, 0.248, 0.495], [0.02, -0.333, 1.911, 0.471, -0.241, 1.651, 0.674, -0.056, 1.474, 0.256, 0.495], [0.04, -0.291, 1.843, 0.648, -0.178, 1.532, 0.736, -0.049, 1.46, 0.265, 0.495]] };
+const CONTACT_TOL = .13, CROUCH_MAX = .45, TURN_MAX = .5;
+const FIT = { res: 9, r: 9, type: 'fore', t: 0, dyaw: 0, lift: 0 }, FIT_B = { res: 9, r: 9, type: 'fore', t: 0, dyaw: 0, lift: 0 };
+let OWN_CHECK = false;   // ownership questions ignore the assist setting: assist helps you hit, it does not make more balls yours
+const armReach = p => p.human ? .3 + (settings.assist === '1' && !OWN_CHECK ? .05 : 0) + (career.attrs.reach - 3) * .02 : .3 + clamp((p.ai ? p.ai.reach : .95) - .9, 0, .25) * .6;
+function contactFit(p, bx, by, bz, out) {
+  out = out || FIT; out.res = 9; out.r = 9;
+  const yaw = p.yaw != null ? p.yaw : (p.team === 'P' ? Math.PI : 0), mir = p.mesh && p.mesh.lefty ? -1 : 1, ik = armReach(p);
+  const wx = bx - p.x, wz = bz - p.z, jump = Math.abs(p.z) < 5 ? .35 : .15;
+  for (const type of ['fore', 'back', 'over']) {
+    if (type === 'over' ? by < 1.6 : by > 2.05) continue;
+    const arc = CONTACT_ARC[type];
+    for (let k = -2; k <= 2; k++) { const dy = k * TURN_MAX / 2, a = -(yaw + dy), c = Math.cos(a), sn = Math.sin(a);
+      const lx = (wx * c + wz * sn) * mir, lz = -wx * sn + wz * c;                      // ball in the body frame
+      for (let i = 0; i < arc.length; i++) { const A = arc[i], ty = clamp(by, A[2] - CROUCH_MAX, A[2] + (type === 'over' ? jump : .05)), lift = ty - A[2];
+        const ex = lx - A[1], ey = by - ty, ez = lz - A[3], r = Math.sqrt(ex * ex + ey * ey + ez * ez);
+        // arm adjustment: at most `ik` metres, and the hand cannot move further from the shoulder than the arm allows
+        let k2 = r > ik ? ik / r : 1, cx = ex * k2, cy = ey * k2, cz = ez * k2;
+        const hx = A[4] + cx - A[7], hy = A[5] + cy - A[8], hz = A[6] + cz - A[9], hl = Math.sqrt(hx * hx + hy * hy + hz * hz);
+        if (hl > A[10]) { const q = A[10] / hl; cx = A[7] + hx * q - A[4]; cy = A[8] + hy * q - A[5]; cz = A[9] + hz * q - A[6]; }
+        const rx = ex - cx, ry = ey - cy, rz = ez - cz, res = Math.sqrt(rx * rx + ry * ry + rz * rz) + Math.abs(dy) * .01;
+        if (res < out.res || (res === out.res && r < out.r)) { out.res = res; out.r = r; out.type = type; out.t = A[0]; out.dyaw = dy; out.lift = lift; } } } }
+  return out;
+}
+// Where the body should stand for the racket (stroke `type`, no extra turn) to meet a ball at (cx, cy, cz).
+function bodyTargetFor(p, cx, cz, type) {
+  const A = CONTACT_ARC[type][type === 'over' ? 2 : type === 'back' ? 2 : 3], mir = p.mesh && p.mesh.lefty ? -1 : 1, yaw = p.team === 'P' ? Math.PI : 0;
+  const ox = A[1] * mir * Math.cos(yaw) + A[3] * Math.sin(yaw), oz = -A[1] * mir * Math.sin(yaw) + A[3] * Math.cos(yaw);
+  return [cx - ox, cz - oz];
+}
+function strokeTarget(p, cx, cy, cz) {        // the nearer of the forehand and backhand stance (forehand preferred by 0.3 m)
+  if (cy > 1.75) return bodyTargetFor(p, cx, cz, 'over');
+  const f = bodyTargetFor(p, cx, cz, 'fore'), b = bodyTargetFor(p, cx, cz, 'back');
+  return Math.hypot(f[0] - p.x, f[1] - p.z) - .3 <= Math.hypot(b[0] - p.x, b[1] - p.z) ? f : b;
+}
 
 // ------------------------------------------------------------------ scoring
 const CALLS = ['0', '15', '30', '40'];
@@ -634,7 +695,7 @@ function startMatch(ctx) {
   S.order = settings.start === 'serve' ? [ours[0], cpu[0], ours[1], cpu[1]] : [cpu[0], ours[0], cpu[1], ours[1]];
   // Reset every per-match transient so nothing from the previous match or the menu scene
   // carries over (needed for replayable matches and for fairness).
-  for (const p of Object.values(players)) Object.assign(p, { x: p.home[0], z: p.home[1], vx: 0, vz: 0, target: null, prep: null, cool: 0, swing: 0, cy: 0, visualHit: null, swingType: 'fore', squeak: 0, run: 0, lunge: 0, lungeDir: 0, formZ: undefined, formFor: undefined });
+  for (const p of Object.values(players)) Object.assign(p, { x: p.home[0], z: p.home[1], vx: 0, vz: 0, target: null, prep: null, cool: 0, swing: 0, cy: 0, visualHit: null, yaw: null, prepYaw: 0, swingType: 'fore', squeak: 0, run: 0, lunge: 0, lungeDir: 0, formZ: undefined, formFor: undefined });
   Object.assign(ball, { x: 0, y: 1, z: 5, vx: 0, vy: 0, vz: 0, out: false, spin: null, spinUsed: true });
   Object.assign(input, { mx: 0, mz: 0, swingT: 0, aim: { x: 0, power: 0, kind: 'auto' }, tap: false });
   S.rally = { active: false, lastHit: 'P', hitter: null, bounces: 0, serveState: 0, shots: 0 }; S.simT = 0; S.toss = null; S.prevShot = null; S.lastKind = null;
@@ -651,11 +712,25 @@ function togglePause() { if (!inMatch() || dialogOpen()) return; S.paused = !S.p
 // ------------------------------------------------------------------ AI
 let planT = 0;
 function replan() { planT = 0; }
+// Interception: of the playable points on the ball's path, the one this player can get to first with time to set
+// (run time at their speed plus 0.15 s to set the stance); if none can be reached in time, the one they will be least late for.
+let PLAN_PTS = null;
+function interceptFor(p, pts, fallback) {
+  if (!pts) return fallback; const sp = p.human ? me().move : p.ai.speed, side = p.team === 'P' ? 1 : -1; let best = null, bestLate = 9, r = S.rally;
+  for (let i = 0; i < pts.length; i += 2) { const q = pts[i]; if (sideOf(q.z) !== p.team || q.bounced > 1) continue;
+    const okVolley = q.bounced === 0 && Math.abs(q.z) < (p.human ? 7 : 5.2) && q.y < 2.3 && q.y > .5 && r.serveState !== 1;
+    const okBounce = q.bounced === 1 && q.y < 1.6 && q.y > .3;
+    if (!okVolley && !okBounce) continue;
+    if (overPast(p, q.z, q.y) || q.y > maxContactY(q.z)) continue;
+    const T = strokeTarget(p, q.x, q.y, q.z), late = Math.hypot(T[0] - p.x, T[1] - p.z) / sp + .15 + (p.react > 0 ? p.react : 0) - q.t;
+    if (late <= 0) return q; if (late < bestLate) { bestLate = late; best = q; } }
+  return best || fallback;
+}
 function plan() {
   const r = S.rally; const incoming = r.active ? other(r.lastHit) : null;
   let contact = null, bounceP = null;
   if (incoming) {
-    const pr = predict(); bounceP = pr.firstBounce;
+    const pr = predict(); bounceP = pr.firstBounce; PLAN_PTS = pr.pts;
     for (const q of pr.pts) { if (sideOf(q.z) !== incoming) continue;
       const okVolley = q.bounced === 0 && Math.abs(q.z) < 5.2 && q.y < 2.3 && q.y > .6 && r.serveState !== 1;
       const okBounce = q.bounced === 1 && q.y < 1.35 && q.y > .12;
@@ -670,7 +745,8 @@ function plan() {
     const s = p.team === 'P' ? 1 : -1;
     if (incoming === p.team && contact) {
       const mine = S.mode === 'drill' ? true : isServeReturn() ? k === receiverName() : p.team === 'P' ? contact.x * p.sideSign > (p.human ? -.3 : (S.lvl.auto ? 0 : -.3)) : (contact.x >= 0) === (p.zone[0] >= 0);
-      if (mine) { p.target = [clamp(contact.x - (p.team === 'P' ? -.25 : .25), -4.6, 4.6), clamp(contact.z + s * .25, s > 0 ? 1.2 : -9.6, s > 0 ? 9.6 : -1.2)]; continue; }
+      if (mine) { const q = interceptFor(p, PLAN_PTS, contact), T = strokeTarget(p, q.x, q.y, q.z);   // the contact this player can actually get to in time
+        p.target = [clamp(T[0], -4.6, 4.6), clamp(T[1], s > 0 ? 1.2 : -9.6, s > 0 ? 9.6 : -1.2)]; continue; }   // stand so the racket, not the body, meets the ball
       const mate = teammate(k);                                  // partner of the player taking it: stay level, cover the middle
       p.target = [clamp(p.home[0] * .75 + shadeFor(p), -4, 4), S.lastKind === 'lob' ? s * 8.2 : clamp(Math.abs(mate.z), 4, 8.4) * s]; continue;
     }
@@ -701,16 +777,17 @@ const SMASH_Z = 5.8;   // a full smash only from in front of the service line; f
 function computeHumanContact() {
   const r = S.rally, P = players.Player;
   if (!(r.active && r.lastHit === 'C' && S.phase === 'rally') || (isServeReturn() && receiverName() !== 'Player')) { S.hc = null; return; }
-  const b = ballCopy(HC_B), reach = reachNow(), evs = AHEAD.evs, Px = P.x, Pz = P.z; let best = null, bounced = r.bounces, bt = 0, bd = 0, bx = 0, bz = 0, by = 0;
+  const b = ballCopy(HC_B), evs = AHEAD.evs; let best = false, bounced = r.bounces, bt = 0, bd = 9, bx = 0, bz = 0, by = 0, btype = 'fore', bdy = 0;
   for (let t = 0; t < 1.2; t += 1 / 60) { evs.length = 0; stepBall(b, 1 / 60, evs); for (let i = 0; i < evs.length; i++) if (evs[i].t === 'floor' && sideOf(b.z) === 'P') bounced++;
     if (bounced >= 2) break;
     if (sideOf(b.z) !== 'P' || (r.serveState === 1 && bounced === 0)) continue;
     if (b.y > maxContactY(b.z) || overPast(P, b.z, b.y)) continue;
-    const dx = b.x - Px, dz = b.z - Pz, d = Math.sqrt(dx * dx + dz * dz);
-    if (!best || d < bd) { best = true; bt = t; bd = d; bx = b.x; bz = b.z; by = b.y; } else if (bd < reach && d > bd + .05) break; }
-  if (!(best && bd < reach + .35)) { S.hc = null; return; }
+    const f = contactFit(P, b.x, b.y, b.z, FIT_B);                                    // how far the racket would be from the ball, from where you stand now
+    if (f.res < bd - 1e-4) { best = true; bt = t; bd = f.res; bx = b.x; bz = b.z; by = b.y; btype = f.type; bdy = f.dyaw; } else if (bd <= CONTACT_TOL && f.res > bd + .05) break; }
+  if (!(best && bd < .9)) { S.hc = null; return; }
   const hc = S.hc || (S.hc = {});   // reused object: one contact estimate per step, no garbage
-  hc.ttc = bt; hc.dist = bd; hc.x = bx; hc.z = bz; hc.y = by; hc.type = by > 1.6 ? 'over' : ((bx > Px) !== (career.look.hand === 'L') ? 'fore' : 'back');
+  hc.ttc = bt; hc.dist = bd; hc.x = bx; hc.z = bz; hc.y = by; hc.type = btype; hc.dyaw = bdy;
+  const T = strokeTarget(P, bx, by, bz); hc.tx = T[0]; hc.tz = T[1];                // where to stand for a clean contact (used by the assist)
 }
 const MOVE_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'], WASD = ['a', 'd', 'w', 's'], TIMERS = ['split', 'lunge', 'celebrate', 'react'];
 function anyKey(list) { for (let i = 0; i < list.length; i++) if (input.keys.has(list[i])) return true; return false; }
@@ -728,8 +805,8 @@ function movePlayers(dt) {
       let ax = kx + input.mx, az = kz + input.mz; const m = Math.hypot(ax, az); if (m > 1) { ax /= m; az /= m; }
       if (az * (p.team === 'P' ? 1 : -1) > 0) az *= BACKPEDAL;   // running backwards is slower than running forwards
       const ovx = p.vx, ovz = p.vz, a = Math.min(1, dt * ((ax || az) ? 28 : 34)); p.vx += (ax * speed - p.vx) * a; p.vz += (az * speed - p.vz) * a;
-      if (settings.assist === '1' && S.hc && S.hc.ttc < .55 && legal('P') && !(isServeReturn() && receiverName() !== 'Player') && !(S.hc.type === 'over' && (S.hc.z - p.z) * (p.team === 'P' ? 1 : -1) > .3)) { const dx = S.hc.x - p.x, dz = S.hc.z - p.z, d = Math.hypot(dx, dz), want = reachNow() * .55;   // step into the ball
-        if (d > want) { const pull = Math.min(speed * .7, (d - want) / Math.max(.12, S.hc.ttc)); p.vx += (dx / d * pull - p.vx) * .25; p.vz += (dz / d * pull - p.vz) * .25; } }
+      if (settings.assist === '1' && S.hc && S.hc.ttc < .55 && legal('P') && !(isServeReturn() && receiverName() !== 'Player') && !(S.hc.type === 'over' && (S.hc.z - p.z) * (p.team === 'P' ? 1 : -1) > .3)) { const dx = S.hc.tx - p.x, dz = S.hc.tz - p.z, d = Math.hypot(dx, dz);   // step to where the racket meets the ball
+        if (d > .12) { const pull = Math.min(speed * .7, (d - .12) / Math.max(.12, S.hc.ttc)); p.vx += (dx / d * pull - p.vx) * .25; p.vz += (dz / d * pull - p.vz) * .25; } }
       if (Math.hypot(ovx - p.vx, ovz - p.vz) > 6 && (p.squeak = (p.squeak || 0) - 1) < 0) { sfx('squeak', .8); p.squeak = 25; }
     } else if (p.target) {
       const dx = p.target[0] - p.x, dz = p.target[1] - p.z, d = Math.hypot(dx, dz), back = dz * (p.team === 'P' ? 1 : -1) > 0 ? BACKPEDAL + (1 - BACKPEDAL) * Math.abs(dx) / Math.max(d, 1e-3) : 1, sp = (S.phase === 'rally' ? speed : 7) * back;
@@ -745,10 +822,15 @@ function movePlayers(dt) {
     if (p.human && S.stamina !== undefined && S.mode === 'match' && pro()) { const sp = Math.hypot(p.vx, p.vz) / speed;
       if (S.phase === 'rally') S.stamina = clamp(S.stamina - dt * sp * (input.steer ? .075 : .03) * (1.15 - career.attrs.speed * .05) + (sp < .15 ? dt * .05 : 0), 0, 1);
       else S.stamina = Math.min(1, S.stamina + dt * .22); }
+    { const face = p.team === 'P' ? Math.PI : 0, look = Math.atan2(ball.x - p.x, ball.z - p.z);    // facing lives in the simulation: contact depends on it
+      const waiting = !(S.phase === 'rally' || S.phase === 'after') && !(S.toss && p === players[S.server]);
+      let want = waiting ? face : face + clamp(((look - face + Math.PI * 3) % (Math.PI * 2)) - Math.PI, -.7, .7);
+      if (p.prep && p.prepYaw) want = p.yaw + p.prepYaw * .5;                          // shoulders already turning into the stroke
+      if (p.yaw == null) p.yaw = face; p.yaw += (want - p.yaw) * Math.min(1, dt * 8); }
     p.swing = Math.max(0, p.swing - dt); p.cool = Math.max(0, p.cool - dt);
     for (let ti = 0; ti < 4; ti++) { const k = TIMERS[ti]; if (p[k] > 0) p[k] -= dt; }
     // racket preparation as the ball comes
-    if (p.human) { p.prep = S.hc && S.hc.ttc < .55 ? S.hc.type : null; if (S.hc) { p.cy = S.hc.y; p.prepT = S.hc.ttc; } }
+    if (p.human) { p.prep = S.hc && S.hc.ttc < .55 ? S.hc.type : null; if (S.hc) { p.cy = S.hc.y; p.prepT = S.hc.ttc; p.prepYaw = S.hc.dyaw; } }
     else if (S.phase !== 'rally') p.prep = null;                       // in rallies the AI prepares in aiPreSwing()
   }
 }
@@ -765,22 +847,21 @@ function aiPreSwing() {
     if (sideOf(b.z) !== team || (r.serveState === 1 && bounced === 0) || b.y > maxContactY(b.z)) continue;
     if (bounced === 1 && b.y < .14) continue;
     let best = null;
-    for (const k of ks) { const q = players[k], reach = q.human ? reachNow() : q.ai.reach, d = Math.hypot(b.x - q.x, b.z - q.z); if (overPast(q, b.z, b.y)) continue;
+    for (const k of ks) { const q = players[k]; if (overPast(q, b.z, b.y)) continue;
       if (isServeReturn() && k !== receiverName()) continue;
-      if (d < reach && (!best || d < best.d)) best = { k, d }; }
-    if (best) hit = { k: best.k, t, x: b.x, y: b.y }; }
+      const f = contactFit(q, b.x, b.y, b.z, FIT_B); if (f.res <= CONTACT_TOL + .03 && (!best || f.res < best.d)) best = { k, d: f.res, type: f.type, dyaw: f.dyaw }; }
+    if (best) hit = { k: best.k, t, x: b.x, y: b.y, type: best.type, dyaw: best.dyaw }; }
   for (const k of ks) { const p = players[k]; if (p.human) continue;
     if (!hit || hit.k !== k) { if (!(p.swing > 0)) p.prep = null; continue; }
-    const rightSide = (p.team === 'P' ? hit.x > p.x : hit.x < p.x) !== !!(p.mesh && p.mesh.lefty);
-    const type = hit.y > 1.6 ? 'over' : rightSide || Math.abs(hit.x - p.x) < .15 ? 'fore' : 'back';
-    p.cy = hit.y; if (hit.t < .55) { p.prep = type; p.prepT = hit.t; }
+    const type = hit.type;
+    p.cy = hit.y; if (hit.t < .55) { p.prep = type; p.prepT = hit.t; p.prepYaw = hit.dyaw; }
     if (hit.t <= .17 && !(p.swing > 0) && p.cool <= 0) { p.swing = .32; p.swingType = type; } }
 }
 // Doubles ownership: a ball on your half (or the middle, slightly to your side) that you can reach
 // is yours. The partner leaves it and calls "Yours!" instead of taking every ball it can reach.
 function yourBall() {
   const hum = players.Player; if (S.mode === 'drill' || isServeReturn() || store.get('partnerOwn', '1') === '0') return false;   // partnerOwn=0: old behaviour, kept for A/B tests
-  return ball.x * hum.sideSign > -.3 && inReach(hum, reachNow() * 1.1);
+  if (!(ball.x * hum.sideSign > -.3)) return false; OWN_CHECK = true; const r = inReach(hum, me().reach * 1.1 + (settings.assist === '1' ? .1 : 0)); OWN_CHECK = false; return r;
 }
 function partnerCall(text) { if (settings.calls === '0') return; const el = $('shotTag'); if (!el) return; el.textContent = 'Partner: ' + text; el.style.color = '#9fe7ff'; el.classList.add('show'); clearTimeout(shotTag.t); shotTag.t = setTimeout(() => el.classList.remove('show'), 900); }
 function tryHits() {
@@ -798,7 +879,7 @@ function tryHits() {
       const fast = Math.hypot(ball.vx, ball.vz) > 15 || /smash|kick/.test(S.lastKind);
       if (/super/.test(S.lastKind) && p.team === 'C' && grand() < .85) { p.cool = .8; continue; }
       if (fast && grand() < (p.team === 'C' ? .5 - p.ai.reach * .1 : .3)) { p.cool = .6; continue; }
-      if (grand() < .55) { shot(k, null); return; }
+      shot(k, null); return;                                   // the contact window is now the racket's real path (a step or two): no per-step coin flip
     }
   }
 }
@@ -916,7 +997,7 @@ function update(dt, realDt) {
   } else if (S.phase === 'aiServe') { S.wait -= dt; if (S.wait <= 0 && !S.toss) S.toss = { t: 0, auto: true }; }
   if (S.mode === 'drill') drillTick(dt, realDt);
   if (['rally', 'after', 'between', 'over', 'drillWait'].includes(S.phase)) {
-    acc += dt; while (acc >= STEP) { acc -= STEP; const evs = []; stepBall(ball, STEP, evs); if (evs.length) { if (S.phase === 'rally' || S.phase === 'after') ballImpactEvents(evs); rules(evs); if (evs.some(e => e.t !== 'cross')) replan(); }
+    acc += dt; while (acc >= STEP) { acc -= STEP; const evs = []; ball.px = ball.x; ball.py = ball.y; ball.pz = ball.z; stepBall(ball, STEP, evs); if (evs.length) { if (S.phase === 'rally' || S.phase === 'after') ballImpactEvents(evs); rules(evs); if (evs.some(e => e.t !== 'cross')) replan(); }
       if (S.phase === 'rally') tryHits(); }
   } else acc = 0;
   planT -= dt; if (planT <= 0) { plan(); planT = .18; }
@@ -950,11 +1031,7 @@ function draw(dt) {
   for (const p of Object.values(players)) {
     if (!p.mesh) continue;
     const g = p.mesh.g; g.position.set(p.x, 0, p.z); if (p.mesh.J.youArrow) { p.mesh.J.youArrow.position.y = 2.35 + Math.sin(performance.now() / 220) * .08; p.mesh.J.youArrow.visible = S.mode === 'match' && inMatch(); }
-    const face = p.team === 'P' ? Math.PI : 0, look = Math.atan2(ball.x - p.x, ball.z - p.z);
-    // Before the point everyone squares up to the net (the server only turns side-on once the toss starts).
-    const waiting = !(S.phase === 'rally' || S.phase === 'after') && !(S.toss && p === players[S.server]);
-    const want = waiting ? face : face + clamp(((look - face + Math.PI * 3) % (Math.PI * 2)) - Math.PI, -.7, .7);
-    g.rotation.y += (want - g.rotation.y) * Math.min(1, dt * 8);
+    g.rotation.y = (p.yaw != null ? p.yaw : (p.team === 'P' ? Math.PI : 0)) + (p.mesh.J.yawFx || 0);   // facing comes from the simulation
     if (!inMatch()) { p.vx = p.vz = 0; }
     animatePlayer(p, dt);
   }

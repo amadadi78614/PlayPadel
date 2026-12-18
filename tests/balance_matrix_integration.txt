@@ -1,0 +1,36 @@
+club     move=auto  assist=1 timing± 30ms | won 100%  points  70% | balls near you that were in reach 100% | presses clean  99% (perfect 94%, early 0%, late 1%) | your shots 36.3, errors 0.3
+club     move=auto  assist=1 timing± 80ms | won  92%  points  62% | balls near you that were in reach 100% | presses clean  88% (perfect 55%, early 1%, late 11%) | your shots 36.6, errors 0.9
+club     move=auto  assist=1 timing±140ms | won  42%  points  51% | balls near you that were in reach 100% | presses clean  84% (perfect 43%, early 6%, late 10%) | your shots 28.7, errors 1.3
+club     move=auto  assist=0 timing± 30ms | won 100%  points  80% | balls near you that were in reach 100% | presses clean  99% (perfect 95%, early 0%, late 1%) | your shots 11.9, errors 0.2
+club     move=auto  assist=0 timing± 80ms | won 100%  points  66% | balls near you that were in reach 100% | presses clean  91% (perfect 60%, early 0%, late 9%) | your shots 16.8, errors 0.7
+club     move=auto  assist=0 timing±140ms | won 100%  points  64% | balls near you that were in reach 100% | presses clean  82% (perfect 41%, early 6%, late 12%) | your shots 12.3, errors 0.4
+club     move=human assist=1 timing± 30ms | won 100%  points  64% | balls near you that were in reach 100% | presses clean 100% (perfect 99%, early 0%, late 0%) | your shots 11.3, errors 0.1
+club     move=human assist=1 timing± 80ms | won  83%  points  58% | balls near you that were in reach 100% | presses clean  88% (perfect 61%, early 0%, late 13%) | your shots 11.6, errors 0.6
+club     move=human assist=1 timing±140ms | won  58%  points  52% | balls near you that were in reach 100% | presses clean  84% (perfect 46%, early 7%, late 9%) | your shots 11.9, errors 0.4
+club     move=human assist=0 timing± 30ms | won 100%  points  65% | balls near you that were in reach 100% | presses clean  97% (perfect 93%, early 0%, late 3%) | your shots 8.3, errors 0.3
+club     move=human assist=0 timing± 80ms | won  92%  points  63% | balls near you that were in reach 100% | presses clean  90% (perfect 62%, early 0%, late 10%) | your shots 7.8, errors 0.2
+club     move=human assist=0 timing±140ms | won  75%  points  56% | balls near you that were in reach 100% | presses clean  85% (perfect 46%, early 5%, late 10%) | your shots 5.9, errors 0.3
+regional move=auto  assist=1 timing± 30ms | won 100%  points  64% | balls near you that were in reach 100% | presses clean  99% (perfect 94%, early 0%, late 1%) | your shots 38.2, errors 0.4
+regional move=auto  assist=1 timing± 80ms | won 100%  points  55% | balls near you that were in reach 100% | presses clean  89% (perfect 59%, early 0%, late 11%) | your shots 47.2, errors 1.4
+regional move=auto  assist=1 timing±140ms | won  25%  points  46% | balls near you that were in reach 100% | presses clean  83% (perfect 45%, early 7%, late 10%) | your shots 28.3, errors 1.3
+regional move=auto  assist=0 timing± 30ms | won 100%  points  77% | balls near you that were in reach 100% | presses clean  99% (perfect 94%, early 0%, late 1%) | your shots 13, errors 0
+regional move=auto  assist=0 timing± 80ms | won 100%  points  65% | balls near you that were in reach 100% | presses clean  89% (perfect 59%, early 0%, late 11%) | your shots 14.5, errors 0.5
+regional move=auto  assist=0 timing±140ms | won  92%  points  60% | balls near you that were in reach 100% | presses clean  84% (perfect 41%, early 5%, late 11%) | your shots 17, errors 0.4
+regional move=human assist=1 timing± 30ms | won  92%  points  58% | balls near you that were in reach 100% | presses clean  99% (perfect 93%, early 0%, late 1%) | your shots 15.5, errors 0.2
+regional move=human assist=1 timing± 80ms | won  83%  points  55% | balls near you that were in reach 100% | presses clean  95% (perfect 64%, early 0%, late 5%) | your shots 13, errors 0.4
+regional move=human assist=1 timing±140ms | won  58%  points  51% | balls near you that were in reach 100% | presses clean  79% (perfect 45%, early 9%, late 12%) | your shots 9, errors 0.3
+regional move=human assist=0 timing± 30ms | won  75%  points  56% | balls near you that were in reach 100% | presses clean  96% (perfect 88%, early 0%, late 4%) | your shots 7, errors 0.1
+regional move=human assist=0 timing± 80ms | won  67%  points  52% | balls near you that were in reach 100% | presses clean  90% (perfect 56%, early 0%, late 10%) | your shots 10.3, errors 0.5
+regional move=human assist=0 timing±140ms | won  75%  points  54% | balls near you that were in reach 100% | presses clean  81% (perfect 45%, early 7%, late 12%) | your shots 7.9, errors 0.6
+pro      move=auto  assist=1 timing± 30ms | won  67%  points  51% | balls near you that were in reach 100% | presses clean  97% (perfect 91%, early 0%, late 3%) | your shots 43.3, errors 0.8
+pro      move=auto  assist=1 timing± 80ms | won  17%  points  42% | balls near you that were in reach 100% | presses clean  89% (perfect 60%, early 1%, late 10%) | your shots 34.7, errors 1.1
+pro      move=auto  assist=1 timing±140ms | won   0%  points  34% | balls near you that were in reach 100% | presses clean  88% (perfect 51%, early 6%, late 6%) | your shots 18.8, errors 0.3
+pro      move=auto  assist=0 timing± 30ms | won 100%  points  63% | balls near you that were in reach 100% | presses clean  99% (perfect 94%, early 0%, late 1%) | your shots 19.9, errors 0.3
+pro      move=auto  assist=0 timing± 80ms | won  67%  points  54% | balls near you that were in reach 100% | presses clean  88% (perfect 57%, early 1%, late 11%) | your shots 17.3, errors 0.7
+pro      move=auto  assist=0 timing±140ms | won  67%  points  52% | balls near you that were in reach 100% | presses clean  86% (perfect 48%, early 5%, late 9%) | your shots 22.8, errors 0.2
+pro      move=human assist=1 timing± 30ms | won  42%  points  48% | balls near you that were in reach 100% | presses clean  99% (perfect 94%, early 0%, late 1%) | your shots 23.3, errors 0.3
+pro      move=human assist=1 timing± 80ms | won   8%  points  42% | balls near you that were in reach 100% | presses clean  87% (perfect 57%, early 2%, late 10%) | your shots 14.3, errors 0.3
+pro      move=human assist=1 timing±140ms | won  17%  points  39% | balls near you that were in reach 100% | presses clean  83% (perfect 48%, early 5%, late 11%) | your shots 10.6, errors 0.3
+pro      move=human assist=0 timing± 30ms | won  42%  points  48% | balls near you that were in reach 100% | presses clean  98% (perfect 90%, early 0%, late 2%) | your shots 10.7, errors 0.2
+pro      move=human assist=0 timing± 80ms | won  42%  points  46% | balls near you that were in reach 100% | presses clean  93% (perfect 60%, early 0%, late 7%) | your shots 11.1, errors 0.3
+pro      move=human assist=0 timing±140ms | won   8%  points  37% | balls near you that were in reach 100% | presses clean  77% (perfect 42%, early 14%, late 9%) | your shots 6.8, errors 0.3

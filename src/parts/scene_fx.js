@@ -52,20 +52,38 @@ const FX = { pvx: 0, pvy: 0, pvz: 0, squash: 0, flashes: [] };
 for (let k = 0; k < 4; k++) { const f = new THREE.Mesh(new THREE.RingGeometry(.08, .3, 28), new THREE.MeshBasicMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   f.visible = false; scene.add(f); FX.flashes.push({ m: f, t: 0 }); }
 function glassFlash(x, y, z, alongZ) { const f = FX.flashes.find(q => q.t <= 0) || FX.flashes[0]; f.t = .32; f.m.visible = true; f.m.position.set(x, y, z); f.m.rotation.set(0, alongZ ? 0 : Math.PI / 2, 0); }
+// Keep the ellipsoid volume constant as the ball deforms.
+function ballDeform(mesh, remaining, speed) {
+  if (remaining > 0) {
+    const u = Math.min(1, remaining / .09);
+    const height = 1 - .34 * u * u;
+    const radius = 1 / Math.sqrt(height);
+    mesh.rotation.set(0, 0, 0);
+    mesh.scale.set(radius, height, radius);
+  } else {
+    const length = 1 + clamp((speed - 12) / 22, 0, .45);
+    const radius = 1 / Math.sqrt(length);
+    mesh.scale.set(radius, radius, length);
+  }
+}
 function fxTick(dt) {
   const low = typeof qLevel !== 'undefined' && qLevel === 'low', t = performance.now() / 1000;
   beams.forEach(b => { b.visible = !low; });
   // ball effects
   ballGlow.visible = ballMesh.visible && !low; ballGlow.position.copy(ballMesh.position); ballGlow.material.color.setHex(S.superT > 0 ? 0xff7a2f : 0xe6ff6a);
   if (typeof ball !== 'undefined' && ballMesh.visible) {
-    if (FX.pvy < -1 && ball.vy > 0 && ball.y < .35) FX.squash = .09;
+    if (FX.pvy < -1 && ball.vy > 0 && ball.y < .35) FX.squash = .09 * clamp(-FX.pvy / 9, .4, 1);
     const nearZ = Math.abs(ball.z) > COURT_Z - .45 && ball.y < BACK_GLASS_H, nearX = Math.abs(ball.x) > COURT_X - .45 && ball.y < SIDE_H && Math.abs(ball.z) > SIDE_GLASS_Z;
     if (nearZ && FX.pvz * ball.vz < 0 && Math.abs(FX.pvz) > 3) glassFlash(ball.x, ball.y, Math.sign(ball.z) * (COURT_Z - .02), true);
     if (nearX && FX.pvx * ball.vx < 0 && Math.abs(FX.pvx) > 3) glassFlash(Math.sign(ball.x) * (COURT_X - .02), ball.y, ball.z, false);
     FX.pvx = ball.vx; FX.pvy = ball.vy; FX.pvz = ball.vz;
-    if (FX.squash > 0) { FX.squash -= dt; const s = Math.max(0, FX.squash / .09); ballMesh.rotation.set(0, 0, 0); ballMesh.scale.set(1 + .28 * s, 1 - .34 * s, 1 + .28 * s); }
-    else { const v = Math.hypot(ball.vx, ball.vy, ball.vz), k = clamp((v - 12) / 22, 0, .45);
-      if (k > 0) { ballMesh.lookAt(ball.x + ball.vx, ball.y + ball.vy, ball.z + ball.vz); ballMesh.scale.set(1 - k * .25, 1 - k * .25, 1 + k); } else ballMesh.scale.set(1, 1, 1); } }
+    const speed = Math.hypot(ball.vx, ball.vy, ball.vz);
+    if (FX.squash <= 0 && speed > 12) ballMesh.lookAt(ball.x + ball.vx, ball.y + ball.vy, ball.z + ball.vz);
+    ballDeform(ballMesh, FX.squash, speed);
+    FX.squash = Math.max(0, FX.squash - dt);
+  } else {
+    FX.pvx = FX.pvy = FX.pvz = FX.squash = 0;
+  }
   FX.flashes.forEach(f => { if (f.t > 0) { f.t -= dt; const k = 1 - f.t / .32; f.m.scale.setScalar(1 + k * 2.4); f.m.material.opacity = .85 * (1 - k); if (f.t <= 0) f.m.visible = false; } });
   // crowd
   if (typeof S !== 'undefined' && S.stats) { const pts = S.stats.ptsWon + S.stats.ptsLost; if (CROWD.lastPts >= 0 && pts > CROWD.lastPts) CROWD.hype = 1.6; CROWD.lastPts = pts; }

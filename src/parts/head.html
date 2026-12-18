@@ -234,7 +234,7 @@ button { font-family: inherit; }
 #legend.gone { opacity: 0; visibility: hidden; transition: opacity .4s, visibility 0s .4s; }
 #hud:has(#call.show) #legend { opacity: 0; visibility: hidden; }
 #hud:has(#call.show) #meters { opacity: 0; transition: opacity .2s; }   /* never draw the guide under the match banner */
-@media (pointer: coarse) { body.stick #legend { display: grid; } body.stick #swing, body.stick .shotbtn { display: none !important; } body.stick #joy:not(.active) { opacity: .4; } body.stick #joy span { display: none; } }
+@media (pointer: coarse) { body.stick #legend { display: grid; } body.stick #swing, body.stick .shotbtn { display: none !important; } body.stick #joy:not(.active) { opacity: 0; } body.stick #joy span { display: none; } }
 body.stick #joy.active { display: grid !important; opacity: .85; }
 .stars button { font-size: 22px; padding: 4px 10px; color: var(--muted); }
 .stars button[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: var(--night); }
@@ -325,6 +325,12 @@ body.stick #prompt { white-space: normal; text-align: center; width: 90vw; font-
   .card.home .profile { padding: 8px 10px; }
 }
 body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position: fixed; inset: auto 0 40% 0; text-align: center; color: #eef3ff; font-weight: 700; z-index: 50; }
+.hudBadge { position: absolute; top: calc(var(--boardH, 64px) + 14px + env(safe-area-inset-top, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); padding: 3px 9px; border-radius: 6px;
+  font: 700 11px/1.3 system-ui, sans-serif; letter-spacing: .08em; color: #0a1120; background: #8ecae6; pointer-events: none; z-index: 5; }
+#pressure { top: calc(var(--boardH, 64px) + 36px + env(safe-area-inset-top, 0px)); background: #ffd166; }
+#pressure[data-k="mp"] { background: #e5484d; color: #fff; }
+.hudBadge.pop { animation: badgePop .35s ease-out; } @keyframes badgePop { from { transform: scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .hudBadge.pop { animation: none; } }
 </style>
 
 <style>

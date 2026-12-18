@@ -68,7 +68,7 @@ function speak(text) {
     t = t.replace(/^(\d+|AD) (\d+|AD)$/, (m, a, b) => a === b ? (a === '40' ? 'deuce' : (SAY[a] || a) + ' all') : (SAY[a] || a) + ' ' + (SAY[b] || b));
     speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.rate = 1.04; u.pitch = .95; u.volume = .9; speechSynthesis.speak(u); } catch (e) {}
 }
-function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+function buzz(p) { try { if (settings.haptics !== '0' && navigator.vibrate) navigator.vibrate(p); } catch (e) {} }   // vibration can be turned off in Settings
 
 // ------------------------------------------------------------------ three.js scene
 const stageEl = $('stage');

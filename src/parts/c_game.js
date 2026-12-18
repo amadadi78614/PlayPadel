@@ -106,7 +106,7 @@ function launchTo(tx, tz, T, netErr) {
   }
   if (netErr) ball.vy *= .45;
 }
-const SHOT_NAMES = { drive: '', power: 'Power drive', lob: 'Lob', drop: 'Drop shot', bandeja: 'Bandeja', smash: 'Smash', kick: 'Smash por cuatro', vibora: 'Víbora', chiquita: 'Chiquita', superdrive: 'SUPER ROCKET', supersmash: 'SUPER SMASH' };
+const SHOT_NAMES = { contrapared: 'Contrapared', drive: '', power: 'Power drive', lob: 'Lob', drop: 'Drop shot', bandeja: 'Bandeja', smash: 'Smash', kick: 'Smash por cuatro', vibora: 'Víbora', chiquita: 'Chiquita', superdrive: 'SUPER ROCKET', supersmash: 'SUPER SMASH' };
 const QUAL_NAMES = { perfect: 'Perfect', early: 'Early', late: 'Late' };
 function shotTag(kind, team, q) {
   const parts = [q && QUAL_NAMES[q], SHOT_NAMES[kind]].filter(Boolean); if (!parts.length) return; const el = $('shotTag'); el.textContent = parts.join(' · ');
@@ -125,13 +125,15 @@ function shot(who, aim) {
   if (who === 'Partner') S.stats.partnerShots++; if (who === 'Player') S.rally.youHit = true;
   S.rally.hits = S.rally.hits || {}; S.rally.hits[who] = (S.rally.hits[who] || 0) + 1;
   if (p.human) (S.rally.q = S.rally.q || []).push(aim && aim.quality || 'good');
+  for (const q of PLIST) q.contraTried = false;
   const r = S.rally; r.lastHit = team; r.hitter = who; r.bounces = 0; r.serveState = 0; r.shots++; r.netTouch = false; p.cy = ball.y;   // contact height drives the arm pose
   if (!(p.swing > 0) || p.swing > .17) p.swing = .17;
-  { let f = contactFit(p, ball.x, ball.y, ball.z, FIT_B), cx = ball.x, cy = ball.y, cz = ball.z;   // the same solution the hit test used
+  { const cf = S.forceKind === 'contrapared' ? contraFit(p, FIT) : null;                // contrapared: same model, body turned to the glass
+    let f = cf || contactFit(p, ball.x, ball.y, ball.z, FIT_B), cx = ball.x, cy = ball.y, cz = ball.z;   // the same solution the hit test used
     if (f.res > CONTACT_TOL && ball.px != null && Math.hypot(ball.x - ball.px, ball.z - ball.pz) < .6) { const mx = (ball.x + ball.px) / 2, my = (ball.y + ball.py) / 2, mz = (ball.z + ball.pz) / 2, g = contactFit(p, mx, my, mz, FIT);
       if (g.res < f.res) { f = Object.assign(FIT_B, g); cx = mx; cy = my; cz = mz; } }
     p.swingType = f.res < .5 ? f.type : swingTypeFor(p);
-    p.visualHit = { type: p.swingType, x: cx, y: cy, z: cz, t: f.res < .5 ? f.t : 0, dyaw: f.res < .5 ? f.dyaw : 0, lift: f.res < .5 ? f.lift : 0, res: f.res }; }   // racket meets the ball at the moment of contact
+    p.visualHit = { type: p.swingType, x: cx, y: cy, z: cz, t: f.res < .5 ? f.t : 0, dyaw: (f.res < .5 ? f.dyaw : 0) + (cf ? Math.PI : 0), lift: f.res < .5 ? f.lift : 0, res: f.res }; }   // racket meets the ball at the moment of contact
   p.cool = .35; p.prep = null;
   const Q = p.human ? (aim.quality || 'good') : 'good';
   if (p.human) S.lastHumanQ = Q;
@@ -140,7 +142,8 @@ function shot(who, aim) {
   const az = Math.abs(ball.z), overhead = ball.y > 1.6, nearNet = az < 5.2, M = me(), A = p.ai;
   const opp = Object.values(players).filter(q => q.team !== team);
   let kind;
-  if (p.human) {
+  if (p.human && S.forceKind === 'contrapared') { kind = 'contrapared'; S.forceKind = null; }
+  else if (p.human) {
     if (aim.kind === 'pro' && aim.shot === 'super') kind = overhead ? 'supersmash' : 'superdrive';
     else if (aim.kind === 'pro') kind = aim.shot === 'lob' ? 'lob'
       : aim.shot === 'drop' ? (overhead ? 'bandeja' : Math.abs(p.z) < 5.5 ? 'drop' : 'chiquita')
@@ -192,6 +195,10 @@ function shot(who, aim) {
       S.lobDeep = grand() < good;
       if (S.lobDeep) { tz = dir * rand(8.7, 9.5); T = rand(2.25, 2.55); } else { tz = dir * rand(6.4, 8.0); T = rand(1.7, 2.0); }
       break; }
+    case 'contrapared': { // into your own back glass, rebounding high over the net: solved on the unfolded path (glass keeps 70% of the speed)
+      const own = -dir, zg = own * (COURT_Z - R), e = .7; tz = dir * rand(3, 7.5); tx = clamp(tx * .5, -3.5, 3.5); T = rand(1.9, 2.3);
+      const d1 = Math.abs(zg - ball.z), d2 = Math.abs(zg - tz), vz = (d1 + d2 / e) / T;
+      S.contra = { vx: (tx - ball.x) / T, vy: (R - ball.y + .5 * G * T * T) / T, vz: own * vz }; spin = null; if (p.human) S.stats.contras = (S.stats.contras || 0) + 1; break; }
     case 'drop': tz = dir * rand(1.1, 2.6); T = clamp(.55 + az * .07, .7, 1.3); spin = 'drop'; tx *= .6;
       if (az > 6.5 && grand() < (p.human ? .45 - career.attrs.control * .03 : .25)) netErr = true;
       if (p.human) S.stats.drops++; break;
@@ -232,7 +239,8 @@ function shot(who, aim) {
     call('SUPER SHOT!', kind === 'supersmash' ? 'Smash por cuatro' : 'Rocket into the corner', 1.6); if (settings.voice === '1') speak('Super shot!'); sfx('cheer', 1); }
   else if (p.human && S.energy !== undefined) S.energy = Math.min(1, S.energy + (Q === 'perfect' ? .2 : Q === 'good' ? .09 : .03) * (S.stamina < .25 ? .5 : 1));
   if (!T) T = Math.hypot(tx - ball.x, tz - ball.z) / speed;
-  launchTo(tx, tz, T, netErr);
+  if (kind === 'contrapared' && S.contra) { ball.vx = S.contra.vx; ball.vy = S.contra.vy; ball.vz = S.contra.vz; S.contra = null; if (netErr) ball.vy *= .7; }
+  else launchTo(tx, tz, T, netErr);
   ball.spin = spin; ball.spinUsed = false;
   if (team === 'C' && tx != null) { const toYou = tx * players.Player.sideSign > 0; S.rally.toYou = (S.rally.toYou || 0) + (toYou ? 1 : 0); S.rally.toMate = (S.rally.toMate || 0) + (toYou ? 0 : 1); }
   S.lastKind = tagKind; shotTag(tagKind, team, p.human ? Q : null);
@@ -347,6 +355,14 @@ function contactFit(p, bx, by, bz, out) {
         if (res < out.res || (res === out.res && r < out.r)) { out.res = res; out.r = r; out.type = type; out.t = A[0]; out.dyaw = dy; out.lift = lift; } } } }
   return out;
 }
+// Contrapared: the ball has gone past you towards your own back glass. Turned to face that glass you can still
+// meet it and hit it into the glass so it rebounds over the net. Same contact model, body turned round.
+function contraFit(p, out) {
+  const s = p.team === 'P' ? 1 : -1;
+  if (!(ball.vz * s > 0 && (ball.z - p.z) * s > .2 && Math.abs(ball.z) > 7.4 && ball.y > .35 && ball.y < 2.1 && sideOf(ball.z) === p.team)) return null;
+  const y0 = p.yaw; p.yaw = (y0 != null ? y0 : (s > 0 ? Math.PI : 0)) + Math.PI; const f = contactFit(p, ball.x, ball.y, ball.z, out || FIT_B); p.yaw = y0;
+  return f.type !== 'over' && f.res <= CONTACT_TOL ? f : null;
+}
 // Where the body should stand for the racket (stroke `type`, no extra turn) to meet a ball at (cx, cy, cz).
 function bodyTargetFor(p, cx, cz, type) {
   const A = CONTACT_ARC[type][type === 'over' ? 2 : type === 'back' ? 2 : 3], mir = p.mesh && p.mesh.lefty ? -1 : 1, yaw = p.team === 'P' ? Math.PI : 0;
@@ -397,6 +413,19 @@ function renderBoard() {
   $('tbtag').hidden = !S.tie;
   try { scoreboardDraw(a, b, S.gP, S.gC, team, S.tie); } catch (e) {}
 }
+// small HUD badges under the scoreboard (serve speed, break point / match point)
+function badge(id, text, secs) { let el = $(id); if (!el) { el = document.createElement('div'); el.id = id; el.className = 'hudBadge'; const b = $('board'); if (!b) return; b.parentNode.insertBefore(el, b.nextSibling); }
+  el.textContent = text; el.hidden = !text; el.classList.remove('pop'); void el.offsetWidth; if (text) el.classList.add('pop'); clearTimeout(el.t); if (secs) el.t = setTimeout(() => { el.hidden = true; }, secs * 1000); }
+// Pressure moments, from the scoring rules: break point(s) for the receiving team, match point for either.
+function pressureBadge() {
+  if (S.mode !== 'match' || S.matchWinner) { badge('pressure', ''); return; }
+  const f = matchFormat(), srvTeam = players[S.order[S.serverIdx]].team;
+  const winsNext = team => { const c = { pP: S.pP, pC: S.pC, gP: S.gP, gC: S.gC, tie: S.tie, matchWinner: null }, ev = SCORING.point(c, team, f); return { game: ev.game === team, match: ev.match === team }; };
+  const lead = (t) => { const a = t === 'P' ? S.pP : S.pC, b = t === 'P' ? S.pC : S.pP; return f.golden || S.tie ? 1 : Math.max(1, Math.min(3, a - b)); };
+  let text = '', cls = '';
+  for (const t of ['P', 'C']) { const w = winsNext(t); if (w.match) { text = (t === 'P' ? 'MATCH POINT · YOU' : 'MATCH POINT · THEM'); cls = 'mp'; break; }
+    if (w.game && t !== srvTeam && !S.tie) { const n = lead(t); text = (n > 1 ? n + ' BREAK POINTS' : 'BREAK POINT') + (t === 'P' ? ' · YOU' : ' · THEM'); cls = 'bp'; } }
+  badge('pressure', text, 0); const el = $('pressure'); if (el) el.dataset.k = cls; }
 function call(main, sub, secs = 2.2) { const el = $('call'); el.innerHTML = ''; el.append(main); if (sub) { const s = document.createElement('small'); s.textContent = sub; el.append(s); }
   el.classList.add('show'); S.callT = secs; }
 function prompt(t) { const el = $('prompt'); if (!t) { el.hidden = true; return; } el.textContent = t; el.hidden = false; }
@@ -538,7 +567,7 @@ stageEl.addEventListener('pointerdown', e => {
   audio(); if (!inMatch()) return;
   if (stick()) {
     if (e.clientX < innerWidth * .45 && input.joyId === null && (S.phase === 'rally' || preServePhase())) {      // left thumb: run
-      input.joyId = e.pointerId; input.joy0 = [e.clientX, e.clientY]; input.steer = true;
+      input.joyId = e.pointerId; input.joy0 = [e.clientX, e.clientY]; input.joyT0 = e.timeStamp || performance.now(); input.joyMax = 0; input.steer = true;
       const j = $('joy'); j.classList.add('active'); j.style.left = (e.clientX - 60) + 'px'; j.style.top = (e.clientY - 60) + 'px'; j.style.bottom = 'auto'; return; }
     if (GS.id !== null) return;
     Object.assign(GS, { id: e.pointerId, t0: e.timeStamp || performance.now(), x0: e.clientX, y0: e.clientY, mode: null, lastD: 0, px: players.Player.x, pz: players.Player.z });   // touch time, not processing time
@@ -553,7 +582,7 @@ stageEl.addEventListener('pointerdown', e => {
     input.aim0 = S.serveAim ? { ...S.serveAim } : null; swingStart(); }
 });
 stageEl.addEventListener('pointermove', e => {
-  if (stick() && e.pointerId === input.joyId) { const [mx, mz, kx, ky] = stickVec(e.clientX - input.joy0[0], e.clientY - input.joy0[1], 46);
+  if (stick() && e.pointerId === input.joyId) { input.joyMax = Math.max(input.joyMax || 0, Math.hypot(e.clientX - input.joy0[0], e.clientY - input.joy0[1])); const [mx, mz, kx, ky] = stickVec(e.clientX - input.joy0[0], e.clientY - input.joy0[1], 34);
     input.mx = mx; input.mz = mz; input.steer = true; $('joyKnob').style.transform = `translate(${kx}px,${ky}px)`; return; }
   if (stick()) { if (e.pointerId !== GS.id) return;
     const dx = e.clientX - GS.x0, dy = e.clientY - GS.y0, ms = (e.timeStamp || performance.now()) - GS.t0; GS.lastD = Math.hypot(dx, dy); fxAdd(e.clientX, e.clientY);
@@ -580,10 +609,13 @@ function endPointer(e) {
   if (e.type === 'pointercancel' && (e.pointerId === input.joyId || (e.pointerId === GS.id && GS.mode === 'move')) && ++dragCancels === 2)
     call('Your phone interrupted the drag', EMBEDDED ? 'Tip: play at lowveldpadel.co.za/play in Chrome for full control' : 'Tip: tap full screen (top right) and try again', 4);
   if (stick() && e.pointerId === GS.id) {
+    if (GS.mode === 'move' && GS.auto && !GS.moved && (GS.lastD || 0) < 12 && (e.timeStamp || performance.now()) - GS.t0 < 380) { stopSteer(); GS.mode = null; }   // a tap held through a slow frame is still a tap
     if (GS.mode === null && (e.timeStamp || performance.now()) - GS.t0 < 450) { if (myServeReady(GS.t0) && !S.toss) startToss(); else if (S.phase === 'rally') { input.aim = { x: 0, power: 0, kind: 'tap' }; swingStart(); } }
     if (GS.mode === 'move') stopSteer();
     GS.id = null; GS.mode = null; $('swing').classList.remove('hot');
     if (e.pointerId !== input.swId) return; }
+  if (stick() && e.pointerId === input.joyId && e.type !== 'pointercancel' && (input.joyMax || 0) < 12 && (e.timeStamp || performance.now()) - (input.joyT0 || 0) < 380 && S.phase === 'rally') {   // a quick tap on the left also hits: one-thumb play
+    input.aim = { x: 0, power: 0, kind: 'tap' }; swingStart(); }
   if (e.pointerId === input.joyId) { input.joyId = null; input.mx = input.mz = 0; input.steer = false; $('joy').classList.remove('active'); $('joyKnob').style.transform = ''; const j = $('joy'); j.style.left = ''; j.style.top = ''; j.style.bottom = ''; }
   if (e.pointerId === input.swId) { input.swId = null; input.swingT = Math.max(input.swingT, .18); $('swing').classList.remove('hot'); }
 }
@@ -625,7 +657,8 @@ function moveServeAim(dt) {
 function newPoint() {
   resetBallFX();
   S.hitstop = 0; S.slowmo = 0;
-  setupServer(); renderBoard(); placeForServe();
+  setupServer(); renderBoard(); placeForServe(); pressureBadge();
+  { const el = $('pressure'); if (el && !el.hidden && settings.voice === '1' && el.dataset.k === 'mp') speak(el.textContent.startsWith('MATCH POINT') ? 'Match point' : ''); }
   S.phase = 'serveWait'; S.rally.active = false; S.rally.serveState = 0; S.rally.youHit = false; S.rally.hits = {}; S.rally.swings = 0; S.rally.q = []; S.rally.toYou = 0; S.rally.toMate = 0; input.tap = false; S.autoServe = 2.2; S.serveStart = performance.now(); PRO.id = null; $('pwr').classList.remove('on'); document.querySelectorAll('.pb.hot').forEach(b => b.classList.remove('hot'));
   prompt(S.server === 'Player' ? (mobile ? (pro() ? 'Your serve · move with the stick · hold SERVE, steer the target, release' : stick() ? 'Your serve · tap to bounce, then swipe up' : 'Left thumb places your serve · tap swing') : 'WASD move · arrows aim · space serve') : (mobile ? (pro() || stick() ? (S.server === 'Partner' ? PART[career.partner].short + ' serves' : 'Opponents serve') : 'Tap swing when ready') : 'Press space when ready'));
 }
@@ -643,6 +676,8 @@ function doServe() {
   ball.spin = null; ball.spinUsed = true; reticle.visible = false; S.lastKind = 'serve';
   if (!(srv.swing > .04)) srv.swing = .32; srv.swingType = 'serve'; sfx('hit'); if (srv.human) buzz(22);
   S.phase = 'rally'; prompt(''); $('legend').classList.add('gone'); trailPts.length = 0; players.Player.target = null; replan();
+  { const kmh = Math.round(Math.hypot(ball.vx, ball.vy, ball.vz) * 3.6);              // serve speed, as simulated
+    badge('srvSpd', (team === 'P' ? (srv.human ? 'Your serve ' : 'Partner serve ') : 'Serve ') + kmh + ' km/h', 2.2); }
 }
 function afterRally() {
   const o = S.outcome;
@@ -870,11 +905,13 @@ function tryHits() {
   if (input.swingT > 0 && legal('P') && isServeReturn() && receiverName() !== 'Player' && inReach(hum, reachNow())) {   // not your serve to return
     input.swingT = 0; const el = $('shotTag'); el.textContent = "Partner's return"; el.style.color = '#ffb347'; el.classList.add('show'); clearTimeout(shotTag.t); shotTag.t = setTimeout(() => el.classList.remove('show'), 900); }
   if (input.swingT > 0 && canHit('Player') && inReach(hum, reachNow())) { input.swingT = 0; shot('Player', { ...input.aim, quality: input.quality || 'good' }); return; }
+  if (input.swingT > 0 && canHit('Player') && contraFit(hum)) { input.swingT = 0; S.forceKind = 'contrapared'; shot('Player', { ...input.aim, quality: input.quality || 'good' }); return; }
   if (S.mode === 'drill') return;
   for (const k of ['Partner', 'CPU Left', 'CPU Right']) {
     const p = players[k]; if (p.cool > 0 || !canHit(k)) continue;
     if (k === 'Partner' && yourBall()) { if (S.rally.leftCalled !== S.rally.shots) { S.rally.leftCalled = S.rally.shots; S.stats.leftForYou++; partnerCall('Yours!'); } continue; }
     if (S.rally.bounces === 0 && Math.abs(ball.z) > 5.2 && !(ball.y > 1.9)) continue;
+    if (!inReach(p, p.ai.reach) && contraFit(p) && !p.contraTried) { p.contraTried = true; if (grand() < .35 + (1 - p.ai.err * 4) * .4) { S.forceKind = 'contrapared'; shot(k, null); return; } }
     if (inReach(p, p.ai.reach)) {
       const fast = Math.hypot(ball.vx, ball.vz) > 15 || /smash|kick/.test(S.lastKind);
       if (/super/.test(S.lastKind) && p.team === 'C' && grand() < .85) { p.cool = .8; continue; }

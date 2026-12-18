@@ -424,7 +424,7 @@ function animateReal(p, dt) {
     // cooldown for deliberately missed returns). The new pose is sampled at
     // contact even if several fixed simulation ticks elapsed before rendering.
     const atT = at + (contact.t || 0);                                                 // the point on the swing arc the model chose
-    J.yawFx = contact.dyaw || 0; p.mesh.g.rotation.y += J.yawFx; J.lift = contact.lift || 0; J.liftT = .35;
+    J.yawFx = contact.dyaw || 0; p.mesh.g.rotation.y = (p.yaw != null ? p.yaw : p.mesh.g.rotation.y) + J.yawFx; p.mesh.g.updateMatrixWorld(true); J.lift = contact.lift || 0; J.liftT = .35;   // absolute facing: the model's facing plus its extra turn
     if (J.cur !== kind) realPlay(J, kind, 0, { restart: true, once: true, at: atT, ts: 1 });
     const a = J.act[kind];
     for (const n in J.act) if (n !== kind) J.act[n].stop();

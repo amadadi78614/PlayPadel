@@ -285,9 +285,10 @@ function animateReal(p, dt) {
     if (stroke) stroke.paused = false;
     J.swingFor = Math.max(0, J.swingFor - dt * (1 + Math.min(sp / 4, 1)));
   } else if (p.celebrate > 0) realPlay(J, p.celeType === 'win' ? 'cheer' : 'idle', .2);
-  else if (sp > .6) {
+  else if (sp > ((J.cur === 'side' || J.cur === 'jog') ? .45 : .65)) {
     const gy = p.mesh.g.rotation.y, fwd = p.vx * Math.sin(gy) + p.vz * Math.cos(gy), lat = p.vx * Math.cos(gy) - p.vz * Math.sin(gy);
-    if (Math.abs(lat) > Math.abs(fwd) * 1.15) realPlay(J, 'side', .15, { ts: clamp(sp / 3, .8, 1.8) });
+    // Separate entry and exit thresholds to avoid resetting crossfades on diagonal runs.
+    if (Math.abs(lat) > Math.abs(fwd) * (J.cur === 'side' ? .95 : 1.15)) realPlay(J, 'side', .15, { ts: clamp(sp / 3, .8, 1.8) });
     else realPlay(J, 'jog', .15, { ts: clamp(sp / 3.2, .7, 1.7) });
   } else realPlay(J, 'idle', .25);
   J.prevSwing = p.swing; J.mixer.update(dt);

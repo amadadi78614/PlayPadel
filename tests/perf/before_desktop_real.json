@@ -1,0 +1,215 @@
+{
+ "players": "real",
+ "device": "desktop",
+ "seconds": 40,
+ "real": false,
+ "renderer": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+ "allocKBperSec": 1333,
+ "heapDeltaMB": 0.1,
+ "report": {
+  "frames": 133,
+  "activeMinutes": 0.69,
+  "p50": 316.6,
+  "p95": 350,
+  "p99": 366.6,
+  "max": 383.4,
+  "over50PerMin": 192.4,
+  "over100PerMin": 192.4,
+  "over400PerMin": 0,
+  "longestHiddenGap": 0,
+  "simP95": 4.4,
+  "animP95": 1.4,
+  "submitP95": 6.1,
+  "markers": [],
+  "slow": [
+   {
+    "at": 47943,
+    "gap": 333,
+    "logic": 0,
+    "draw": 1,
+    "render": 3,
+    "newShaders": 0,
+    "phase": "after",
+    "vis": true
+   },
+   {
+    "at": 48260,
+    "gap": 317,
+    "logic": 0,
+    "draw": 1,
+    "render": 3,
+    "newShaders": 0,
+    "phase": "after",
+    "vis": true
+   },
+   {
+    "at": 48593,
+    "gap": 333,
+    "logic": 4,
+    "draw": 1,
+    "render": 3,
+    "newShaders": 0,
+    "phase": "between",
+    "vis": true
+   },
+   {
+    "at": 48943,
+    "gap": 350,
+    "logic": 0,
+    "draw": 1,
+    "render": 2,
+    "newShaders": 0,
+    "phase": "between",
+    "vis": true
+   },
+   {
+    "at": 49243,
+    "gap": 300,
+    "logic": 0,
+    "draw": 1,
+    "render": 4,
+    "newShaders": 0,
+    "phase": "between",
+    "vis": true
+   },
+   {
+    "at": 49576,
+    "gap": 333,
+    "logic": 1,
+    "draw": 0,
+    "render": 2,
+    "newShaders": 0,
+    "phase": "between",
+    "vis": true
+   },
+   {
+    "at": 49893,
+    "gap": 317,
+    "logic": 0,
+    "draw": 0,
+    "render": 3,
+    "newShaders": 0,
+    "phase": "between",
+    "vis": true
+   },
+   {
+    "at": 50209,
+    "gap": 317,
+    "logic": 1,
+    "draw": 0,
+    "render": 2,
+    "newShaders": 0,
+    "phase": "humanServe",
+    "vis": true
+   },
+   {
+    "at": 50476,
+    "gap": 267,
+    "logic": 0,
+    "draw": 0,
+    "render": 3,
+    "newShaders": 0,
+    "phase": "humanServe",
+    "vis": true
+   },
+   {
+    "at": 50809,
+    "gap": 333,
+    "logic": 1,
+    "draw": 0,
+    "render": 2,
+    "newShaders": 0,
+    "phase": "humanServe",
+    "vis": true
+   },
+   {
+    "at": 51143,
+    "gap": 333,
+    "logic": 2,
+    "draw": 0,
+    "render": 4,
+    "newShaders": 0,
+    "phase": "rally",
+    "vis": true
+   },
+   {
+    "at": 51476,
+    "gap": 333,
+    "logic": 1,
+    "draw": 0,
+    "render": 2,
+    "newShaders": 0,
+    "phase": "rally",
+    "vis": true
+   }
+  ],
+  "phase": "rally",
+  "points": 2,
+  "programs": 38,
+  "calls": 156,
+  "tris": 316060
+ },
+ "topAllocators": [
+  [
+   "aiPreSwing :2194 index.html?prof",
+   "271 KB/s"
+  ],
+  [
+   "computeHumanContact :2142 index.html?prof",
+   "187 KB/s"
+  ],
+  [
+   "yr :6 three.min.js",
+   "107 KB/s"
+  ],
+  [
+   "movePlayers :2154 index.html?prof",
+   "99 KB/s"
+  ],
+  [
+   "fxTick :1135 index.html?prof",
+   "93 KB/s"
+  ],
+  [
+   "setup :6 three.min.js",
+   "60 KB/s"
+  ],
+  [
+   "predict :1548 index.html?prof",
+   "58 KB/s"
+  ],
+  [
+   "me :1497 index.html?prof",
+   "55 KB/s"
+  ],
+  [
+   "hypot :0 ",
+   "49 KB/s"
+  ],
+  [
+   "evaluate :6 three.min.js",
+   "35 KB/s"
+  ],
+  [
+   "stepBall :1518 index.html?prof",
+   "28 KB/s"
+  ],
+  [
+   "next :0 ",
+   "25 KB/s"
+  ],
+  [
+   "gr :6 three.min.js",
+   "21 KB/s"
+  ],
+  [
+   "values :0 ",
+   "18 KB/s"
+  ],
+  [
+   "update :2316 index.html?prof",
+   "15 KB/s"
+  ]
+ ],
+ "errors": []
+}

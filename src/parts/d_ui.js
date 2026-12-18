@@ -318,7 +318,7 @@ window.__padel = { forceShot: (k, kind) => { S.forceKind = kind; shot(k, null); 
   frames(sec, fps, cb) { const d = 1 / (fps || 60); for (let t = 0; t < sec; t += d) { if (cb && cb() === false) break; stepFrame(d); } },
   renderer, scene, goHome, buildModels, REAL: () => REAL, loadRealPlayers, rebuildPreview, initPreview, rebuildMenuScene,
   setStepHook(fn) { STEP_HOOK = fn || null; },
-  stepFrame, timeScale, simScore, isValidMatchScore, simMatch, finishMatch, togglePause, inMatch,
+  stepFrame, draw, timeScale, simScore, isValidMatchScore, simMatch, finishMatch, togglePause, inMatch,
   setAuto(on) { S.lvl = { ...S.lvl, auto: on }; }, gesture(dx, dy) { input.aim = { x: 0, power: 0, kind: 'auto' }; swingStart(); aimFromSwipeStick(dx, dy); }, swing(aim) { input.aim = aim || { x: 0, power: .3, kind: 'auto' }; swingStart(); },
   flick(dx, dy, ms) { input.aim = aimFromFlick(dx, dy, ms); swingStart(); return input.aim; }, GS: () => GS, me, startMatch, makeOpp: makeOpp };
 })();

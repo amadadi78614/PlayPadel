@@ -978,11 +978,17 @@ function canvasTex(w, h, draw, repeat) {
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x0c1526, roughness: 1 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
 // court turf
-const COURT_COLOURS = { blue: ['#0b45d1', 0x0a1f4d], green: ['#117a3e', 0x0b3a22], grey: ['#5b6472', 0x2a2f37] };
-const makeTurf = hex => canvasTex(256, 256, (g, w, h) => {
+const COURT_COLOURS = { blue: ['#0f3fae', 0x0a1a3d], green: ['#0f6a37', 0x08301c], grey: ['#535b68', 0x23272e] };
+// One texture for the whole court (not tiled): fine turf grain plus a soft light falloff - brightest in the
+// middle under the floodlights, a little darker along the glass and in the corners - so the surface reads
+// as a deep, even professional court instead of a flat sheet.
+const makeTurf = hex => canvasTex(512, 1024, (g, w, h) => {
   g.fillStyle = hex; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 7000; i++) { g.fillStyle = Math.random() < .5 ? 'rgba(0,10,60,.10)' : 'rgba(40,110,255,.06)'; g.fillRect(Math.random() * w, Math.random() * h, 1, 2); }   // fine turf grain, no pale flecks
-}, [6, 12]);
+  for (let i = 0; i < 52000; i++) { g.fillStyle = Math.random() < .55 ? 'rgba(0,8,40,.13)' : 'rgba(60,120,255,.07)'; g.fillRect(Math.random() * w, Math.random() * h, 1, 2); }   // turf grain
+  const lit = g.createRadialGradient(w / 2, h / 2, w * .1, w / 2, h / 2, h * .62); lit.addColorStop(0, 'rgba(255,255,255,.07)'); lit.addColorStop(.6, 'rgba(255,255,255,0)'); lit.addColorStop(1, 'rgba(0,0,20,.22)');
+  g.fillStyle = lit; g.fillRect(0, 0, w, h);
+  for (const [x0, y0, x1, y1] of [[0, 0, 22, 0], [w, 0, w - 22, 0], [0, 0, 0, 22], [0, h, 0, h - 22]]) { const e = g.createLinearGradient(x0, y0, x1, y1); e.addColorStop(0, 'rgba(0,0,25,.28)'); e.addColorStop(1, 'rgba(0,0,25,0)'); g.fillStyle = e; g.fillRect(0, 0, w, h); }   // contact shade at the walls
+});
 const turf = makeTurf((COURT_COLOURS[settings.court] || COURT_COLOURS.blue)[0]);
 const court = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X * 2, COURT_Z * 2), new THREE.MeshStandardMaterial({ map: turf, roughness: .95 }));
 court.rotation.x = -Math.PI / 2; court.receiveShadow = true; scene.add(court);
@@ -1056,8 +1062,34 @@ const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.11, 18, 14), new THRE
 ballMesh.castShadow = true; scene.add(ballMesh);
 const blob = new THREE.Mesh(new THREE.CircleGeometry(.11, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .45, depthWrite: false }));
 blob.rotation.x = -Math.PI / 2; scene.add(blob);
-const trail = []; for (let i = 0; i < 7; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.06 - i * .006, 8, 6), new THREE.MeshBasicMaterial({ color: 0xd8f23a, transparent: true, opacity: .32 - i * .04, depthWrite: false })); scene.add(m); trail.push(m); }
-const trailPts = [];
+// ball ribbon: one continuous tapering strip behind the ball (a single draw call, no per-frame garbage).
+// The last RIB_N ball positions live in a ring buffer; each frame the strip is rebuilt facing the camera.
+const RIB_N = 48, RIB_LIFE = .3, RIB = { n: 0, head: 0, pts: new Float32Array(RIB_N * 3), age: new Float32Array(RIB_N), clock: 0 };
+const ribbon = (() => { const g = new THREE.BufferGeometry(), pos = new Float32Array(RIB_N * 2 * 3), col = new Float32Array(RIB_N * 2 * 4), idx = [];
+  for (let i = 0; i < RIB_N - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  g.setIndex(idx); g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(col, 4).setUsage(THREE.DynamicDrawUsage));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }));
+  m.material.forceSinglePass = true; m.frustumCulled = false; m.visible = false; m.renderOrder = 2; scene.add(m); return m; })();
+function trailReset() { RIB.n = 0; RIB.head = 0; ribbon.visible = false; }
+function trailPush(x, y, z, dt) { RIB.clock += dt; const P = RIB.pts, h = RIB.head; P[h * 3] = x; P[h * 3 + 1] = y; P[h * 3 + 2] = z; RIB.age[h] = RIB.clock; RIB.head = (h + 1) % RIB_N; if (RIB.n < RIB_N) RIB.n++; }
+const _rv = { ax: 0, ay: 0, az: 0 };
+function trailDraw(cam, hot) {      // hot: 0 normal, 1 power shot (orange)
+  let n = 0; while (n < RIB.n && RIB.clock - RIB.age[((RIB.head - 1 - n) % RIB_N + RIB_N) % RIB_N] <= RIB_LIFE) n++;   // only the last RIB_LIFE seconds, whatever the frame rate
+  ribbon.visible = n > 2; if (n <= 2) return;
+  const P = RIB.pts, pos = ribbon.geometry.attributes.position.array, col = ribbon.geometry.attributes.color.array;
+  const cr = hot ? 1 : .85, cg = hot ? .48 : .95, cb = hot ? .18 : .23;
+  for (let i = 0; i < RIB_N; i++) {
+    const k = Math.min(i, n - 1), j = ((RIB.head - 1 - k) % RIB_N + RIB_N) % RIB_N, jn = ((RIB.head - 1 - Math.min(k + 1, n - 1)) % RIB_N + RIB_N) % RIB_N, jp = ((RIB.head - 1 - Math.max(k - 1, 0)) % RIB_N + RIB_N) % RIB_N;
+    const x = P[j * 3], y = P[j * 3 + 1], z = P[j * 3 + 2];
+    let dx = P[jp * 3] - P[jn * 3], dy = P[jp * 3 + 1] - P[jn * 3 + 1], dz = P[jp * 3 + 2] - P[jn * 3 + 2];       // direction along the path
+    const vx = cam.x - x, vy = cam.y - y, vz = cam.z - z;                                                     // towards the camera
+    let sx = dy * vz - dz * vy, sy = dz * vx - dx * vz, sz = dx * vy - dy * vx; const L = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1;
+    const f = i < n ? 1 - (RIB.clock - RIB.age[j]) / RIB_LIFE : 0, w = .085 * Math.pow(f, .7); sx *= w / L; sy *= w / L; sz *= w / L;
+    const o = i * 6; pos[o] = x + sx; pos[o + 1] = y + sy; pos[o + 2] = z + sz; pos[o + 3] = x - sx; pos[o + 4] = y - sy; pos[o + 5] = z - sz;
+    const a = .75 * f * f, c = i * 8; col[c] = cr; col[c + 1] = cg; col[c + 2] = cb; col[c + 3] = a; col[c + 4] = cr; col[c + 5] = cg; col[c + 6] = cb; col[c + 7] = a; }
+  ribbon.geometry.attributes.position.needsUpdate = true; ribbon.geometry.attributes.color.needsUpdate = true;
+}
+const trailPts = { set length(v) { trailReset(); } };   // old call sites reset the trail with trailPts.length = 0
 
 
 
@@ -1101,7 +1133,7 @@ for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
   glow.position.copy(head); glow.scale.set(4.2, 4.2, 1); scene.add(glow);
   const target = new THREE.Vector3(sx * 1.5, 0, sz * 4), dir = target.clone().sub(head), len = dir.length(); dir.normalize();
   const beam = new THREE.Mesh(new THREE.ConeGeometry(3.4, len, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff1cc, transparent: true, opacity: .045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-  beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().negate()); beam.position.copy(head).addScaledVector(dir, len / 2); scene.add(beam); beams.push(beam);
+  beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().negate()); beam.position.copy(head).addScaledVector(dir, len / 2); beam.visible = false; scene.add(beam); beams.push(beam);   // haze beams washed the court out: kept hidden
 }
 // court wear: lighter, sandier patches where players stand (serve spots, net, centre of the baseline)
 { const wear = canvasTex(256, 512, (g, w, h) => { g.clearRect(0, 0, w, h);
@@ -1116,47 +1148,78 @@ const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1
 { const rows = 6, cols = 42, n = rows * cols * 2, dummy = new THREE.Object3D();
   const step = new THREE.MeshStandardMaterial({ color: 0x141c2c, roughness: 1 });
   for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) { const s = new THREE.Mesh(new THREE.BoxGeometry(.34, .5 + r * .5, 26), step); s.position.set(sx * (7.75 + r * .32), (.5 + r * .5) / 2 - .1, 0); scene.add(s); }
-  const bodies = new THREE.InstancedMesh(new THREE.CapsuleGeometry(.15, .26, 3, 8), new THREE.MeshStandardMaterial({ roughness: .9 }), n);
-  const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(.105, 10, 8), new THREE.MeshStandardMaterial({ roughness: .8 }), n);
-  const shirts = ['#ff8a3d', '#e5484d', '#2a9d8f', '#ffd166', '#8ecae6', '#f3f6fb', '#3a86ff', '#9b5de5', '#06d6a0', '#1b2333'].map(c => new THREE.Color(c));
-  const skins = LOOK.skin.map(c => new THREE.Color(c)); let i = 0;
+  // Fans are flat painted figures (one textured quad each, turned to face the camera) instead of 3D capsules:
+  // 1,000 triangles in one draw call instead of 175,000 in two, and they read as people, not bottles.
+  const CW = 64, CH = 96, COLS = 16, shirtsHex = ['#ff8a3d', '#e5484d', '#2a9d8f', '#ffd166', '#8ecae6', '#f3f6fb', '#3a86ff', '#9b5de5', '#06d6a0', '#1b2333'];
+  const skins = LOOK.skin, hairs = ['#1b1410', '#3b2414', '#6b4423', '#c9a46a', '#2a2a2a', '#8a8f99'];
+  const nCells = shirtsHex.length * skins.length * 2, ROWS = Math.ceil(nCells / COLS);
+  const atlas = canvasTex(CW * COLS, CH * ROWS, (g) => { g.clearRect(0, 0, CW * COLS, CH * ROWS); let cell = 0;
+    for (let pose = 0; pose < 2; pose++) for (let si = 0; si < shirtsHex.length; si++) for (let ki = 0; ki < skins.length; ki++, cell++) {
+      const ox = (cell % COLS) * CW, oy = Math.floor(cell / COLS) * CH, cx = ox + CW / 2, shirt = shirtsHex[si], skin = skins[ki], hair = hairs[(si + ki * 3) % hairs.length];
+      const sg = g.createLinearGradient(ox, oy + 40, ox, oy + CH); sg.addColorStop(0, shirt); sg.addColorStop(1, shade(shirt, .55));
+      g.fillStyle = sg; g.beginPath();                                                     // torso + shoulders (seated, legs hidden by the row in front)
+      g.moveTo(cx - 19, oy + CH); g.lineTo(cx - 21, oy + 54); g.quadraticCurveTo(cx - 20, oy + 42, cx - 8, oy + 40); g.lineTo(cx + 8, oy + 40);
+      g.quadraticCurveTo(cx + 20, oy + 42, cx + 21, oy + 54); g.lineTo(cx + 19, oy + CH); g.closePath(); g.fill();
+      g.strokeStyle = shirt; g.lineCap = 'round'; g.lineWidth = 9;                           // arms: resting, or raised when the fan is cheering
+      if (pose) { for (const sx of [-1, 1]) { g.beginPath(); g.moveTo(cx + sx * 17, oy + 46); g.lineTo(cx + sx * 25, oy + 26); g.stroke(); g.fillStyle = skin; g.beginPath(); g.arc(cx + sx * 26, oy + 21, 5, 0, 7); g.fill(); } }
+      else { for (const sx of [-1, 1]) { g.beginPath(); g.moveTo(cx + sx * 18, oy + 48); g.lineTo(cx + sx * 17, oy + 78); g.stroke(); } }
+      g.fillStyle = skin; g.fillRect(cx - 4, oy + 33, 8, 9);                                // neck
+      const hg = g.createRadialGradient(cx - 3, oy + 22, 2, cx, oy + 25, 13); hg.addColorStop(0, shade(skin, 1.12)); hg.addColorStop(1, shade(skin, .78));
+      g.fillStyle = hg; g.beginPath(); g.ellipse(cx, oy + 25, 10, 12, 0, 0, 7); g.fill();  // head
+      g.fillStyle = hair; g.beginPath(); g.ellipse(cx, oy + 18, 10.5, 7, 0, Math.PI, 0); g.fill(); } });
+  atlas.minFilter = THREE.LinearMipmapLinearFilter; atlas.anisotropy = 4;
+  const geo = new THREE.PlaneGeometry(.58, .87); geo.translate(0, .435, 0);
+  const cellAttr = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); cellAttr.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aCell', cellAttr);
+  const fm = new THREE.MeshLambertMaterial({ map: atlas, alphaTest: .5 });
+  fm.onBeforeCompile = sh => { sh.vertexShader = 'attribute float aCell;\n' + sh.vertexShader.replace('#include <uv_vertex>',
+    `#ifdef USE_UV\n vUv = (uv + vec2(mod(aCell, ${COLS}.0), ${ROWS}.0 - 1.0 - floor(aCell / ${COLS}.0))) / vec2(${COLS}.0, ${ROWS}.0);\n#endif`); };
+  fm.customProgramCacheKey = () => 'crowd-atlas';
+  const fans = new THREE.InstancedMesh(geo, fm, n); fans.frustumCulled = false; fans.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const half = shirtsHex.length * skins.length; let i = 0;
   for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const x = sx * (7.75 + r * .32), y = .5 + r * .5 - .1, z = -12.3 + c * .6 + (Math.random() - .5) * .18;
-    CROWD.seeds.push({ x, y, z, ph: Math.random() * 6.3, sp: 2 + Math.random() * 2.5, fan: Math.random() < .35 });
-    bodies.setColorAt(i, shirts[(Math.random() * shirts.length) | 0]); heads.setColorAt(i, skins[(Math.random() * skins.length) | 0]);
-    dummy.position.set(x, y + .3, z); dummy.updateMatrix(); bodies.setMatrixAt(i, dummy.matrix); dummy.position.y = y + .62; dummy.updateMatrix(); heads.setMatrixAt(i, dummy.matrix); i++; }
-  bodies.instanceMatrix.setUsage(THREE.DynamicDrawUsage); heads.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  scene.add(bodies, heads); Object.assign(CROWD, { bodies, heads, n, dummy }); }
+    const x = sx * (7.75 + r * .32), y = .5 + r * .5 - .1, z = -12.3 + c * .6 + (Math.random() - .5) * .18, base = ((Math.random() * shirtsHex.length) | 0) * skins.length + ((Math.random() * skins.length) | 0);
+    CROWD.seeds.push({ x, y, z, ph: Math.random() * 6.3, sp: 2 + Math.random() * 2.5, fan: Math.random() < .35, base, up: 0, tint: .62 + .38 * Math.random() });
+    cellAttr.setX(i, base); fans.setColorAt(i, new THREE.Color().setScalar(CROWD.seeds[i].tint)); dummy.position.set(x, y, z); dummy.updateMatrix(); fans.setMatrixAt(i, dummy.matrix); i++; }
+  scene.add(fans); Object.assign(CROWD, { fans, cellAttr, half, n, dummy }); }
 // ball: squash on the bounce, stretch at speed, a flash where it hits the glass
 const FX = { pvx: 0, pvy: 0, pvz: 0, squash: 0, flashes: [] };
-for (let k = 0; k < 4; k++) { const f = new THREE.Mesh(new THREE.RingGeometry(.08, .3, 28), new THREE.MeshBasicMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-  f.visible = false; scene.add(f); FX.flashes.push({ m: f, t: 0 }); }
-function glassFlash(x, y, z, alongZ) { const f = FX.flashes.find(q => q.t <= 0) || FX.flashes[0]; f.t = .32; f.m.visible = true; f.m.position.set(x, y, z); f.m.rotation.set(0, alongZ ? 0 : Math.PI / 2, 0); }
+// glass impact: a white ripple that runs out from the contact point and fades in about a quarter of a second
+const RIPPLE_T = .28, rippleGeo = new THREE.PlaneGeometry(1.5, 1.5);
+const RIPPLE_VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+const RIPPLE_FS = `uniform float uT; uniform float uK; varying vec2 vUv;
+  void main() { float r = length(vUv - .5) * 2.0, t = uT;
+    float w1 = smoothstep(.07, 0., abs(r - (.12 + t * .85))), w2 = smoothstep(.05, 0., abs(r - (.02 + t * .55))) * .55;   // two expanding rings
+    float core = (1. - smoothstep(0., .22, r)) * (1. - t) * .6;                                                          // bright spot at the hit
+    float a = (w1 + w2 + core) * pow(1. - t, 1.6) * uK * (1. - smoothstep(.85, 1., r));
+    gl_FragColor = vec4(vec3(.92, .97, 1.) * a, a); }`;
+for (let k = 0; k < 4; k++) { const f = new THREE.Mesh(rippleGeo, new THREE.ShaderMaterial({ uniforms: { uT: { value: 0 }, uK: { value: 1 } }, vertexShader: RIPPLE_VS, fragmentShader: RIPPLE_FS,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  f.material.forceSinglePass = true; f.visible = false; f.renderOrder = 3; scene.add(f); FX.flashes.push({ m: f, t: 0 }); }
+function glassFlash(x, y, z, alongZ, strength) { let f = FX.flashes[0]; for (const q of FX.flashes) if (q.t <= 0) { f = q; break; }
+  f.t = RIPPLE_T; f.m.visible = true; f.m.position.set(x, y, z); f.m.rotation.set(0, alongZ ? 0 : Math.PI / 2, 0); f.m.material.uniforms.uK.value = strength == null ? 1 : strength; }
 function fxTick(dt) {
   const low = typeof qLevel !== 'undefined' && qLevel === 'low', t = performance.now() / 1000;
-  beams.forEach(b => { b.visible = false; });   // haze beams washed the court out
   // ball effects
   ballGlow.visible = ballMesh.visible && !low; ballGlow.position.copy(ballMesh.position); ballGlow.material.color.setHex(S.superT > 0 ? 0xff7a2f : 0xe6ff6a);
   if (typeof ball !== 'undefined' && ballMesh.visible) {
     if (FX.pvy < -1 && ball.vy > 0 && ball.y < .35) FX.squash = .09;
     const nearZ = Math.abs(ball.z) > COURT_Z - .45 && ball.y < BACK_GLASS_H, nearX = Math.abs(ball.x) > COURT_X - .45 && ball.y < SIDE_H && Math.abs(ball.z) > SIDE_GLASS_Z;
-    if (nearZ && FX.pvz * ball.vz < 0 && Math.abs(FX.pvz) > 3) glassFlash(ball.x, ball.y, Math.sign(ball.z) * (COURT_Z - .02), true);
-    if (nearX && FX.pvx * ball.vx < 0 && Math.abs(FX.pvx) > 3) glassFlash(Math.sign(ball.x) * (COURT_X - .02), ball.y, ball.z, false);
+    if (nearZ && FX.pvz * ball.vz < 0 && Math.abs(FX.pvz) > 3) glassFlash(ball.x, ball.y, Math.sign(ball.z) * (COURT_Z - .02), true, clamp(Math.abs(FX.pvz) / 14, .45, 1.2));
+    if (nearX && FX.pvx * ball.vx < 0 && Math.abs(FX.pvx) > 3) glassFlash(Math.sign(ball.x) * (COURT_X - .02), ball.y, ball.z, false, clamp(Math.abs(FX.pvx) / 14, .45, 1.2));
     FX.pvx = ball.vx; FX.pvy = ball.vy; FX.pvz = ball.vz;
     if (FX.squash > 0) { FX.squash -= dt; const s = Math.max(0, FX.squash / .09); ballMesh.rotation.set(0, 0, 0); ballMesh.scale.set(1 + .28 * s, 1 - .34 * s, 1 + .28 * s); }
     else { const v = Math.hypot(ball.vx, ball.vy, ball.vz), k = clamp((v - 12) / 22, 0, .45);
       if (k > 0) { ballMesh.lookAt(ball.x + ball.vx, ball.y + ball.vy, ball.z + ball.vz); ballMesh.scale.set(1 - k * .25, 1 - k * .25, 1 + k); } else ballMesh.scale.set(1, 1, 1); } }
-  FX.flashes.forEach(f => { if (f.t > 0) { f.t -= dt; const k = 1 - f.t / .32; f.m.scale.setScalar(1 + k * 2.4); f.m.material.opacity = .85 * (1 - k); if (f.t <= 0) f.m.visible = false; } });
+  for (let i = 0; i < FX.flashes.length; i++) { const f = FX.flashes[i]; if (f.t > 0) { f.t -= dt; f.m.material.uniforms.uT.value = Math.min(1, 1 - f.t / RIPPLE_T); if (f.t <= 0) f.m.visible = false; } }
   // crowd
   if (typeof S !== 'undefined' && S.stats) { const pts = S.stats.ptsWon + S.stats.ptsLost; if (CROWD.lastPts >= 0 && pts > CROWD.lastPts) CROWD.hype = 1.6; CROWD.lastPts = pts; }
   CROWD.hype = Math.max(0, CROWD.hype - dt * .55);
   if (low && (CROWD.frame++ % 4)) return;
-  const d = CROWD.dummy, h = Math.min(1, CROWD.hype);
+  const d = CROWD.dummy, h = Math.min(1, CROWD.hype), cam = camera.position; let cellsChanged = false;
   for (let i = 0; i < CROWD.n; i++) { const s = CROWD.seeds[i], wave = Math.sin(t * s.sp + s.ph), up = s.fan ? h * (.22 + .1 * Math.max(0, wave)) : h * .08;
-    const y = s.y + up + wave * .018;
-    d.position.set(s.x, y + .3, s.z); d.rotation.set(0, 0, wave * .04 * (1 + h * 3)); d.updateMatrix(); CROWD.bodies.setMatrixAt(i, d.matrix);
-    d.position.set(s.x, y + .62, s.z); d.rotation.set(0, 0, 0); d.updateMatrix(); CROWD.heads.setMatrixAt(i, d.matrix); }
-  CROWD.bodies.instanceMatrix.needsUpdate = CROWD.heads.instanceMatrix.needsUpdate = true;
+    const cheer = s.fan && h > .35 ? 1 : 0; if (cheer !== s.up) { s.up = cheer; CROWD.cellAttr.setX(i, s.base + cheer * CROWD.half); cellsChanged = true; }   // arms up while cheering
+    d.position.set(s.x, s.y + up + wave * .018, s.z); d.rotation.set(0, Math.atan2(cam.x - s.x, cam.z - s.z), wave * .04 * (1 + h * 3)); d.updateMatrix(); CROWD.fans.setMatrixAt(i, d.matrix); }
+  CROWD.fans.instanceMatrix.needsUpdate = true; if (cellsChanged) CROWD.cellAttr.needsUpdate = true;
 }
 // LED scoreboard above the far glass, roof trusses, ball glow
 const SB = (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 160; const tex = new THREE.CanvasTexture(c);
@@ -1182,6 +1245,27 @@ scoreboardDraw(0, 0, 0, 0, 'P', false);
   for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(.2, .2, 26), steel); r.position.set(sx * 8.9, 9.6, 0); scene.add(r); } }
 const ballGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xe6ff6a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .35 }));
 ballGlow.scale.set(.55, .55, 1); scene.add(ballGlow);
+// Static scenery is built from many small boxes and planes (posts, frames, stand steps, roof trusses, court
+// lines). Each was its own draw call. Pieces that never move and share a material are merged into one mesh
+// per material: about 55 fewer draw calls every frame, the biggest CPU cost of a frame on phones.
+(function mergeStatic() {
+  const groups = new Map();
+  for (const o of scene.children) { if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.visible || o.children.length || Array.isArray(o.material) || o.material.transparent) continue;
+    const g = o.geometry, a = g.attributes; if (!g.index || !a.position || !a.normal || !a.uv || Object.keys(a).length !== 3) continue;
+    const k = o.material.uuid; (groups.get(k) || groups.set(k, []).get(k)).push(o); }
+  for (const list of groups.values()) { if (list.length < 3) continue;
+    let nv = 0, ni = 0; for (const o of list) { nv += o.geometry.attributes.position.count; ni += o.geometry.index.count; }
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = new (nv > 65535 ? Uint32Array : Uint16Array)(ni);
+    const v = new THREE.Vector3(), nm = new THREE.Matrix3(); let ov = 0, oi = 0, cast = false, recv = false;
+    for (const o of list) { o.updateMatrixWorld(true); nm.getNormalMatrix(o.matrixWorld); const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, I = g.index;
+      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); pos.set([v.x, v.y, v.z], (ov + i) * 3);
+        v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nor.set([v.x, v.y, v.z], (ov + i) * 3); uv[(ov + i) * 2] = U.getX(i); uv[(ov + i) * 2 + 1] = U.getY(i); }
+      for (let i = 0; i < I.count; i++) idx[oi + i] = I.getX(i) + ov;
+      ov += P.count; oi += I.count; cast = cast || o.castShadow; recv = recv || o.receiveShadow; scene.remove(o); o.geometry.dispose(); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, list[0].material); m.castShadow = cast; m.receiveShadow = recv; m.matrixAutoUpdate = false; m.name = 'static-merged'; scene.add(m); }
+})();
 
 
 // ------------------------------------------------------------------ players: jointed models
@@ -1289,7 +1373,7 @@ function makePlayer(look, num, marker, slot) {
       arm.racket = rk; }
     J.arms.push(arm);
   }
-  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.traverse(o => { if (o.isMesh) { o.castShadow = dynShadows(); o.userData.caster = true; } });
   const contact = new THREE.Mesh(GEO.contact, CONTACT_MAT); contact.rotation.x = -Math.PI / 2; contact.position.y = .009; g.add(contact);   // soft shadow that grounds the feet
   const lefty = look.hand === 'L';
   if (lefty) { g.scale.x = -1; const t = shirtM.map; t.wrapS = THREE.RepeatWrapping; t.repeat.x = -1; t.needsUpdate = true; }   // mirror the body; keep the shirt number readable
@@ -1393,12 +1477,17 @@ const REAL = { ready: false, failed: false, chars: {}, clips: {}, tried: false }
 const REAL_BODIES = ['remy', 'josh', 'sophie'];
 const REAL_SHIRT = /^(Tops|Ch23_Suit|Ch22_Shirt)$/;          // the garment that carries the team colour
 const REAL_STRIKE = { fore: .98, back: 1.03, smash: .83 };     // seconds into each clip where the racket arm is fastest
+// Rig clean-up at load: some exports prefix bones "mixamorig2:" / "mixamorig2Hips" (Sophie). The clips and the
+// racket hand look for "mixamorigHips" etc., so the prefix is normalised or the body never animates and holds no racket.
+// (Merging each body's parts onto one skeleton was tried and rejected: the parts were bound with different bind
+// poses per bone, so a shared skeleton would distort them.)
+function normaliseRig(root) { root.traverse(o => { if (o.isBone) o.name = o.name.replace(/^mixamorig\d*:?/, 'mixamorig'); }); }
 function realWanted() { return settings.players !== 'classic' && typeof THREE.GLTFLoader === 'function' && typeof THREE.SkeletonUtils === 'object' && settings.quality !== 'low' && (typeof qLevel === 'undefined' || qLevel !== 'low'); }
 function loadRealPlayers(done) {
   if (REAL.tried || !realWanted()) return; REAL.tried = true;
   const L = new THREE.GLTFLoader(), get = u => new Promise((res, rej) => L.load('models/' + u + '.glb', res, undefined, rej));
   Promise.all([...REAL_BODIES.map(get), ...['idle', 'jog', 'side', 'fore', 'back', 'smash', 'win', 'cheer'].map(n => get('a_' + n))]).then(list => {
-    REAL_BODIES.forEach((b, i) => { const g = list[i].scene; g.updateMatrixWorld(true);
+    REAL_BODIES.forEach((b, i) => { const g = list[i].scene; normaliseRig(g); g.updateMatrixWorld(true);
       let lo = 1e9, hi = -1e9; const v = new THREE.Vector3();
       g.traverse(o => { if (o.isSkinnedMesh) { o.skeleton.update(); const pos = o.geometry.attributes.position;
         for (let k = 0; k < pos.count; k += 5) { v.fromBufferAttribute(pos, k); o.boneTransform(k, v); v.applyMatrix4(o.matrixWorld); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); } } });
@@ -1420,7 +1509,7 @@ function makeRealPlayer(look, num, marker, slot) {
   m.scale.setScalar(s); m.position.y = -src.lo * s; g.add(m);
   let hand = null;
   m.traverse(o => { if (o.isBone && o.name === 'mixamorigRightHand') hand = o;
-    if (o.isMesh) { o.castShadow = true; o.frustumCulled = false;
+    if (o.isMesh) { o.castShadow = dynShadows(); o.userData.caster = true; o.frustumCulled = false;
       if (REAL_SHIRT.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: look.shirt, roughness: .8, skinning: true }); } });
   // racket in the right hand, sized in world metres whatever the skeleton's units
   const rk = new THREE.Group();
@@ -1494,7 +1583,10 @@ function applySides() {
 }
 applySides();
 // your attributes → physical numbers
-function me() { const a = career.attrs; return {
+const ME = { k: [NaN, NaN, NaN, NaN, NaN, NaN], v: null };
+function me() { const a = career.attrs, k = ME.k;   // cached: called every step, recomputed only when an attribute changes
+  if (ME.v && k[0] === a.speed && k[1] === a.reach && k[2] === a.power && k[3] === a.control && k[4] === a.serve && k[5] === a.smash) return ME.v;
+  k[0] = a.speed; k[1] = a.reach; k[2] = a.power; k[3] = a.control; k[4] = a.serve; k[5] = a.smash; return ME.v = {
   move: 6.3 + a.speed * .3, reach: 1.06 + a.reach * .055, drive: 11 + a.power * .35, powerDrive: 14 + a.power * .45,
   scatter: .95 - a.control * .07, serveSpeed: 9 + a.serve * .45, serveScatter: .8 - a.serve * .06, smash: 17 + a.smash * .8, kick: a.smash >= 4 }; }
 function buildModels(ctx) {
@@ -1545,6 +1637,10 @@ function stepBall(b, dt, evs) {
     }
   }
 }
+// look-ahead scratch: copies of the ball and a reusable event list, so the per-step predictions create no garbage
+const AHEAD = { evs: [] };
+function ballCopy(o) { o.x = ball.x; o.y = ball.y; o.z = ball.z; o.vx = ball.vx; o.vy = ball.vy; o.vz = ball.vz; o.out = ball.out; o.spin = ball.spin; o.spinUsed = ball.spinUsed; return o; }
+const HC_B = {}, AI_B = {};
 function predict(maxT = 2.6, dt = 1 / 60) {
   const b = { ...ball }; const pts = []; let bounced = 0, firstBounce = null;
   for (let t = 0; t < maxT; t += dt) { const evs = []; stepBall(b, dt, evs);
@@ -1832,7 +1928,7 @@ function meters() {
   $('stamFill').classList.toggle('low', S.stamina < .3);
   const ready = S.energy >= 1 && S.stamina >= .3 && S.mode === 'match'; $('meters').classList.toggle('ready', ready);
   const show = ready && S.phase === 'rally'; if ($('pbSuper').hidden === show) $('pbSuper').hidden = !show;
-  if (S.superT > 0) S.superT -= 1 / 60; const sup = S.superT > 0; ballMesh.material.emissive.setHex(sup ? 0xff5a1f : 0x5a6b00); trail.forEach(m => m.material.color.setHex(sup ? 0xff7a2f : 0xd8f23a));
+  if (S.superT > 0) S.superT -= 1 / 60; const sup = S.superT > 0; ballMesh.material.emissive.setHex(sup ? 0xff5a1f : 0x5a6b00);
 }
 function proTick() { padState(); meters(); if (!pro() && PRO.id === null) return;
   if (PRO.id === null) return; const c = proCharge(); $('pwrFill').style.width = (c * 100) + '%';
@@ -2142,22 +2238,26 @@ const SMASH_Z = 6.6;   // a full smash only from in front of the service line; f
 function computeHumanContact() {
   const r = S.rally, P = players.Player;
   if (!(r.active && r.lastHit === 'C' && S.phase === 'rally') || (isServeReturn() && receiverName() !== 'Player')) { S.hc = null; return; }
-  const b = { ...ball }, reach = reachNow(); let best = null, bounced = r.bounces;
-  for (let t = 0; t < 1.2; t += 1 / 60) { const evs = []; stepBall(b, 1 / 60, evs); for (const e of evs) if (e.t === 'floor' && sideOf(b.z) === 'P') bounced++;
+  const b = ballCopy(HC_B), reach = reachNow(), evs = AHEAD.evs, Px = P.x, Pz = P.z; let best = null, bounced = r.bounces, bt = 0, bd = 0, bx = 0, bz = 0, by = 0;
+  for (let t = 0; t < 1.2; t += 1 / 60) { evs.length = 0; stepBall(b, 1 / 60, evs); for (let i = 0; i < evs.length; i++) if (evs[i].t === 'floor' && sideOf(b.z) === 'P') bounced++;
     if (bounced >= 2) break;
     if (sideOf(b.z) !== 'P' || (r.serveState === 1 && bounced === 0)) continue;
     if (b.y > maxContactY(b.z)) continue;
-    const d = Math.hypot(b.x - P.x, b.z - P.z);
-    if (!best || d < best.d) best = { t, d, x: b.x, z: b.z, y: b.y }; else if (best.d < reach && d > best.d + .05) break; }
-  S.hc = best && best.d < reach + .35 ? { ttc: best.t, dist: best.d, x: best.x, z: best.z, y: best.y, type: best.y > 1.6 ? 'over' : ((best.x > P.x) !== (career.look.hand === 'L') ? 'fore' : 'back') } : null;
+    const dx = b.x - Px, dz = b.z - Pz, d = Math.sqrt(dx * dx + dz * dz);
+    if (!best || d < bd) { best = true; bt = t; bd = d; bx = b.x; bz = b.z; by = b.y; } else if (bd < reach && d > bd + .05) break; }
+  if (!(best && bd < reach + .35)) { S.hc = null; return; }
+  const hc = S.hc || (S.hc = {});   // reused object: one contact estimate per step, no garbage
+  hc.ttc = bt; hc.dist = bd; hc.x = bx; hc.z = bz; hc.y = by; hc.type = by > 1.6 ? 'over' : ((bx > Px) !== (career.look.hand === 'L') ? 'fore' : 'back');
 }
+const MOVE_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'], WASD = ['a', 'd', 'w', 's'], TIMERS = ['split', 'lunge', 'celebrate', 'react'];
+function anyKey(list) { for (let i = 0; i < list.length; i++) if (input.keys.has(list[i])) return true; return false; }
 function movePlayers(dt) {
   const M = me();
-  for (const p of Object.values(players)) {
+  for (let pi = 0; pi < PLIST.length; pi++) { const p = PLIST[pi];
     if (S.mode === 'drill' && !p.human) continue;
     const speed = p.human ? M.move * (S.mode === 'match' && pro() ? .78 + .22 * Math.min(1, (S.stamina ?? 1) / .35) : 1) : p.ai.speed;
-    const keysMove = p.human && ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'].some(k => input.keys.has(k));
-    const deskWalk = p.human && !mobile && S.phase === 'serveWait' && S.server === 'Player' && ['a', 'd', 'w', 's'].some(k => input.keys.has(k));
+    const keysMove = p.human && anyKey(MOVE_KEYS);
+    const deskWalk = p.human && !mobile && S.phase === 'serveWait' && S.server === 'Player' && anyKey(WASD);
     const preServe = ((S.phase === 'serveWait' || S.phase === 'aiServe') && !S.toss && !(S.server === 'Player' && PRO.id !== null)) || deskWalk;   // every control scheme can move before the point
     if (p.human && ((!S.lvl.auto && !returnAssist()) || input.steer || (stick() && keysMove) || deskWalk) && (S.phase === 'rally' || (preServe && (input.steer || keysMove || input.mx || input.mz)))) {
       const k2 = input.keys, ar = !deskWalk; const kx = (ar && k2.has('arrowright') || k2.has('d') ? 1 : 0) - (ar && k2.has('arrowleft') || k2.has('a') ? 1 : 0);
@@ -2183,7 +2283,7 @@ function movePlayers(dt) {
       if (S.phase === 'rally') S.stamina = clamp(S.stamina - dt * sp * (input.steer ? .075 : .03) * (1.15 - career.attrs.speed * .05) + (sp < .15 ? dt * .05 : 0), 0, 1);
       else S.stamina = Math.min(1, S.stamina + dt * .22); }
     p.swing = Math.max(0, p.swing - dt); p.cool = Math.max(0, p.cool - dt);
-    for (const k of ['split', 'lunge', 'celebrate', 'react']) if (p[k] > 0) p[k] -= dt;
+    for (let ti = 0; ti < 4; ti++) { const k = TIMERS[ti]; if (p[k] > 0) p[k] -= dt; }
     // racket preparation as the ball comes
     if (p.human) { p.prep = S.hc && S.hc.ttc < .55 ? S.hc.type : null; if (S.hc) p.cy = S.hc.y; }
     else if (S.phase !== 'rally') p.prep = null;                       // in rallies the AI prepares in aiPreSwing()
@@ -2191,12 +2291,13 @@ function movePlayers(dt) {
 }
 // AI swing timing: predict where each computer player will meet the ball and start the swing 0.17 s before,
 // exactly like your own swing, so the racket is on the ball at contact instead of starting from the ready stance.
+const TEAM_KEYS = { P: Object.keys(players).filter(k => players[k].team === 'P'), C: Object.keys(players).filter(k => players[k].team === 'C') }, PLIST = Object.values(players);
 function aiPreSwing() {
   const r = S.rally; if (!r.active || S.phase !== 'rally' || S.mode === 'drill') return;
-  const team = other(r.lastHit), ks = Object.keys(players).filter(k => players[k].team === team);
-  const b = { ...ball }; let bounced = r.bounces, hit = null;
-  for (let t = 0; t < .6 && !hit; t += 1 / 60) { const evs = []; stepBall(b, 1 / 60, evs);
-    for (const e of evs) if (e.t === 'floor' && sideOf(b.z) === team) bounced++;
+  const team = other(r.lastHit), ks = TEAM_KEYS[team];
+  const b = ballCopy(AI_B), evs = AHEAD.evs; let bounced = r.bounces, hit = null;
+  for (let t = 0; t < .6 && !hit; t += 1 / 60) { evs.length = 0; stepBall(b, 1 / 60, evs);
+    for (let i = 0; i < evs.length; i++) if (evs[i].t === 'floor' && sideOf(b.z) === team) bounced++;
     if (bounced >= 2 || b.out) break;
     if (sideOf(b.z) !== team || (r.serveState === 1 && bounced === 0) || b.y > maxContactY(b.z)) continue;
     if (bounced === 1 && b.y < .14) continue;
@@ -2303,6 +2404,7 @@ const FIXED = 1 / 120, MAX_CATCHUP = .25, MAX_STEPS = 30;
 let simAcc = 0, STEP_HOOK = null;   // STEP_HOOK: test-only, called once per fixed step (scripted inputs)
 function stepFrame(dt) {
   if (!(dt > 0) || !isFinite(dt)) return;
+  autoQuality(dt);                                       // settles the quality level on the menu (never changes it mid-match)
   if (S.paused || !inMatch()) { simAcc = 0; return; }
   simAcc = Math.min(simAcc + dt, MAX_CATCHUP);
   let n = 0;
@@ -2311,7 +2413,6 @@ function stepFrame(dt) {
     const sc = timeScale(); tickEffects(FIXED);
     update(FIXED * S.lvl.time * sc, FIXED); simAcc -= FIXED; n++;
   }
-  autoQuality(dt);
 }
 function update(dt, realDt) {
   if (S.callT > 0) { S.callT -= realDt; if (S.callT <= 0) $('call').classList.remove('show'); }
@@ -2355,8 +2456,7 @@ function draw(dt) {
   ballMesh.position.set(ball.x, ball.y, ball.z);
   blob.position.set(ball.x, .007, ball.z); blob.material.opacity = clamp(.5 - ball.y * .08, .12, .5); blob.scale.setScalar(1 + ball.y * .15);
   const showBall = inMatch(); ballMesh.visible = showBall; blob.visible = showBall && Math.abs(ball.x) < COURT_X + 1.4 && Math.abs(ball.z) < COURT_Z + 1.4;
-  if (S.phase === 'rally' || S.phase === 'after') { trailPts.unshift([ball.x, ball.y, ball.z]); if (trailPts.length > 14) trailPts.pop(); } else trailPts.length = 0;
-  trail.forEach((m, i) => { const p = trailPts[i * 2]; m.visible = !!p; if (p) m.position.set(p[0], p[1], p[2]); });
+  if ((S.phase === 'rally' || S.phase === 'after') && showBall) { trailPush(ball.x, ball.y, ball.z, dt); trailDraw(camera.position, S.superT > 0); } else if (RIB.n) trailReset();
   for (const p of Object.values(players)) {
     if (!p.mesh) continue;
     const g = p.mesh.g; g.position.set(p.x, 0, p.z); if (p.mesh.J.youArrow) { p.mesh.J.youArrow.position.y = 2.35 + Math.sin(performance.now() / 220) * .08; p.mesh.J.youArrow.visible = S.mode === 'match' && inMatch(); }
@@ -2379,13 +2479,19 @@ function draw(dt) {
 const approach = new THREE.Mesh(new THREE.RingGeometry(.92, 1, 40), new THREE.MeshBasicMaterial({ color: 0xf3f6fb, transparent: true, opacity: .7, depthWrite: false }));
 approach.rotation.x = -Math.PI / 2; approach.visible = false; scene.add(approach);
 // rendering quality: auto steps down on slow phones
-const QUAL = { high: { pr: Math.min(devicePixelRatio || 1, mobile ? 1.75 : 2), sh: mobile ? 1024 : 2048, shadows: true },
-  medium: { pr: Math.min(devicePixelRatio || 1, 1.25), sh: 1024, shadows: true }, low: { pr: 1, sh: 512, shadows: true } };
+// dyn: players and ball cast real-time shadows (high only). Medium and low draw the static shadows once and give
+// players and ball soft contact shadows instead, which removes the whole per-frame shadow pass (about a third of
+// the draw calls with realistic players) on laptops with integrated graphics and on phones.
+const QUAL = { high: { pr: Math.min(devicePixelRatio || 1, mobile ? 1.75 : 2), sh: mobile ? 1024 : 2048, shadows: true, dyn: true },
+  medium: { pr: Math.min(devicePixelRatio || 1, 1.25), sh: 1024, shadows: true, dyn: false }, low: { pr: 1, sh: 512, shadows: true, dyn: false } };
+function dynShadows() { return typeof qLevel === 'undefined' || !qLevel || !QUAL[qLevel] || QUAL[qLevel].dyn; }
 let qLevel = null, qFrames = 0, qTime = 0;
 function applyQuality(l) { if (qLevel === l || !QUAL[l]) return; qLevel = l; const q = QUAL[l];
   if (l === 'low' && settings.players !== 'classic' && typeof REAL !== 'undefined' && REAL.ready && store.get('classicNote', '') !== '1') { store.set('classicNote', '1');
     setTimeout(() => call('Classic players for smoother play', 'From the next match · change in Settings → Players', 3.5), 400); }
   renderer.setPixelRatio(q.pr); renderer.setSize(innerWidth, innerHeight, false); sun.castShadow = q.shadows;
+  renderer.shadowMap.autoUpdate = q.dyn; renderer.shadowMap.needsUpdate = true; ballMesh.castShadow = q.dyn;
+  for (const k in players) if (players[k].mesh) players[k].mesh.g.traverse(o => { if (o.isMesh && o.userData.caster) o.castShadow = q.dyn; });
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; if (typeof PROF !== "undefined" && PROF) PROF.mark.push([Math.round(performance.now()), "shadow-realloc " + l]); } sun.shadow.mapSize.set(q.sh, q.sh); }
 function autoQuality(dt) { if (settings.quality !== 'auto') return; qFrames++; qTime += dt;
   if (qTime > 3) { const fps = qFrames / qTime; qFrames = 0; qTime = 0; if (fps < 38 && S.phase === 'menu') applyQuality(qLevel === 'high' ? 'medium' : 'low'); } }   // settle quality on the menu; a change mid-match rebuilds the shadows (about 1 s on a laptop)
@@ -2560,7 +2666,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = 'bf56549', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '21bf435', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -3011,7 +3117,7 @@ window.__padel = { forceShot: (k, kind) => { S.forceKind = kind; shot(k, null); 
   frames(sec, fps, cb) { const d = 1 / (fps || 60); for (let t = 0; t < sec; t += d) { if (cb && cb() === false) break; stepFrame(d); } },
   renderer, scene, goHome, buildModels, REAL: () => REAL, loadRealPlayers, rebuildPreview, initPreview, rebuildMenuScene,
   setStepHook(fn) { STEP_HOOK = fn || null; },
-  stepFrame, timeScale, simScore, isValidMatchScore, simMatch, finishMatch, togglePause, inMatch,
+  stepFrame, draw, timeScale, simScore, isValidMatchScore, simMatch, finishMatch, togglePause, inMatch,
   setAuto(on) { S.lvl = { ...S.lvl, auto: on }; }, gesture(dx, dy) { input.aim = { x: 0, power: 0, kind: 'auto' }; swingStart(); aimFromSwipeStick(dx, dy); }, swing(aim) { input.aim = aim || { x: 0, power: .3, kind: 'auto' }; swingStart(); },
   flick(dx, dy, ms) { input.aim = aimFromFlick(dx, dy, ms); swingStart(); return input.aim; }, GS: () => GS, me, startMatch, makeOpp: makeOpp };
 

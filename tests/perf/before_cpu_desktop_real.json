@@ -1,0 +1,60 @@
+{
+ "players": "real",
+ "realLoaded": true,
+ "device": "desktop (small canvas: GPU fill not measured)",
+ "gameSeconds": 20,
+ "frames": 1200,
+ "frameCPU": {
+  "p50": 2.2,
+  "p95": 5.3,
+  "p99": 8.2,
+  "max": 13.6
+ },
+ "sim": {
+  "p50": 0.1,
+  "p95": 0.5,
+  "p99": 1.3,
+  "max": 4.3
+ },
+ "anim": {
+  "p50": 0.3,
+  "p95": 0.7,
+  "p99": 2.2,
+  "max": 5.1
+ },
+ "submit": {
+  "p50": 1.7,
+  "p95": 4.3,
+  "p99": 7,
+  "max": 12.7
+ },
+ "over8ms": 14,
+ "over16ms": 0,
+ "newPrograms": 0,
+ "drawCalls": 155,
+ "trianglesRendered": 315980,
+ "meshTris": 316388,
+ "meshes": 160,
+ "heavy": [
+  "Mesh 177k",
+  "Group 140k"
+ ],
+ "points": 2,
+ "phase": "between",
+ "allocKBperGameSec": 9165,
+ "topAllocators": [
+  "yr:6 three.min.js 2185KB/s",
+  "Js.renderBufferDirect:6 three.min.js 1317KB/s",
+  "fxTick:1135 index.html 600KB/s",
+  "aiPreSwing:2194 index.html 598KB/s",
+  "gr:6 three.min.js 444KB/s",
+  "_update:6 three.min.js 432KB/s",
+  "computeHumanContact:2142 index.html 396KB/s",
+  "join:0  285KB/s",
+  "_r:6 three.min.js 247KB/s",
+  "slerpFlat:6 three.min.js 246KB/s",
+  "movePlayers:2154 index.html 220KB/s",
+  "sort:0  147KB/s"
+ ],
+ "errors": []
+}

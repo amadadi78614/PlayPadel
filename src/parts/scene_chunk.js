@@ -129,11 +129,17 @@ function canvasTex(w, h, draw, repeat) {
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x0c1526, roughness: 1 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
 // court turf
-const COURT_COLOURS = { blue: ['#0b45d1', 0x0a1f4d], green: ['#117a3e', 0x0b3a22], grey: ['#5b6472', 0x2a2f37] };
-const makeTurf = hex => canvasTex(256, 256, (g, w, h) => {
+const COURT_COLOURS = { blue: ['#0f3fae', 0x0a1a3d], green: ['#0f6a37', 0x08301c], grey: ['#535b68', 0x23272e] };
+// One texture for the whole court (not tiled): fine turf grain plus a soft light falloff - brightest in the
+// middle under the floodlights, a little darker along the glass and in the corners - so the surface reads
+// as a deep, even professional court instead of a flat sheet.
+const makeTurf = hex => canvasTex(512, 1024, (g, w, h) => {
   g.fillStyle = hex; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 7000; i++) { g.fillStyle = Math.random() < .5 ? 'rgba(0,10,60,.10)' : 'rgba(40,110,255,.06)'; g.fillRect(Math.random() * w, Math.random() * h, 1, 2); }   // fine turf grain, no pale flecks
-}, [6, 12]);
+  for (let i = 0; i < 52000; i++) { g.fillStyle = Math.random() < .55 ? 'rgba(0,8,40,.13)' : 'rgba(60,120,255,.07)'; g.fillRect(Math.random() * w, Math.random() * h, 1, 2); }   // turf grain
+  const lit = g.createRadialGradient(w / 2, h / 2, w * .1, w / 2, h / 2, h * .62); lit.addColorStop(0, 'rgba(255,255,255,.07)'); lit.addColorStop(.6, 'rgba(255,255,255,0)'); lit.addColorStop(1, 'rgba(0,0,20,.22)');
+  g.fillStyle = lit; g.fillRect(0, 0, w, h);
+  for (const [x0, y0, x1, y1] of [[0, 0, 22, 0], [w, 0, w - 22, 0], [0, 0, 0, 22], [0, h, 0, h - 22]]) { const e = g.createLinearGradient(x0, y0, x1, y1); e.addColorStop(0, 'rgba(0,0,25,.28)'); e.addColorStop(1, 'rgba(0,0,25,0)'); g.fillStyle = e; g.fillRect(0, 0, w, h); }   // contact shade at the walls
+});
 const turf = makeTurf((COURT_COLOURS[settings.court] || COURT_COLOURS.blue)[0]);
 const court = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X * 2, COURT_Z * 2), new THREE.MeshStandardMaterial({ map: turf, roughness: .95 }));
 court.rotation.x = -Math.PI / 2; court.receiveShadow = true; scene.add(court);
@@ -207,6 +213,32 @@ const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.11, 18, 14), new THRE
 ballMesh.castShadow = true; scene.add(ballMesh);
 const blob = new THREE.Mesh(new THREE.CircleGeometry(.11, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .45, depthWrite: false }));
 blob.rotation.x = -Math.PI / 2; scene.add(blob);
-const trail = []; for (let i = 0; i < 7; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.06 - i * .006, 8, 6), new THREE.MeshBasicMaterial({ color: 0xd8f23a, transparent: true, opacity: .32 - i * .04, depthWrite: false })); scene.add(m); trail.push(m); }
-const trailPts = [];
+// ball ribbon: one continuous tapering strip behind the ball (a single draw call, no per-frame garbage).
+// The last RIB_N ball positions live in a ring buffer; each frame the strip is rebuilt facing the camera.
+const RIB_N = 48, RIB_LIFE = .3, RIB = { n: 0, head: 0, pts: new Float32Array(RIB_N * 3), age: new Float32Array(RIB_N), clock: 0 };
+const ribbon = (() => { const g = new THREE.BufferGeometry(), pos = new Float32Array(RIB_N * 2 * 3), col = new Float32Array(RIB_N * 2 * 4), idx = [];
+  for (let i = 0; i < RIB_N - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  g.setIndex(idx); g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(col, 4).setUsage(THREE.DynamicDrawUsage));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }));
+  m.material.forceSinglePass = true; m.frustumCulled = false; m.visible = false; m.renderOrder = 2; scene.add(m); return m; })();
+function trailReset() { RIB.n = 0; RIB.head = 0; ribbon.visible = false; }
+function trailPush(x, y, z, dt) { RIB.clock += dt; const P = RIB.pts, h = RIB.head; P[h * 3] = x; P[h * 3 + 1] = y; P[h * 3 + 2] = z; RIB.age[h] = RIB.clock; RIB.head = (h + 1) % RIB_N; if (RIB.n < RIB_N) RIB.n++; }
+const _rv = { ax: 0, ay: 0, az: 0 };
+function trailDraw(cam, hot) {      // hot: 0 normal, 1 power shot (orange)
+  let n = 0; while (n < RIB.n && RIB.clock - RIB.age[((RIB.head - 1 - n) % RIB_N + RIB_N) % RIB_N] <= RIB_LIFE) n++;   // only the last RIB_LIFE seconds, whatever the frame rate
+  ribbon.visible = n > 2; if (n <= 2) return;
+  const P = RIB.pts, pos = ribbon.geometry.attributes.position.array, col = ribbon.geometry.attributes.color.array;
+  const cr = hot ? 1 : .85, cg = hot ? .48 : .95, cb = hot ? .18 : .23;
+  for (let i = 0; i < RIB_N; i++) {
+    const k = Math.min(i, n - 1), j = ((RIB.head - 1 - k) % RIB_N + RIB_N) % RIB_N, jn = ((RIB.head - 1 - Math.min(k + 1, n - 1)) % RIB_N + RIB_N) % RIB_N, jp = ((RIB.head - 1 - Math.max(k - 1, 0)) % RIB_N + RIB_N) % RIB_N;
+    const x = P[j * 3], y = P[j * 3 + 1], z = P[j * 3 + 2];
+    let dx = P[jp * 3] - P[jn * 3], dy = P[jp * 3 + 1] - P[jn * 3 + 1], dz = P[jp * 3 + 2] - P[jn * 3 + 2];       // direction along the path
+    const vx = cam.x - x, vy = cam.y - y, vz = cam.z - z;                                                     // towards the camera
+    let sx = dy * vz - dz * vy, sy = dz * vx - dx * vz, sz = dx * vy - dy * vx; const L = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1;
+    const f = i < n ? 1 - (RIB.clock - RIB.age[j]) / RIB_LIFE : 0, w = .085 * Math.pow(f, .7); sx *= w / L; sy *= w / L; sz *= w / L;
+    const o = i * 6; pos[o] = x + sx; pos[o + 1] = y + sy; pos[o + 2] = z + sz; pos[o + 3] = x - sx; pos[o + 4] = y - sy; pos[o + 5] = z - sz;
+    const a = .75 * f * f, c = i * 8; col[c] = cr; col[c + 1] = cg; col[c + 2] = cb; col[c + 3] = a; col[c + 4] = cr; col[c + 5] = cg; col[c + 6] = cb; col[c + 7] = a; }
+  ribbon.geometry.attributes.position.needsUpdate = true; ribbon.geometry.attributes.color.needsUpdate = true;
+}
+const trailPts = { set length(v) { trailReset(); } };   // old call sites reset the trail with trailPts.length = 0
 

@@ -104,7 +104,7 @@ function makePlayer(look, num, marker, slot) {
       arm.racket = rk; }
     J.arms.push(arm);
   }
-  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.traverse(o => { if (o.isMesh) { o.castShadow = dynShadows(); o.userData.caster = true; } });
   const contact = new THREE.Mesh(GEO.contact, CONTACT_MAT); contact.rotation.x = -Math.PI / 2; contact.position.y = .009; g.add(contact);   // soft shadow that grounds the feet
   const lefty = look.hand === 'L';
   if (lefty) { g.scale.x = -1; const t = shirtM.map; t.wrapS = THREE.RepeatWrapping; t.repeat.x = -1; t.needsUpdate = true; }   // mirror the body; keep the shirt number readable
@@ -208,12 +208,17 @@ const REAL = { ready: false, failed: false, chars: {}, clips: {}, tried: false }
 const REAL_BODIES = ['remy', 'josh', 'sophie'];
 const REAL_SHIRT = /^(Tops|Ch23_Suit|Ch22_Shirt)$/;          // the garment that carries the team colour
 const REAL_STRIKE = { fore: .98, back: 1.03, smash: .83 };     // seconds into each clip where the racket arm is fastest
+// Rig clean-up at load: some exports prefix bones "mixamorig2:" / "mixamorig2Hips" (Sophie). The clips and the
+// racket hand look for "mixamorigHips" etc., so the prefix is normalised or the body never animates and holds no racket.
+// (Merging each body's parts onto one skeleton was tried and rejected: the parts were bound with different bind
+// poses per bone, so a shared skeleton would distort them.)
+function normaliseRig(root) { root.traverse(o => { if (o.isBone) o.name = o.name.replace(/^mixamorig\d*:?/, 'mixamorig'); }); }
 function realWanted() { return settings.players !== 'classic' && typeof THREE.GLTFLoader === 'function' && typeof THREE.SkeletonUtils === 'object' && settings.quality !== 'low' && (typeof qLevel === 'undefined' || qLevel !== 'low'); }
 function loadRealPlayers(done) {
   if (REAL.tried || !realWanted()) return; REAL.tried = true;
   const L = new THREE.GLTFLoader(), get = u => new Promise((res, rej) => L.load('models/' + u + '.glb', res, undefined, rej));
   Promise.all([...REAL_BODIES.map(get), ...['idle', 'jog', 'side', 'fore', 'back', 'smash', 'win', 'cheer'].map(n => get('a_' + n))]).then(list => {
-    REAL_BODIES.forEach((b, i) => { const g = list[i].scene; g.updateMatrixWorld(true);
+    REAL_BODIES.forEach((b, i) => { const g = list[i].scene; normaliseRig(g); g.updateMatrixWorld(true);
       let lo = 1e9, hi = -1e9; const v = new THREE.Vector3();
       g.traverse(o => { if (o.isSkinnedMesh) { o.skeleton.update(); const pos = o.geometry.attributes.position;
         for (let k = 0; k < pos.count; k += 5) { v.fromBufferAttribute(pos, k); o.boneTransform(k, v); v.applyMatrix4(o.matrixWorld); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); } } });
@@ -235,7 +240,7 @@ function makeRealPlayer(look, num, marker, slot) {
   m.scale.setScalar(s); m.position.y = -src.lo * s; g.add(m);
   let hand = null;
   m.traverse(o => { if (o.isBone && o.name === 'mixamorigRightHand') hand = o;
-    if (o.isMesh) { o.castShadow = true; o.frustumCulled = false;
+    if (o.isMesh) { o.castShadow = dynShadows(); o.userData.caster = true; o.frustumCulled = false;
       if (REAL_SHIRT.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: look.shirt, roughness: .8, skinning: true }); } });
   // racket in the right hand, sized in world metres whatever the skeleton's units
   const rk = new THREE.Group();

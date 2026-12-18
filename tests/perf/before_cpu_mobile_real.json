@@ -1,0 +1,60 @@
+{
+ "players": "real",
+ "realLoaded": true,
+ "device": "mobile (emulated: 844x390 touch, CPU 4x slower; not a physical phone)",
+ "gameSeconds": 20,
+ "frames": 1200,
+ "frameCPU": {
+  "p50": 12.9,
+  "p95": 34.8,
+  "p99": 46.4,
+  "max": 84.2
+ },
+ "sim": {
+  "p50": 0.9,
+  "p95": 3.7,
+  "p99": 6.7,
+  "max": 41
+ },
+ "anim": {
+  "p50": 2,
+  "p95": 5,
+  "p99": 8.3,
+  "max": 14
+ },
+ "submit": {
+  "p50": 9.6,
+  "p95": 28.4,
+  "p99": 40.2,
+  "max": 51.7
+ },
+ "over8ms": 933,
+ "over16ms": 376,
+ "newPrograms": 0,
+ "drawCalls": 163,
+ "trianglesRendered": 316542,
+ "meshTris": 316950,
+ "meshes": 168,
+ "heavy": [
+  "Mesh 177k",
+  "Group 140k"
+ ],
+ "points": 2,
+ "phase": "rally",
+ "allocKBperGameSec": 9190,
+ "topAllocators": [
+  "yr:6 three.min.js 2216KB/s",
+  "setup:6 three.min.js 1258KB/s",
+  "aiPreSwing:2194 index.html 617KB/s",
+  "fxTick:1135 index.html 541KB/s",
+  "_update:6 three.min.js 449KB/s",
+  "gr:6 three.min.js 441KB/s",
+  "computeHumanContact:2142 index.html 406KB/s",
+  "join:0  292KB/s",
+  "_r:6 three.min.js 250KB/s",
+  "movePlayers:2154 index.html 239KB/s",
+  "slerpFlat:6 three.min.js 237KB/s",
+  "sort:0  149KB/s"
+ ],
+ "errors": []
+}

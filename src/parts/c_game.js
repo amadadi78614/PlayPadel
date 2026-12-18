@@ -28,7 +28,10 @@ function applySides() {
 }
 applySides();
 // your attributes → physical numbers
-function me() { const a = career.attrs; return {
+const ME = { k: [NaN, NaN, NaN, NaN, NaN, NaN], v: null };
+function me() { const a = career.attrs, k = ME.k;   // cached: called every step, recomputed only when an attribute changes
+  if (ME.v && k[0] === a.speed && k[1] === a.reach && k[2] === a.power && k[3] === a.control && k[4] === a.serve && k[5] === a.smash) return ME.v;
+  k[0] = a.speed; k[1] = a.reach; k[2] = a.power; k[3] = a.control; k[4] = a.serve; k[5] = a.smash; return ME.v = {
   move: 6.3 + a.speed * .3, reach: 1.06 + a.reach * .055, drive: 11 + a.power * .35, powerDrive: 14 + a.power * .45,
   scatter: .95 - a.control * .07, serveSpeed: 9 + a.serve * .45, serveScatter: .8 - a.serve * .06, smash: 17 + a.smash * .8, kick: a.smash >= 4 }; }
 function buildModels(ctx) {
@@ -79,6 +82,10 @@ function stepBall(b, dt, evs) {
     }
   }
 }
+// look-ahead scratch: copies of the ball and a reusable event list, so the per-step predictions create no garbage
+const AHEAD = { evs: [] };
+function ballCopy(o) { o.x = ball.x; o.y = ball.y; o.z = ball.z; o.vx = ball.vx; o.vy = ball.vy; o.vz = ball.vz; o.out = ball.out; o.spin = ball.spin; o.spinUsed = ball.spinUsed; return o; }
+const HC_B = {}, AI_B = {};
 function predict(maxT = 2.6, dt = 1 / 60) {
   const b = { ...ball }; const pts = []; let bounced = 0, firstBounce = null;
   for (let t = 0; t < maxT; t += dt) { const evs = []; stepBall(b, dt, evs);
@@ -366,7 +373,7 @@ function meters() {
   $('stamFill').classList.toggle('low', S.stamina < .3);
   const ready = S.energy >= 1 && S.stamina >= .3 && S.mode === 'match'; $('meters').classList.toggle('ready', ready);
   const show = ready && S.phase === 'rally'; if ($('pbSuper').hidden === show) $('pbSuper').hidden = !show;
-  if (S.superT > 0) S.superT -= 1 / 60; const sup = S.superT > 0; ballMesh.material.emissive.setHex(sup ? 0xff5a1f : 0x5a6b00); trail.forEach(m => m.material.color.setHex(sup ? 0xff7a2f : 0xd8f23a));
+  if (S.superT > 0) S.superT -= 1 / 60; const sup = S.superT > 0; ballMesh.material.emissive.setHex(sup ? 0xff5a1f : 0x5a6b00);
 }
 function proTick() { padState(); meters(); if (!pro() && PRO.id === null) return;
   if (PRO.id === null) return; const c = proCharge(); $('pwrFill').style.width = (c * 100) + '%';
@@ -676,22 +683,26 @@ const SMASH_Z = 6.6;   // a full smash only from in front of the service line; f
 function computeHumanContact() {
   const r = S.rally, P = players.Player;
   if (!(r.active && r.lastHit === 'C' && S.phase === 'rally') || (isServeReturn() && receiverName() !== 'Player')) { S.hc = null; return; }
-  const b = { ...ball }, reach = reachNow(); let best = null, bounced = r.bounces;
-  for (let t = 0; t < 1.2; t += 1 / 60) { const evs = []; stepBall(b, 1 / 60, evs); for (const e of evs) if (e.t === 'floor' && sideOf(b.z) === 'P') bounced++;
+  const b = ballCopy(HC_B), reach = reachNow(), evs = AHEAD.evs, Px = P.x, Pz = P.z; let best = null, bounced = r.bounces, bt = 0, bd = 0, bx = 0, bz = 0, by = 0;
+  for (let t = 0; t < 1.2; t += 1 / 60) { evs.length = 0; stepBall(b, 1 / 60, evs); for (let i = 0; i < evs.length; i++) if (evs[i].t === 'floor' && sideOf(b.z) === 'P') bounced++;
     if (bounced >= 2) break;
     if (sideOf(b.z) !== 'P' || (r.serveState === 1 && bounced === 0)) continue;
     if (b.y > maxContactY(b.z)) continue;
-    const d = Math.hypot(b.x - P.x, b.z - P.z);
-    if (!best || d < best.d) best = { t, d, x: b.x, z: b.z, y: b.y }; else if (best.d < reach && d > best.d + .05) break; }
-  S.hc = best && best.d < reach + .35 ? { ttc: best.t, dist: best.d, x: best.x, z: best.z, y: best.y, type: best.y > 1.6 ? 'over' : ((best.x > P.x) !== (career.look.hand === 'L') ? 'fore' : 'back') } : null;
+    const dx = b.x - Px, dz = b.z - Pz, d = Math.sqrt(dx * dx + dz * dz);
+    if (!best || d < bd) { best = true; bt = t; bd = d; bx = b.x; bz = b.z; by = b.y; } else if (bd < reach && d > bd + .05) break; }
+  if (!(best && bd < reach + .35)) { S.hc = null; return; }
+  const hc = S.hc || (S.hc = {});   // reused object: one contact estimate per step, no garbage
+  hc.ttc = bt; hc.dist = bd; hc.x = bx; hc.z = bz; hc.y = by; hc.type = by > 1.6 ? 'over' : ((bx > Px) !== (career.look.hand === 'L') ? 'fore' : 'back');
 }
+const MOVE_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'], WASD = ['a', 'd', 'w', 's'], TIMERS = ['split', 'lunge', 'celebrate', 'react'];
+function anyKey(list) { for (let i = 0; i < list.length; i++) if (input.keys.has(list[i])) return true; return false; }
 function movePlayers(dt) {
   const M = me();
-  for (const p of Object.values(players)) {
+  for (let pi = 0; pi < PLIST.length; pi++) { const p = PLIST[pi];
     if (S.mode === 'drill' && !p.human) continue;
     const speed = p.human ? M.move * (S.mode === 'match' && pro() ? .78 + .22 * Math.min(1, (S.stamina ?? 1) / .35) : 1) : p.ai.speed;
-    const keysMove = p.human && ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'].some(k => input.keys.has(k));
-    const deskWalk = p.human && !mobile && S.phase === 'serveWait' && S.server === 'Player' && ['a', 'd', 'w', 's'].some(k => input.keys.has(k));
+    const keysMove = p.human && anyKey(MOVE_KEYS);
+    const deskWalk = p.human && !mobile && S.phase === 'serveWait' && S.server === 'Player' && anyKey(WASD);
     const preServe = ((S.phase === 'serveWait' || S.phase === 'aiServe') && !S.toss && !(S.server === 'Player' && PRO.id !== null)) || deskWalk;   // every control scheme can move before the point
     if (p.human && ((!S.lvl.auto && !returnAssist()) || input.steer || (stick() && keysMove) || deskWalk) && (S.phase === 'rally' || (preServe && (input.steer || keysMove || input.mx || input.mz)))) {
       const k2 = input.keys, ar = !deskWalk; const kx = (ar && k2.has('arrowright') || k2.has('d') ? 1 : 0) - (ar && k2.has('arrowleft') || k2.has('a') ? 1 : 0);
@@ -717,7 +728,7 @@ function movePlayers(dt) {
       if (S.phase === 'rally') S.stamina = clamp(S.stamina - dt * sp * (input.steer ? .075 : .03) * (1.15 - career.attrs.speed * .05) + (sp < .15 ? dt * .05 : 0), 0, 1);
       else S.stamina = Math.min(1, S.stamina + dt * .22); }
     p.swing = Math.max(0, p.swing - dt); p.cool = Math.max(0, p.cool - dt);
-    for (const k of ['split', 'lunge', 'celebrate', 'react']) if (p[k] > 0) p[k] -= dt;
+    for (let ti = 0; ti < 4; ti++) { const k = TIMERS[ti]; if (p[k] > 0) p[k] -= dt; }
     // racket preparation as the ball comes
     if (p.human) { p.prep = S.hc && S.hc.ttc < .55 ? S.hc.type : null; if (S.hc) p.cy = S.hc.y; }
     else if (S.phase !== 'rally') p.prep = null;                       // in rallies the AI prepares in aiPreSwing()
@@ -725,12 +736,13 @@ function movePlayers(dt) {
 }
 // AI swing timing: predict where each computer player will meet the ball and start the swing 0.17 s before,
 // exactly like your own swing, so the racket is on the ball at contact instead of starting from the ready stance.
+const TEAM_KEYS = { P: Object.keys(players).filter(k => players[k].team === 'P'), C: Object.keys(players).filter(k => players[k].team === 'C') }, PLIST = Object.values(players);
 function aiPreSwing() {
   const r = S.rally; if (!r.active || S.phase !== 'rally' || S.mode === 'drill') return;
-  const team = other(r.lastHit), ks = Object.keys(players).filter(k => players[k].team === team);
-  const b = { ...ball }; let bounced = r.bounces, hit = null;
-  for (let t = 0; t < .6 && !hit; t += 1 / 60) { const evs = []; stepBall(b, 1 / 60, evs);
-    for (const e of evs) if (e.t === 'floor' && sideOf(b.z) === team) bounced++;
+  const team = other(r.lastHit), ks = TEAM_KEYS[team];
+  const b = ballCopy(AI_B), evs = AHEAD.evs; let bounced = r.bounces, hit = null;
+  for (let t = 0; t < .6 && !hit; t += 1 / 60) { evs.length = 0; stepBall(b, 1 / 60, evs);
+    for (let i = 0; i < evs.length; i++) if (evs[i].t === 'floor' && sideOf(b.z) === team) bounced++;
     if (bounced >= 2 || b.out) break;
     if (sideOf(b.z) !== team || (r.serveState === 1 && bounced === 0) || b.y > maxContactY(b.z)) continue;
     if (bounced === 1 && b.y < .14) continue;
@@ -837,6 +849,7 @@ const FIXED = 1 / 120, MAX_CATCHUP = .25, MAX_STEPS = 30;
 let simAcc = 0, STEP_HOOK = null;   // STEP_HOOK: test-only, called once per fixed step (scripted inputs)
 function stepFrame(dt) {
   if (!(dt > 0) || !isFinite(dt)) return;
+  autoQuality(dt);                                       // settles the quality level on the menu (never changes it mid-match)
   if (S.paused || !inMatch()) { simAcc = 0; return; }
   simAcc = Math.min(simAcc + dt, MAX_CATCHUP);
   let n = 0;
@@ -845,7 +858,6 @@ function stepFrame(dt) {
     const sc = timeScale(); tickEffects(FIXED);
     update(FIXED * S.lvl.time * sc, FIXED); simAcc -= FIXED; n++;
   }
-  autoQuality(dt);
 }
 function update(dt, realDt) {
   if (S.callT > 0) { S.callT -= realDt; if (S.callT <= 0) $('call').classList.remove('show'); }
@@ -889,8 +901,7 @@ function draw(dt) {
   ballMesh.position.set(ball.x, ball.y, ball.z);
   blob.position.set(ball.x, .007, ball.z); blob.material.opacity = clamp(.5 - ball.y * .08, .12, .5); blob.scale.setScalar(1 + ball.y * .15);
   const showBall = inMatch(); ballMesh.visible = showBall; blob.visible = showBall && Math.abs(ball.x) < COURT_X + 1.4 && Math.abs(ball.z) < COURT_Z + 1.4;
-  if (S.phase === 'rally' || S.phase === 'after') { trailPts.unshift([ball.x, ball.y, ball.z]); if (trailPts.length > 14) trailPts.pop(); } else trailPts.length = 0;
-  trail.forEach((m, i) => { const p = trailPts[i * 2]; m.visible = !!p; if (p) m.position.set(p[0], p[1], p[2]); });
+  if ((S.phase === 'rally' || S.phase === 'after') && showBall) { trailPush(ball.x, ball.y, ball.z, dt); trailDraw(camera.position, S.superT > 0); } else if (RIB.n) trailReset();
   for (const p of Object.values(players)) {
     if (!p.mesh) continue;
     const g = p.mesh.g; g.position.set(p.x, 0, p.z); if (p.mesh.J.youArrow) { p.mesh.J.youArrow.position.y = 2.35 + Math.sin(performance.now() / 220) * .08; p.mesh.J.youArrow.visible = S.mode === 'match' && inMatch(); }
@@ -913,13 +924,19 @@ function draw(dt) {
 const approach = new THREE.Mesh(new THREE.RingGeometry(.92, 1, 40), new THREE.MeshBasicMaterial({ color: 0xf3f6fb, transparent: true, opacity: .7, depthWrite: false }));
 approach.rotation.x = -Math.PI / 2; approach.visible = false; scene.add(approach);
 // rendering quality: auto steps down on slow phones
-const QUAL = { high: { pr: Math.min(devicePixelRatio || 1, mobile ? 1.75 : 2), sh: mobile ? 1024 : 2048, shadows: true },
-  medium: { pr: Math.min(devicePixelRatio || 1, 1.25), sh: 1024, shadows: true }, low: { pr: 1, sh: 512, shadows: true } };
+// dyn: players and ball cast real-time shadows (high only). Medium and low draw the static shadows once and give
+// players and ball soft contact shadows instead, which removes the whole per-frame shadow pass (about a third of
+// the draw calls with realistic players) on laptops with integrated graphics and on phones.
+const QUAL = { high: { pr: Math.min(devicePixelRatio || 1, mobile ? 1.75 : 2), sh: mobile ? 1024 : 2048, shadows: true, dyn: true },
+  medium: { pr: Math.min(devicePixelRatio || 1, 1.25), sh: 1024, shadows: true, dyn: false }, low: { pr: 1, sh: 512, shadows: true, dyn: false } };
+function dynShadows() { return typeof qLevel === 'undefined' || !qLevel || !QUAL[qLevel] || QUAL[qLevel].dyn; }
 let qLevel = null, qFrames = 0, qTime = 0;
 function applyQuality(l) { if (qLevel === l || !QUAL[l]) return; qLevel = l; const q = QUAL[l];
   if (l === 'low' && settings.players !== 'classic' && typeof REAL !== 'undefined' && REAL.ready && store.get('classicNote', '') !== '1') { store.set('classicNote', '1');
     setTimeout(() => call('Classic players for smoother play', 'From the next match · change in Settings → Players', 3.5), 400); }
   renderer.setPixelRatio(q.pr); renderer.setSize(innerWidth, innerHeight, false); sun.castShadow = q.shadows;
+  renderer.shadowMap.autoUpdate = q.dyn; renderer.shadowMap.needsUpdate = true; ballMesh.castShadow = q.dyn;
+  for (const k in players) if (players[k].mesh) players[k].mesh.g.traverse(o => { if (o.isMesh && o.userData.caster) o.castShadow = q.dyn; });
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; if (typeof PROF !== "undefined" && PROF) PROF.mark.push([Math.round(performance.now()), "shadow-realloc " + l]); } sun.shadow.mapSize.set(q.sh, q.sh); }
 function autoQuality(dt) { if (settings.quality !== 'auto') return; qFrames++; qTime += dt;
   if (qTime > 3) { const fps = qFrames / qTime; qFrames = 0; qTime = 0; if (fps < 38 && S.phase === 'menu') applyQuality(qLevel === 'high' ? 'medium' : 'low'); } }   // settle quality on the menu; a change mid-match rebuilds the shadows (about 1 s on a laptop)

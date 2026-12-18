@@ -900,5 +900,6 @@ function applyQuality(l) { if (qLevel === l || !QUAL[l]) return; qLevel = l; con
   renderer.setPixelRatio(q.pr); renderer.setSize(innerWidth, innerHeight, false); sun.castShadow = q.shadows;
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } sun.shadow.mapSize.set(q.sh, q.sh); }
 function autoQuality(dt) { if (settings.quality !== 'auto') return; qFrames++; qTime += dt;
-  if (qTime > 3) { const fps = qFrames / qTime; qFrames = 0; qTime = 0; if (fps < 38 && S.phase !== 'rally') applyQuality(qLevel === 'high' ? 'medium' : 'low'); } }
-applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality);
+  if (qTime > 3) { const fps = qFrames / qTime; qFrames = 0; qTime = 0; if (fps < 38 && S.phase === 'menu') applyQuality(qLevel === 'high' ? 'medium' : 'low'); } }   // settle quality on the menu; a change mid-match rebuilds the shadows (about 1 s on a laptop)
+const weakGPU = (() => { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return /intel|hd graphics|uhd|mali|adreno|powervr|swiftshader/i.test(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch (x) { return false; } })();
+applyQuality(settings.quality === 'auto' ? (mobile || weakGPU ? 'medium' : 'high') : settings.quality);

@@ -29,7 +29,7 @@ function applySides() {
 applySides();
 // your attributes → physical numbers
 function me() { const a = career.attrs; return {
-  move: 5.1 + a.speed * .27, reach: 1.06 + a.reach * .055, drive: 11 + a.power * .35, powerDrive: 14 + a.power * .45,
+  move: 6.3 + a.speed * .3, reach: 1.06 + a.reach * .055, drive: 11 + a.power * .35, powerDrive: 14 + a.power * .45,
   scatter: .95 - a.control * .07, serveSpeed: 9 + a.serve * .45, serveScatter: .8 - a.serve * .06, smash: 17 + a.smash * .8, kick: a.smash >= 4 }; }
 function buildModels(ctx) {
   const looks = { Player: { look: career.look, num: career.num, marker: 0xff8a3d }, Partner: { look: PART[ctx.partner].look, num: PART[ctx.partner].look.num },
@@ -196,14 +196,14 @@ function shot(who, aim) {
       if (e < .25) tz = dir * rand(10.6, 12); else if (e < .55) tx = Math.sign(tx || 1) * rand(5.4, 6.2); else netErr = true; }
   } else {
     S.stats.yourShots++;
-    if (Q === 'perfect') { if (speed) speed *= 1.12; S.slowmo = /lob|drop|chiquita/.test(kind) ? 0 : .22; }   // soft-touch shots are slow already: slow-mo read as the ball freezing in the air
+    if (Q === 'perfect') { if (speed) speed *= 1.12; }   // no slow-motion mid-rally: it read as the game freezing   // soft-touch shots are slow already: slow-mo read as the ball freezing in the air
     if (Q === 'early') { tx -= Math.sign(p.x || 1) * (settings.controls !== 'classic' ? .7 : 1.3); if (speed) speed *= .86; if (grand() < .1) tx = Math.sign(tx || 1) * rand(5.4, 6); }   // pulled across the court, slower: easier for them to attack
     if (Q === 'late') { tx += Math.sign(tx || p.x || 1) * (settings.controls !== 'classic' ? .7 : 1.3); if (speed) speed *= .9;                                                      // pushed wide and weak
       if (grand() < .14) { if (grand() < .5) netErr = true; else tz = dir * rand(10.4, 11.5); } }
     S.humanAims.push(Math.sign(tx) || 0); if (S.humanAims.length > 6) S.humanAims.shift();
   }
   const isSuper = kind === 'superdrive' || kind === 'supersmash';
-  if (isSuper) { netErr = false; S.energy = 0; if (pro()) S.stamina = Math.max(0, S.stamina - .3); S.slowmo = .7; S.hitstop = .12; S.shake = .5; S.superT = 1.2;
+  if (isSuper) { netErr = false; S.energy = 0; if (pro()) S.stamina = Math.max(0, S.stamina - .3);  S.shake = .5; S.superT = 1.2;
     call('SUPER SHOT!', kind === 'supersmash' ? 'Smash por cuatro' : 'Rocket into the corner', 1.6); if (settings.voice === '1') speak('Super shot!'); sfx('cheer', 1); }
   else if (p.human && S.energy !== undefined) S.energy = Math.min(1, S.energy + (Q === 'perfect' ? .2 : Q === 'good' ? .09 : .03) * (S.stamina < .25 ? .5 : 1));
   if (!T) T = Math.hypot(tx - ball.x, tz - ball.z) / speed;
@@ -211,7 +211,7 @@ function shot(who, aim) {
   ball.spin = spin; ball.spinUsed = false;
   if (team === 'C' && tx != null) { const toYou = tx * players.Player.sideSign > 0; S.rally.toYou = (S.rally.toYou || 0) + (toYou ? 1 : 0); S.rally.toMate = (S.rally.toMate || 0) + (toYou ? 0 : 1); }
   S.lastKind = tagKind; shotTag(tagKind, team, p.human ? Q : null);
-  if (kind === 'smash' && !isSuper) { S.hitstop = p.human ? .07 : .04; S.shake = p.human ? .35 : .18; }
+  if (kind === 'smash' && !isSuper) { S.shake = p.human ? .3 : .15; }
   sfx(kind === 'smash' ? 'smash' : 'hit', kind === 'drop' ? .55 : 1);
   if (p.human) buzz(kind === 'smash' ? [20, 30, 40] : kind === 'drop' ? 14 : 28);
   replan();
@@ -222,7 +222,7 @@ function endRally(winner, reason, isFault) {
   const r = S.rally; if (!r.active) return; r.active = false;
   if (GS.mode === 'move') { stopSteer(); GS.mode = 'done'; }
   if (++DIAG.rallies === 3 || DIAG.rallies === 10) diagSend('auto after ' + DIAG.rallies + ' points');
-  S.outcome = { winner, reason, fault: !!isFault }; S.phase = 'after'; S.wait = 1.2; ring.visible = false; boxHL.visible = false;
+  S.outcome = { winner, reason, fault: !!isFault }; S.phase = 'after'; S.wait = .9; ring.visible = false; boxHL.visible = false;
 }
 const pointOther = reason => endRally(other(S.rally.lastHit), reason);
 const pointLast = reason => endRally(S.rally.lastHit, reason);
@@ -591,8 +591,10 @@ function afterRally() {
   call(o.reason, msg, 2.4); renderBoard(); speak(msg);
   if (S.stats.ptsWon + S.stats.ptsLost >= 3) $('legend').classList.add('gone');
   if (S.matchWinner) { S.phase = 'over'; S.wait = 2.6; return; }
-  S.phase = 'between'; S.wait = 1.4;
+  S.phase = 'between'; S.wait = 1.1;
 }
+// Build every shader before play: a shader built the first time an effect shows stalls the screen for up to 2 s.
+function warmShaders() { try { const hidden = []; scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } }); renderer.compile(scene, camera); hidden.forEach(o => o.visible = false); } catch (e) {} }
 function startMatch(ctx) {
   $('legend').classList.remove('gone');
   S.ctx = ctx; S.games = ctx.games; S.mode = 'match'; drillReset();
@@ -614,7 +616,7 @@ function startMatch(ctx) {
   $('chipP').style.background = career.look.shirt; $('chipC').style.background = ctx.opp.kit;
   $('round').hidden = !ctx.label; $('round').textContent = ctx.label || '';
   showScreen(null); $('hud').hidden = false; crowd(true);
-  newPoint(); setCamera(true); call(ctx.label || 'Quick match', (ctx.opp.full ? 'vs ' + ctx.opp.full.join(' & ') + ' · ' + ctx.opp.team + ' · ' : '') + 'First to ' + ctx.games + ' games', 2.6);
+  newPoint(); setCamera(true); warmShaders(); call(ctx.label || 'Quick match', (ctx.opp.full ? 'vs ' + ctx.opp.full.join(' & ') + ' · ' + ctx.opp.team + ' · ' : '') + 'First to ' + ctx.games + ' games', 2.6);
 }
 function togglePause() { if (!inMatch() || dialogOpen()) return; S.paused = !S.paused; $('pause').hidden = !S.paused;
   $('pauseNote').textContent = S.ctx && S.ctx.mode === 'career' ? 'Quitting a championship match counts as a loss.' : ''; }
@@ -685,13 +687,13 @@ function movePlayers(dt) {
       const k2 = input.keys, ar = !deskWalk; const kx = (ar && k2.has('arrowright') || k2.has('d') ? 1 : 0) - (ar && k2.has('arrowleft') || k2.has('a') ? 1 : 0);
       const kz = (ar && k2.has('arrowdown') || k2.has('s') ? 1 : 0) - (ar && k2.has('arrowup') || k2.has('w') ? 1 : 0);
       let ax = kx + input.mx, az = kz + input.mz; const m = Math.hypot(ax, az); if (m > 1) { ax /= m; az /= m; }
-      const ovx = p.vx, ovz = p.vz, a = Math.min(1, dt * ((ax || az) ? 18 : 24)); p.vx += (ax * speed - p.vx) * a; p.vz += (az * speed - p.vz) * a;
+      const ovx = p.vx, ovz = p.vz, a = Math.min(1, dt * ((ax || az) ? 28 : 34)); p.vx += (ax * speed - p.vx) * a; p.vz += (az * speed - p.vz) * a;
       if (settings.assist === '1' && S.hc && S.hc.ttc < .55 && legal('P') && !(isServeReturn() && receiverName() !== 'Player')) { const dx = S.hc.x - p.x, dz = S.hc.z - p.z, d = Math.hypot(dx, dz), want = reachNow() * .55;   // step into the ball
         if (d > want) { const pull = Math.min(speed * .7, (d - want) / Math.max(.12, S.hc.ttc)); p.vx += (dx / d * pull - p.vx) * .25; p.vz += (dz / d * pull - p.vz) * .25; } }
       if (Math.hypot(ovx - p.vx, ovz - p.vz) > 6 && (p.squeak = (p.squeak || 0) - 1) < 0) { sfx('squeak', .8); p.squeak = 25; }
     } else if (p.target) {
       const dx = p.target[0] - p.x, dz = p.target[1] - p.z, d = Math.hypot(dx, dz), sp = S.phase === 'rally' ? speed : 7;
-      const a = Math.min(1, dt * (p.human ? 12 : 9));                     // accelerate and brake instead of snapping
+      const a = Math.min(1, dt * (p.human ? 20 : 11));                     // accelerate and brake instead of snapping
       if (d > .05) { p.vx += (dx / d * Math.min(sp, d * 5) - p.vx) * a; p.vz += (dz / d * Math.min(sp, d * 5) - p.vz) * a; } else { p.vx *= 1 - a; p.vz *= 1 - a; }
     } else { p.vx *= .8; p.vz *= .8; }
     p.x = clamp(p.x + p.vx * dt, -COURT_X + .3, COURT_X - .3);
@@ -890,7 +892,7 @@ const approach = new THREE.Mesh(new THREE.RingGeometry(.92, 1, 40), new THREE.Me
 approach.rotation.x = -Math.PI / 2; approach.visible = false; scene.add(approach);
 // rendering quality: auto steps down on slow phones
 const QUAL = { high: { pr: Math.min(devicePixelRatio || 1, mobile ? 1.75 : 2), sh: mobile ? 1024 : 2048, shadows: true },
-  medium: { pr: Math.min(devicePixelRatio || 1, 1.25), sh: 1024, shadows: true }, low: { pr: 1, sh: 512, shadows: false } };
+  medium: { pr: Math.min(devicePixelRatio || 1, 1.25), sh: 1024, shadows: true }, low: { pr: 1, sh: 512, shadows: true } };
 let qLevel = null, qFrames = 0, qTime = 0;
 function applyQuality(l) { if (qLevel === l || !QUAL[l]) return; qLevel = l; const q = QUAL[l];
   if (l === 'low' && settings.players !== 'classic' && typeof REAL !== 'undefined' && REAL.ready && store.get('classicNote', '') !== '1') { store.set('classicNote', '1');
@@ -898,5 +900,5 @@ function applyQuality(l) { if (qLevel === l || !QUAL[l]) return; qLevel = l; con
   renderer.setPixelRatio(q.pr); renderer.setSize(innerWidth, innerHeight, false); sun.castShadow = q.shadows;
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } sun.shadow.mapSize.set(q.sh, q.sh); }
 function autoQuality(dt) { if (settings.quality !== 'auto') return; qFrames++; qTime += dt;
-  if (qTime > 3) { const fps = qFrames / qTime; qFrames = 0; qTime = 0; if (fps < 38) applyQuality(qLevel === 'high' ? 'medium' : 'low'); } }
+  if (qTime > 3) { const fps = qFrames / qTime; qFrames = 0; qTime = 0; if (fps < 38 && S.phase !== 'rally') applyQuality(qLevel === 'high' ? 'medium' : 'low'); } }
 applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality);

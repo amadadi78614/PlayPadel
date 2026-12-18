@@ -33,7 +33,7 @@ function startDrill(id) {
   S.mode = 'drill'; S.ctx = { mode: 'drill', partner: career.partner, opp: menuOpp, games: 0, label: 'Training · ' + d.name };
   S.lvl = { time: .82, ring: settings.ring === '1', auto: settings.auto === '1' || stick() };
   Object.assign(S, { pP: 0, pC: 0, gP: 0, gC: 0, tie: false, matchWinner: null, paused: false, stats: newStats() });
-  applySides(); buildModels(S.ctx);
+  applySides(); buildModels(S.ctx); if (typeof warmShaders === 'function') setTimeout(warmShaders, 0);
   for (const [k, p] of Object.entries(players)) if (k !== 'Player') { p.mesh.g.visible = false; p.x = 0; p.z = -30; }
   D = { id, ball: 0, score: 0, results: [], glassHit: false, zone: d.zone };
   machine.visible = id !== 'serve';

@@ -266,7 +266,7 @@ $('btnStart').addEventListener('click', () => { audio(); if (pendingCtx) startMa
 // menu scene: your team and a sparring pair on court behind the menus
 function rebuildMenuScene() { drillReset(); S.mode = 'match'; buildModels({ partner: career.partner, opp: menuOpp }); for (const p of Object.values(players)) { p.x = p.home[0]; p.z = p.home[1]; } }
 const menuOpp = makeOpp([.3, .5]);
-function realArrived() { if (S.phase === 'menu') rebuildMenuScene(); if (!$('player').hidden) { renderLook(); rebuildPreview(); } }
+function realArrived() { if (S.phase === 'menu') { rebuildMenuScene(); setTimeout(warmShaders, 0); } if (!$('player').hidden) { renderLook(); rebuildPreview(); } }
 setTimeout(() => loadRealPlayers(realArrived), 1200);
 
 // ------------------------------------------------------------------ wiring

@@ -131,21 +131,22 @@ function shot(who, aim) {
     if (aim.kind === 'pro' && aim.shot === 'super') kind = overhead ? 'supersmash' : 'superdrive';
     else if (aim.kind === 'pro') kind = aim.shot === 'lob' ? 'lob'
       : aim.shot === 'drop' ? (overhead ? 'bandeja' : Math.abs(p.z) < 5.5 ? 'drop' : 'chiquita')
-      : aim.shot === 'smash' ? (overhead ? (az < 7.8 ? 'smash' : 'vibora') : 'power')
+      : aim.shot === 'smash' ? (overhead ? (az < SMASH_Z ? 'smash' : 'vibora') : 'power')
       : overhead ? (Math.abs(aim.x) > .6 ? 'vibora' : 'bandeja') : aim.power > .6 ? 'power' : 'drive';
     else if (aim.kind === 'lob') kind = 'lob';
     else if (aim.kind === 'tap') kind = overhead ? 'bandeja' : 'drive';
-    else if (aim.kind === 'flick') kind = overhead ? (Math.abs(aim.x) > .5 ? 'vibora' : aim.power >= .72 && az < 7.8 ? 'smash' : 'bandeja')   // high ball: angled = víbora, straight hard = smash, straight = bandeja
+    else if (aim.kind === 'flick') kind = overhead ? (Math.abs(aim.x) > .5 ? 'vibora' : aim.power >= .72 && az < SMASH_Z ? 'smash' : 'bandeja')   // high ball: angled = víbora, straight hard = smash, straight = bandeja
       : aim.touch ? (Math.abs(p.z) < 5.5 ? 'drop' : 'chiquita') : aim.power >= .72 ? 'power' : 'drive';
     else if (aim.kind === 'side') kind = overhead ? 'vibora' : Math.abs(p.z) < 5.5 ? 'drop' : 'chiquita';
     else if (aim.kind === 'drop') kind = Math.abs(p.z) > 5.5 && !overhead ? 'chiquita' : 'drop';   // from the back a soft ball is a chiquita
-    else if (overhead) kind = aim.power > .45 && az < 7.8 ? 'smash' : Math.abs(aim.x) > .55 ? 'vibora' : 'bandeja';
+    else if (overhead) kind = aim.power > .45 && az < SMASH_Z ? 'smash' : Math.abs(aim.x) > .55 ? 'vibora' : 'bandeja';
     else kind = aim.power > .55 ? 'power' : 'drive';
   } else {
     var loose = S.prevShot && S.prevShot.who === 'Player' && /early|late/.test(S.lastHumanQ || '');
     const oppAtNet = opp.some(q => Math.abs(q.z) < 5.5), oppDeep = opp.every(q => Math.abs(q.z) > 7);
     const atk = A.style === 'attacker' ? 1.35 : A.style === 'defender' ? .6 : 1, def = A.style === 'defender' ? 1.5 : 1;
-    if (overhead) { const r = grand();
+    if (S.forceKind) { kind = S.forceKind; S.forceKind = null; }   // tests only
+    else if (overhead) { const r = grand();
       kind = nearNet && ball.y > 2 && r < .5 * atk ? 'smash' : r < .5 + .2 * atk ? (grand() < .35 * atk ? 'vibora' : 'bandeja') : r < .9 ? 'bandeja' : 'lob'; }
     else if (oppDeep && nearNet && grand() < .28 * atk) kind = 'drop';
     else if (oppAtNet && Math.abs(p.z) > 6 && grand() < .22 * def) kind = 'chiquita';
@@ -172,7 +173,7 @@ function shot(who, aim) {
   let tz, T, speed, spin = null, netErr = false, tagKind = kind;
   const power = p.human ? aim.power : rand(.5, 1), pw = p.human ? 1 : A.power;
   switch (kind) {
-    case 'lob': tz = dir * rand(8.2, 9.3); T = rand(1.9, 2.3); break;
+    case 'lob': tz = dir * rand(8.6, 9.5); T = rand(2.05, 2.4); break;   // high and deep: drops below smash height behind the service line
     case 'drop': tz = dir * rand(1.1, 2.6); T = clamp(.55 + az * .07, .7, 1.3); spin = 'drop'; tx *= .6;
       if (az > 6.5 && grand() < (p.human ? .45 - career.attrs.control * .03 : .25)) netErr = true;
       if (p.human) S.stats.drops++; break;
@@ -669,7 +670,9 @@ function plan() {
 function teammate(k) { return players[{ Player: 'Partner', Partner: 'Player', 'CPU Left': 'CPU Right', 'CPU Right': 'CPU Left' }[k]]; }
 function shadeFor(p) { if (p.team !== 'C' || !S.humanAims.length) return 0; return S.humanAims.reduce((a, b) => a + b, 0) / S.humanAims.length * .5; }  // CPUs lean towards your favourite side
 function reachNow() { return me().reach + (settings.assist === '1' ? .1 : 0); }
-const LEAD = .1;      // press this long before the ball reaches you for a perfect hit
+const LEAD = .1;
+const BACKPEDAL = .6;
+const SMASH_Z = 6.6;   // a full smash only from in front of the service line; further back it is a bandeja or víbora   // share of full speed when running back towards your own glass      // press this long before the ball reaches you for a perfect hit
 function computeHumanContact() {
   const r = S.rally, P = players.Player;
   if (!(r.active && r.lastHit === 'C' && S.phase === 'rally') || (isServeReturn() && receiverName() !== 'Player')) { S.hc = null; return; }
@@ -694,12 +697,13 @@ function movePlayers(dt) {
       const k2 = input.keys, ar = !deskWalk; const kx = (ar && k2.has('arrowright') || k2.has('d') ? 1 : 0) - (ar && k2.has('arrowleft') || k2.has('a') ? 1 : 0);
       const kz = (ar && k2.has('arrowdown') || k2.has('s') ? 1 : 0) - (ar && k2.has('arrowup') || k2.has('w') ? 1 : 0);
       let ax = kx + input.mx, az = kz + input.mz; const m = Math.hypot(ax, az); if (m > 1) { ax /= m; az /= m; }
+      if (az * (p.team === 'P' ? 1 : -1) > 0) az *= BACKPEDAL;   // running backwards is slower than running forwards
       const ovx = p.vx, ovz = p.vz, a = Math.min(1, dt * ((ax || az) ? 28 : 34)); p.vx += (ax * speed - p.vx) * a; p.vz += (az * speed - p.vz) * a;
-      if (settings.assist === '1' && S.hc && S.hc.ttc < .55 && legal('P') && !(isServeReturn() && receiverName() !== 'Player')) { const dx = S.hc.x - p.x, dz = S.hc.z - p.z, d = Math.hypot(dx, dz), want = reachNow() * .55;   // step into the ball
+      if (settings.assist === '1' && S.hc && S.hc.ttc < .55 && legal('P') && !(isServeReturn() && receiverName() !== 'Player') && !(S.hc.type === 'over' && (S.hc.z - p.z) * (p.team === 'P' ? 1 : -1) > .3)) { const dx = S.hc.x - p.x, dz = S.hc.z - p.z, d = Math.hypot(dx, dz), want = reachNow() * .55;   // step into the ball
         if (d > want) { const pull = Math.min(speed * .7, (d - want) / Math.max(.12, S.hc.ttc)); p.vx += (dx / d * pull - p.vx) * .25; p.vz += (dz / d * pull - p.vz) * .25; } }
       if (Math.hypot(ovx - p.vx, ovz - p.vz) > 6 && (p.squeak = (p.squeak || 0) - 1) < 0) { sfx('squeak', .8); p.squeak = 25; }
     } else if (p.target) {
-      const dx = p.target[0] - p.x, dz = p.target[1] - p.z, d = Math.hypot(dx, dz), sp = S.phase === 'rally' ? speed : 7;
+      const dx = p.target[0] - p.x, dz = p.target[1] - p.z, d = Math.hypot(dx, dz), back = dz * (p.team === 'P' ? 1 : -1) > 0 ? BACKPEDAL + (1 - BACKPEDAL) * Math.abs(dx) / Math.max(d, 1e-3) : 1, sp = (S.phase === 'rally' ? speed : 7) * back;
       const a = Math.min(1, dt * (p.human ? 20 : 11));                     // accelerate and brake instead of snapping
       if (d > .05) { p.vx += (dx / d * Math.min(sp, d * 5) - p.vx) * a; p.vz += (dz / d * Math.min(sp, d * 5) - p.vz) * a; } else { p.vx *= 1 - a; p.vz *= 1 - a; }
     } else { p.vx *= .8; p.vz *= .8; }

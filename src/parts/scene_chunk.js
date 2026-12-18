@@ -129,10 +129,10 @@ function canvasTex(w, h, draw, repeat) {
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x0c1526, roughness: 1 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
 // court turf
-const COURT_COLOURS = { blue: ['#1f5fcf', 0x173f86], green: ['#2f8a4e', 0x1d5a33], grey: ['#6c7480', 0x434954] };
+const COURT_COLOURS = { blue: ['#0b45d1', 0x0a1f4d], green: ['#117a3e', 0x0b3a22], grey: ['#5b6472', 0x2a2f37] };
 const makeTurf = hex => canvasTex(256, 256, (g, w, h) => {
   g.fillStyle = hex; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 9000; i++) { g.fillStyle = Math.random() < .5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,40,.08)'; g.fillRect(Math.random() * w, Math.random() * h, 1, 2); }
+  for (let i = 0; i < 7000; i++) { g.fillStyle = Math.random() < .5 ? 'rgba(0,10,60,.10)' : 'rgba(40,110,255,.06)'; g.fillRect(Math.random() * w, Math.random() * h, 1, 2); }   // fine turf grain, no pale flecks
 }, [6, 12]);
 const turf = makeTurf((COURT_COLOURS[settings.court] || COURT_COLOURS.blue)[0]);
 const court = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X * 2, COURT_Z * 2), new THREE.MeshStandardMaterial({ map: turf, roughness: .95 }));

@@ -2264,15 +2264,26 @@ const STEP = 1 / 120;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(MAX_CATCHUP, (now - last) / 1000); last = now;
-  if (PROF) { const t0 = performance.now(), pr0 = renderer.info.programs ? renderer.info.programs.length : 0; stepFrame(dt); const t1 = performance.now(); draw(dt); const t2 = performance.now(); renderer.render(scene, camera); const t3 = performance.now(); drawPreview(dt); const t4 = performance.now();
-    const gap = now - PROF.prev; PROF.prev = now; const pr1 = renderer.info.programs ? renderer.info.programs.length : 0;
-    if (gap > 60 || t4 - t0 > 30) PROF.slow.push({ at: Math.round(now), gap: Math.round(gap), logic: Math.round(t1 - t0), draw: Math.round(t2 - t1), render: Math.round(t3 - t2), preview: Math.round(t4 - t3), newShaders: pr1 - pr0, phase: S.phase, calls: renderer.info.render.calls });
-    if (PROF.slow.length > 400) PROF.slow.shift(); return; }
+  if (PROF) { const t0 = performance.now(), pr0 = renderer.info.programs ? renderer.info.programs.length : 0; stepFrame(dt); const t1 = performance.now(); draw(dt); const t2 = performance.now(); renderer.render(scene, camera); const t3 = performance.now(); drawPreview(dt);
+    const gap = now - PROF.prev; PROF.prev = now; const pr1 = renderer.info.programs ? renderer.info.programs.length : 0, i = PROF.n++ % PROF.N, vis = document.visibilityState === 'visible';
+    PROF.gap[i] = gap; PROF.sim[i] = t1 - t0; PROF.anim[i] = t2 - t1; PROF.sub[i] = t3 - t2; PROF.vis[i] = vis ? 1 : 0; PROF.play[i] = inMatch() ? 1 : 0;
+    if (pr1 !== pr0) PROF.mark.push([Math.round(now), 'shaders+' + (pr1 - pr0)]); if (S.slowmo > 0 || S.hitstop > 0) PROF.mark.push([Math.round(now), 'timescale']);
+    if (gap > 60 || t3 - t0 > 30) PROF.slow.push({ at: Math.round(now), gap: Math.round(gap), logic: Math.round(t1 - t0), draw: Math.round(t2 - t1), render: Math.round(t3 - t2), newShaders: pr1 - pr0, phase: S.phase, vis });
+    if (PROF.slow.length > 400) PROF.slow.shift(); if (PROF.mark.length > 400) PROF.mark.shift(); return; }
   stepFrame(dt);
   draw(dt); renderer.render(scene, camera); drawPreview(dt);
 }
 // ?prof in the address: record slow frames and what they spent time on (testing only, off by default)
-const PROF = /[?&]prof\b/.test(location.search) ? (window.__prof = { prev: performance.now(), slow: [] }) : null;
+const PROF = /[?&]prof\b/.test(location.search) ? (window.__prof = { prev: performance.now(), slow: [], mark: [], n: 0, N: 7200,
+  gap: new Float32Array(7200), sim: new Float32Array(7200), anim: new Float32Array(7200), sub: new Float32Array(7200), vis: new Uint8Array(7200), play: new Uint8Array(7200),
+  reset() { this.n = 0; this.slow.length = 0; this.mark.length = 0; this.prev = performance.now(); },
+  // frame-interval report for visible in-match frames; hidden-tab gaps reported separately
+  report() { const n = Math.min(this.n, this.N), g = [], seg = { sim: [], anim: [], sub: [] }; let hidden = 0, ms = 0;
+    for (let k = 0; k < n; k++) { if (!this.play[k]) continue; if (!this.vis[k]) { hidden = Math.max(hidden, this.gap[k]); continue; } g.push(this.gap[k]); ms += this.gap[k]; seg.sim.push(this.sim[k]); seg.anim.push(this.anim[k]); seg.sub.push(this.sub[k]); }
+    const q = (a, p) => { if (!a.length) return 0; const b = Float32Array.from(a).sort(); return +b[Math.min(b.length - 1, Math.floor(p * b.length))].toFixed(1); }, mins = ms / 60000 || 1;
+    return { frames: g.length, activeMinutes: +mins.toFixed(2), p50: q(g, .5), p95: q(g, .95), p99: q(g, .99), max: q(g, 1), over50PerMin: +(g.filter(x => x > 50).length / mins).toFixed(1), over100PerMin: +(g.filter(x => x > 100).length / mins).toFixed(1), over400PerMin: +(g.filter(x => x > 400).length / mins).toFixed(1),
+      longestHiddenGap: Math.round(hidden), simP95: q(seg.sim, .95), animP95: q(seg.anim, .95), submitP95: q(seg.sub, .95), markers: this.mark.slice(-20) }; } }) : null;
+if (PROF) document.addEventListener('visibilitychange', () => PROF.mark.push([Math.round(performance.now()), 'visibility:' + document.visibilityState]));
 // One frame of game time. Hitstop and slow-motion are short effects measured in real
 // seconds: they tick down exactly once per frame, only while a match is running, and
 // can never go negative or NaN (a commented-out decrement once left the game at 4% speed).
@@ -2375,7 +2386,7 @@ function applyQuality(l) { if (qLevel === l || !QUAL[l]) return; qLevel = l; con
   if (l === 'low' && settings.players !== 'classic' && typeof REAL !== 'undefined' && REAL.ready && store.get('classicNote', '') !== '1') { store.set('classicNote', '1');
     setTimeout(() => call('Classic players for smoother play', 'From the next match · change in Settings → Players', 3.5), 400); }
   renderer.setPixelRatio(q.pr); renderer.setSize(innerWidth, innerHeight, false); sun.castShadow = q.shadows;
-  if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } sun.shadow.mapSize.set(q.sh, q.sh); }
+  if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; if (typeof PROF !== "undefined" && PROF) PROF.mark.push([Math.round(performance.now()), "shadow-realloc " + l]); } sun.shadow.mapSize.set(q.sh, q.sh); }
 function autoQuality(dt) { if (settings.quality !== 'auto') return; qFrames++; qTime += dt;
   if (qTime > 3) { const fps = qFrames / qTime; qFrames = 0; qTime = 0; if (fps < 38 && S.phase === 'menu') applyQuality(qLevel === 'high' ? 'medium' : 'low'); } }   // settle quality on the menu; a change mid-match rebuilds the shadows (about 1 s on a laptop)
 const weakGPU = (() => { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return /intel|hd graphics|uhd|mali|adreno|powervr|swiftshader/i.test(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch (x) { return false; } })();
@@ -2549,7 +2560,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '6be39b4', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = 'bf56549', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

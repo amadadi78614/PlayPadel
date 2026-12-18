@@ -180,7 +180,12 @@ function shot(who, aim) {
   let tz, T, speed, spin = null, netErr = false, tagKind = kind;
   const power = p.human ? aim.power : rand(.5, 1), pw = p.human ? 1 : A.power;
   switch (kind) {
-    case 'lob': tz = dir * rand(8.6, 9.5); T = rand(2.05, 2.4); break;   // high and deep: drops below smash height behind the service line
+    case 'lob': { // A good lob goes high and deep (lands near the glass): the net players can only retreat for a bandeja or
+      // víbora, or let it bounce. A poor lob lands short and lower: that is the one you can punish with a smash.
+      const good = p.human ? (Q === 'perfect' ? .95 : Q === 'good' ? .75 : .35) : clamp(1 - A.err * 3, .35, .9);
+      S.lobDeep = grand() < good;
+      if (S.lobDeep) { tz = dir * rand(8.7, 9.5); T = rand(2.25, 2.55); } else { tz = dir * rand(6.4, 8.0); T = rand(1.7, 2.0); }
+      break; }
     case 'drop': tz = dir * rand(1.1, 2.6); T = clamp(.55 + az * .07, .7, 1.3); spin = 'drop'; tx *= .6;
       if (az > 6.5 && grand() < (p.human ? .45 - career.attrs.control * .03 : .25)) netErr = true;
       if (p.human) S.stats.drops++; break;
@@ -284,8 +289,12 @@ function canHit(who) {
   if (isServeReturn() && who !== receiverName()) return false;
   return offFloor();
 }
-function inReach(p, reach) { const dx = ball.x - p.x, dz = ball.z - p.z; return dx * dx + dz * dz < reach * reach && ball.y < maxContactY(p.z); }
-const maxContactY = z => Math.abs(z) < 7 ? 3.2 : 2.8;       // players jump for high balls
+function inReach(p, reach) { const dx = ball.x - p.x, dz = ball.z - p.z; return dx * dx + dz * dz < reach * reach && ball.y < maxContactY(p.z) && !overPast(p, ball.z, ball.y); }
+const maxContactY = z => Math.abs(z) < 5 ? 3.1 : 2.75;      // a jump near the net reaches higher than a retreating overhead
+// An overhead needs you under or behind the ball: a lob already past you (over your head, towards your own
+// glass) cannot be smashed. You have to turn, let it bounce and play it off the glass.
+const OVER_BEHIND = .35;
+const overPast = (p, bz, by) => by > 1.6 && (bz - p.z) * (p.team === 'P' ? 1 : -1) > OVER_BEHIND;
 
 // ------------------------------------------------------------------ scoring
 const CALLS = ['0', '15', '30', '40'];
@@ -671,7 +680,13 @@ function plan() {
       p.target = [p.home[0] * .9 + shadeFor(p), p.formZ];
     } else p.target = [p.home[0] + shadeFor(p), s * 8];
   }
-  ring.visible = !!(S.lvl.ring && bounceP && sideOf(bounceP.z) === 'P' && incoming === 'P');
+  const lobIn = S.lastKind === 'lob' && incoming === 'P' && bounceP && sideOf(bounceP.z) === 'P';
+  ring.visible = !!(bounceP && sideOf(bounceP.z) === 'P' && incoming === 'P' && (S.lvl.ring || lobIn));
+  // lobs: a bigger landing ring, orange for a deep lob (get back, let it bounce), green for a short one (smash it)
+  ring.material.color.setHex(lobIn && S.lobDeep ? 0xff9f43 : 0xd8f23a); ring.scale.setScalar(lobIn ? 1.9 : 1);
+  if (lobIn && S.rally.lobCalled !== S.rally.shots) { S.rally.lobCalled = S.rally.shots; const el = $('shotTag');
+    if (el && settings.calls !== '0') { el.textContent = S.lobDeep ? 'Deep lob · get back, let it bounce' : 'Short lob · smash it!'; el.style.color = S.lobDeep ? '#ff9f43' : 'var(--ball)';
+      el.classList.add('show'); clearTimeout(shotTag.t); shotTag.t = setTimeout(() => el.classList.remove('show'), 1300); } }
   if (ring.visible) ring.position.set(bounceP.x, .008, bounceP.z);
 }
 function teammate(k) { return players[{ Player: 'Partner', Partner: 'Player', 'CPU Left': 'CPU Right', 'CPU Right': 'CPU Left' }[k]]; }
@@ -679,7 +694,7 @@ function shadeFor(p) { if (p.team !== 'C' || !S.humanAims.length) return 0; retu
 function reachNow() { return me().reach + (settings.assist === '1' ? .1 : 0); }
 const LEAD = .1;
 const BACKPEDAL = .6;
-const SMASH_Z = 6.6;   // a full smash only from in front of the service line; further back it is a bandeja or víbora   // share of full speed when running back towards your own glass      // press this long before the ball reaches you for a perfect hit
+const SMASH_Z = 5.8;   // a full smash only from in front of the service line; further back it is a bandeja or víbora   // share of full speed when running back towards your own glass      // press this long before the ball reaches you for a perfect hit
 function computeHumanContact() {
   const r = S.rally, P = players.Player;
   if (!(r.active && r.lastHit === 'C' && S.phase === 'rally') || (isServeReturn() && receiverName() !== 'Player')) { S.hc = null; return; }
@@ -687,7 +702,7 @@ function computeHumanContact() {
   for (let t = 0; t < 1.2; t += 1 / 60) { evs.length = 0; stepBall(b, 1 / 60, evs); for (let i = 0; i < evs.length; i++) if (evs[i].t === 'floor' && sideOf(b.z) === 'P') bounced++;
     if (bounced >= 2) break;
     if (sideOf(b.z) !== 'P' || (r.serveState === 1 && bounced === 0)) continue;
-    if (b.y > maxContactY(b.z)) continue;
+    if (b.y > maxContactY(b.z) || overPast(P, b.z, b.y)) continue;
     const dx = b.x - Px, dz = b.z - Pz, d = Math.sqrt(dx * dx + dz * dz);
     if (!best || d < bd) { best = true; bt = t; bd = d; bx = b.x; bz = b.z; by = b.y; } else if (bd < reach && d > bd + .05) break; }
   if (!(best && bd < reach + .35)) { S.hc = null; return; }
@@ -747,7 +762,7 @@ function aiPreSwing() {
     if (sideOf(b.z) !== team || (r.serveState === 1 && bounced === 0) || b.y > maxContactY(b.z)) continue;
     if (bounced === 1 && b.y < .14) continue;
     let best = null;
-    for (const k of ks) { const q = players[k], reach = q.human ? reachNow() : q.ai.reach, d = Math.hypot(b.x - q.x, b.z - q.z);
+    for (const k of ks) { const q = players[k], reach = q.human ? reachNow() : q.ai.reach, d = Math.hypot(b.x - q.x, b.z - q.z); if (overPast(q, b.z, b.y)) continue;
       if (isServeReturn() && k !== receiverName()) continue;
       if (d < reach && (!best || d < best.d)) best = { k, d }; }
     if (best) hit = { k: best.k, t, x: b.x, y: b.y }; }
@@ -797,9 +812,13 @@ function setCamera(snap) {
     const lx = S.phase === 'rally' ? px * .45 + ball.x * .25 : px * .4;
     if (portrait) { const lxp = px * .6 + (S.phase === 'rally' ? ball.x * .15 : 0); camPos.set(px, 6.6, pz + 7.6); camLook.set(lxp, 0, pz - 5); }   // narrow screen: stay right behind you
     else { camPos.set(px * .8 + .6, 4.0, pz + 6.0); camLook.set(lx + .3, -.2, pz - 9); }
+    if (S.phase === 'rally' && S.lastKind === 'lob' && S.rally.lastHit === 'C') {        // lob coming at you: pull back past the glass so its landing spot is on screen
+      camPos.set(px * .5, portrait ? 7.2 : 5.4, Math.max(pz + 6, portrait ? 15 : 13.6)); camLook.set(px * .4, .3, Math.min(pz - 2, 3)); }
     camera.fov = portrait ? 76 : 62; camera.updateProjectionMatrix(); }
   else if (settings.cam === 'high') { camPos.set(bx, portrait ? 21 : 17, portrait ? 15 : 13.5); camLook.set(bx * .6, 0, -.8); }
   else if (S.phase === 'menu') { const t = performance.now() / 9000; camPos.set(Math.sin(t) * 13, 5.5, Math.cos(t) * 13); camLook.set(0, .8, 0); }
+  else if (S.phase === 'rally' && S.lastKind === 'lob' && S.rally.lastHit === 'C') {   // a lob coming at you: rise and pull back so you can see where it will land
+    camPos.set(bx, portrait ? 9.6 : 7.8, portrait ? 21 : 19); camLook.set(bx * .5, .2, 1.4); }
   else { camPos.set(bx, portrait ? 8.2 : 6.4, portrait ? 19 : 16.8); camLook.set(bx * .5, .4, -2.2); }
   if (snap) { camera.position.copy(camPos); camLookS.copy(camLook); }
 }

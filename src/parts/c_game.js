@@ -594,7 +594,11 @@ function afterRally() {
   S.phase = 'between'; S.wait = 1.1;
 }
 // Build every shader before play: a shader built the first time an effect shows stalls the screen for up to 2 s.
-function warmShaders() { try { const hidden = []; scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } }); renderer.compile(scene, camera);
+// See-through two-sided materials (glass, flashes, rings) are otherwise drawn twice a frame with a
+// back/front flip that marks them changed each time: 28 material rebuilds a frame and ~13 MB/s of
+// garbage, which showed up as stutters. One pass looks the same for these thin planes.
+function singlePassTransparents() { scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { if (m.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true; }); }); }
+function warmShaders() { try { singlePassTransparents(); const hidden = []; scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } }); renderer.compile(scene, camera);
   // one hidden draw into a tiny offscreen target also builds the shadow-pass shaders (compile() does not)
   const rt = warmShaders.rt || (warmShaders.rt = new THREE.WebGLRenderTarget(16, 16)); renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
   hidden.forEach(o => o.visible = false); } catch (e) { renderer.setRenderTarget(null); } }

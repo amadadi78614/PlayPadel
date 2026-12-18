@@ -134,10 +134,24 @@
 </div>
 
 <!-- SETTINGS -->
+<div class="overlay" id="racket" hidden>
+  <div class="card">
+    <div class="topbar"><button class="back" id="racketBack">← Settings</button></div>
+    <p class="eyebrow">Beta</p><h2 class="h2">Phone racket</h2>
+    <p class="sub">Play on this screen and swing your phone like a racket. Your player moves by itself; you time the swing.</p>
+    <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:10px 0">
+      <div id="racketQR" style="width:150px;height:150px;background:#fff;border-radius:10px;padding:4px" aria-label="QR code to open the racket page"></div>
+      <div><div class="sub">Scan the code, or open</div><b id="racketUrl" style="word-break:break-all"></b><div class="sub" style="margin-top:8px">Code</div><div id="racketCode" style="font:800 40px/1 var(--display,system-ui);letter-spacing:.1em"></div></div>
+    </div>
+    <p id="racketStatus" class="sub" role="status" aria-live="polite"></p>
+    <p class="sub" style="font-size:12px;opacity:.7">Swing across your body to aim left or right, harder for more pace. Hold LOB or SOFT on the phone for those shots. Strap or hold the phone firmly.</p>
+  </div>
+</div>
 <div class="overlay" id="settings" hidden>
   <div class="card">
     <div class="topbar"><button class="back" data-go="home">← Home</button></div>
     <p class="eyebrow">Game</p><h2 class="h2">Settings</h2>
+    <button class="btn ghost" id="btnRacket" style="margin:6px 0 10px">📱 Use your phone as the racket (beta)</button>
     <div class="opts">
       <span class="lab">Controls</span><div class="seg" id="optControls" data-key="controls"><button data-v="stick">Simple (swipe)</button><button data-v="pro">Console</button><button data-v="classic">Classic</button></div>
       <span class="lab">Court colour</span><div class="seg" id="optCourt" data-key="court"><button data-v="blue">Blue</button><button data-v="green">Green</button><button data-v="grey">Grey</button></div>

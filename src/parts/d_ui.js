@@ -84,7 +84,7 @@ function finishMatch(forfeit) {
 function gainXp(xp) { addWeekXp(xp); career.xp += xp; let ups = 0;
   while (career.xp >= xpNeed(career.level) && career.level < 40) { career.xp -= xpNeed(career.level); career.level++; career.sp += 2; ups++; } return ups; }
 // ------------------------------------------------------------------ screens
-const SCREENS = ['home', 'challenges', 'champs', 'bracketView', 'player', 'partners', 'quick', 'toss', 'pause', 'result', 'training', 'leaders', 'settings', 'feedback'];
+const SCREENS = ['home', 'challenges', 'champs', 'bracketView', 'player', 'partners', 'quick', 'toss', 'pause', 'result', 'training', 'leaders', 'settings', 'feedback', 'racket'];
 function showScreen(id) {
   SCREENS.forEach(s => { $(s).hidden = s !== id; });
   if (id) { S.phase = 'menu'; S.paused = false; $('hud').hidden = true; if (id !== 'pause') crowd(false); }
@@ -312,7 +312,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && inM
 initPreview(); goHome(); requestAnimationFrame(frame); initCloud(); renderOnlineBits(); onlineInit();
 
 // test hook (state + fast-forward for automated checks)
-window.__padel = { camera, startDrill, D: () => D, S, ball, players, get career() { return career; }, settings, input, awardPoint, scoreText, makeOpp, showToss, startMatch, enterTier,
+window.__padel = { get RACKET() { return RACKET; }, racketSwing: p => racketSwing(p), camera, startDrill, D: () => D, S, ball, players, get career() { return career; }, settings, input, awardPoint, scoreText, makeOpp, showToss, startMatch, enterTier,
   advance(sec, cb) { for (let t = 0; t < sec; t += 1 / 60) { if (cb) cb(); update(1 / 60, 1 / 60); } },
   // drives the real per-frame path (stepFrame), unlike advance(), at a chosen frame rate
   frames(sec, fps, cb) { const d = 1 / (fps || 60); for (let t = 0; t < sec; t += d) { if (cb && cb() === false) break; stepFrame(d); } },

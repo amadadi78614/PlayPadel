@@ -478,10 +478,24 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
 </div>
 
 <!-- SETTINGS -->
+<div class="overlay" id="racket" hidden>
+  <div class="card">
+    <div class="topbar"><button class="back" id="racketBack">← Settings</button></div>
+    <p class="eyebrow">Beta</p><h2 class="h2">Phone racket</h2>
+    <p class="sub">Play on this screen and swing your phone like a racket. Your player moves by itself; you time the swing.</p>
+    <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:10px 0">
+      <div id="racketQR" style="width:150px;height:150px;background:#fff;border-radius:10px;padding:4px" aria-label="QR code to open the racket page"></div>
+      <div><div class="sub">Scan the code, or open</div><b id="racketUrl" style="word-break:break-all"></b><div class="sub" style="margin-top:8px">Code</div><div id="racketCode" style="font:800 40px/1 var(--display,system-ui);letter-spacing:.1em"></div></div>
+    </div>
+    <p id="racketStatus" class="sub" role="status" aria-live="polite"></p>
+    <p class="sub" style="font-size:12px;opacity:.7">Swing across your body to aim left or right, harder for more pace. Hold LOB or SOFT on the phone for those shots. Strap or hold the phone firmly.</p>
+  </div>
+</div>
 <div class="overlay" id="settings" hidden>
   <div class="card">
     <div class="topbar"><button class="back" data-go="home">← Home</button></div>
     <p class="eyebrow">Game</p><h2 class="h2">Settings</h2>
+    <button class="btn ghost" id="btnRacket" style="margin:6px 0 10px">📱 Use your phone as the racket (beta)</button>
     <div class="opts">
       <span class="lab">Controls</span><div class="seg" id="optControls" data-key="controls"><button data-v="stick">Simple (swipe)</button><button data-v="pro">Console</button><button data-v="classic">Classic</button></div>
       <span class="lab">Court colour</span><div class="seg" id="optCourt" data-key="court"><button data-v="blue">Blue</button><button data-v="green">Green</button><button data-v="grey">Grey</button></div>
@@ -1791,20 +1805,21 @@ function prompt(t) { const el = $('prompt'); if (!t) { el.hidden = true; return;
 // ------------------------------------------------------------------ input
 const input = { mx: 0, mz: 0, swingT: 0, aim: { x: 0, power: 0, kind: 'auto' }, tap: false, keys: new Set(), joyId: null, joy0: null, swId: null, sw0: null };
 const inMatch = () => !['menu', 'done'].includes(S.phase);
-function swingStart() {
+function swingStart(lag = 0) {
   input.tap = true; $('swing').classList.add('hot'); if (S.phase === 'rally') { S.rally.swings = (S.rally.swings || 0) + 1; S.rally.lastInput = S.simT; }
   if (S.phase !== 'rally') { input.swingT = .45; return; }
   const P = players.Player; if (input.swingT > 0 || P.swing > .2) return;      // already mid-swing
   const c = S.hc; let q = 'good', win = .3;
-  if (c) { const d = c.ttc - LEAD; q = Math.abs(d) <= .06 ? 'perfect' : (d > .2 ? 'early' : d < -.07 ? 'late' : 'good');
-    if (c.ttc > 1.3) { P.swing = .32; P.swingType = c.type; input.swingT = 0; shotTag('', 'P', 'early'); $('shotTag').textContent = 'Too early'; return; }
+  const tt = c ? c.ttc + lag : 0;
+  if (c) { const d = tt - LEAD; q = Math.abs(d) <= .06 ? 'perfect' : (d > .2 ? 'early' : d < -.07 ? 'late' : 'good');
+    if (tt > 1.3) { P.swing = .32; P.swingType = c.type; input.swingT = 0; shotTag('', 'P', 'early'); $('shotTag').textContent = 'Too early'; return; }
     // Swiped well ahead (0.8-1.3 s): still played on time so you never whiff, but as an early,
     // weaker shot. Only a swing timed near contact earns a clean or perfect shot, so mashing the
     // button no longer turns into well-timed returns.
-    if (c.ttc > .8) q = 'early';
+    if (tt > .8) q = 'early';
     win = c.ttc + .15; }
   else if (legal('P') && inReach(P, reachNow())) q = 'late';
-  input.quality = q; input.swingT = win; input.delta = c ? c.ttc - LEAD : -.2;
+  input.quality = q; input.swingT = win; input.delta = c ? tt - LEAD : -.2;
 }
 addEventListener('error', e => { const el = $('errBox'); if (!el) return; el.hidden = false; el.textContent = 'Game error: ' + (e.message || e) + (e.lineno ? ' @' + e.lineno : '') + ' · screenshot this for support'; });
 const stick = () => settings.controls === 'stick';
@@ -2064,7 +2079,7 @@ function startMatch(ctx) {
   $('legend').classList.remove('gone');
   S.ctx = ctx; S.games = ctx.games; S.mode = 'match'; drillReset();
   S.seed = (ctx.seed != null ? ctx.seed : (Math.random() * 4294967296)) >>> 0; RNG.seed(S.seed);   // replayable: same seed + same inputs = same match
-  S.lvl = { time: .88, ring: settings.ring === '1', auto: settings.auto === '1' || pro() };
+  S.lvl = { time: .88, ring: settings.ring === '1', auto: settings.auto === '1' || pro() || (typeof RACKET !== 'undefined' && RACKET.phone) };   // phone racket: movement is assisted, you swing
   Object.assign(S, { pP: 0, pC: 0, gP: 0, gC: 0, tie: false, serverIdx: 0, matchWinner: null, paused: false, stats: newStats(), energy: 0, stamina: 1, superT: 0, hitstop: 0, slowmo: 0, settled: false, pointLog: [], matchId: Date.now().toString(36) + grand().toString(36).slice(2, 6) });
   applySides(); buildModels(ctx); configureAI(ctx);
   const ours = settings.first === 'partner' ? ['Partner', 'Player'] : ['Player', 'Partner'];
@@ -2127,7 +2142,8 @@ function plan() {
 function teammate(k) { return players[{ Player: 'Partner', Partner: 'Player', 'CPU Left': 'CPU Right', 'CPU Right': 'CPU Left' }[k]]; }
 function shadeFor(p) { if (p.team !== 'C' || !S.humanAims.length) return 0; return S.humanAims.reduce((a, b) => a + b, 0) / S.humanAims.length * .5; }  // CPUs lean towards your favourite side
 function reachNow() { return me().reach + (settings.assist === '1' ? .1 : 0); }
-const LEAD = .1;      // press this long before the ball reaches you for a perfect hit
+const LEAD = .1;
+const cueShift = () => (typeof RACKET !== 'undefined' && RACKET.phone ? RACKET.lag : 0);   // phone-racket delay (s); LEAD: press this long before the ball reaches you for a perfect hit
 function computeHumanContact() {
   const r = S.rally, P = players.Player;
   if (!(r.active && r.lastHit === 'C' && S.phase === 'rally') || (isServeReturn() && receiverName() !== 'Player')) { S.hc = null; return; }
@@ -2339,7 +2355,7 @@ function draw(dt) {
   }
   const hc = S.hc, P = players.Player;
   approach.visible = !!(hc && S.phase === 'rally' && hc.ttc < 1.1 && inMatch());
-  if (approach.visible) { const d = hc.ttc - LEAD; approach.scale.setScalar(.5 + Math.max(0, d) * 3.2); approach.position.set(P.x, .015, P.z);
+  if (approach.visible) { const d = hc.ttc - LEAD - cueShift(); /* phone racket: ring closes early by the network delay */ approach.scale.setScalar(.5 + Math.max(0, d) * 3.2); approach.position.set(P.x, .015, P.z);
     approach.material.color.set(Math.abs(d) <= .06 ? 0xd8f23a : 0xf3f6fb); approach.material.opacity = Math.abs(d) <= .06 ? 1 : .7; }
   setCamera(false); camera.position.lerp(camPos, Math.min(1, dt * (settings.cam === 'behind' ? 5 : 2.5))); camLookS.lerp(camLook, Math.min(1, dt * 6)); camera.lookAt(camLookS);
   if (S.shake > 0) { camera.position.x += (Math.random() - .5) * S.shake * .5; camera.position.y += (Math.random() - .5) * S.shake * .4; S.shake -= dt; }
@@ -2528,7 +2544,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = 'ca3a459', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = 'f749c47', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -2659,6 +2675,60 @@ async function diagSend(reason) {
   try { await sb('/rest/v1/rpc/game_feedback_send', { p_id: online.id, p_secret: online.secret, p_rating: null, p_message: msg, p_platform: PLATFORM, p_version: APP_VERSION, p_device: (navigator.userAgent || '').slice(0, 300) }); return true; } catch (e) { return false; }
 }
 
+// ------------------------------------------------------------------ phone racket (prototype)
+// Pair a phone as the racket: the game shows a 4-digit code, the phone opens racket.html, and
+// swings travel over Supabase Realtime broadcast (the project the game already uses; no extra
+// service). Messages are tiny and only sent on a swing. The phone's motion data never leaves the
+// phone: only "swing: direction, power, kind" is sent. Round-trip time is measured with pings and
+// half of it is credited back to the swing's timing, so network delay does not make every shot late.
+const RACKET = { ws: null, code: null, ref: 1, joined: false, phone: false, lag: .2, rtts: [], lastSeen: 0, hb: null };
+function rtUrl() { return SB_URL.replace('https://', 'wss://') + '/realtime/v1/websocket?apikey=' + SB_KEY + '&vsn=1.0.0'; }
+function rtSend(event, payload) { const w = RACKET.ws; if (!w || w.readyState !== 1) return;
+  w.send(JSON.stringify({ topic: 'realtime:pp-racket-' + RACKET.code, event: 'broadcast', payload: { type: 'broadcast', event, payload }, ref: String(RACKET.ref++) })); }
+function racketStatus(t) { const el = $('racketStatus'); if (el) el.textContent = t; }
+function racketOpen() {
+  racketClose();
+  RACKET.code = String(1000 + Math.floor(Math.random() * 9000)); RACKET.phone = false; RACKET.rtts = [];
+  $('racketCode').textContent = RACKET.code;
+  // the website serves its own copy; the Android app (and file previews) point phones at the public site
+  const web = /^https?:$/.test(location.protocol) && (/lowveldpadel\.co\.za$/.test(location.hostname) || location.port);
+  const url = (web ? location.origin + location.pathname.replace(/[^/]*$/, '') : 'https://www.lowveldpadel.co.za/play/') + 'racket.html?c=' + RACKET.code;
+  $('racketUrl').textContent = url.replace(/^https?:\/\//, ''); racketQR(url);
+  racketStatus('Connecting…');
+  let w; try { w = new WebSocket(rtUrl()); } catch (e) { racketStatus('Could not connect. Check your internet and try again.'); return; }
+  RACKET.ws = w;
+  w.onopen = () => { w.send(JSON.stringify({ topic: 'realtime:pp-racket-' + RACKET.code, event: 'phx_join', payload: { config: { broadcast: { self: false }, presence: { key: '' }, private: false } }, ref: String(RACKET.ref++) }));
+    RACKET.hb = setInterval(() => { if (w.readyState === 1) w.send(JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(RACKET.ref++) })); if (RACKET.phone) rtSend('ping', { t: performance.now() }); if (RACKET.phone && performance.now() - RACKET.lastSeen > 8000) { RACKET.phone = false; racketStatus('Phone disconnected. Open the racket page again.'); } }, 2000); };
+  w.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.event === 'phx_reply' && m.payload && m.payload.status === 'ok' && !RACKET.joined) { RACKET.joined = true; racketStatus('Waiting for your phone…'); }
+    if (m.event !== 'broadcast' || !m.payload) return; const { event, payload } = m.payload; RACKET.lastSeen = performance.now();
+    if (event === 'hello') { RACKET.phone = true; racketStatus('Phone connected. Swing to test.'); rtSend('welcome', {}); }
+    else if (event === 'pong') { const rtt = (performance.now() - payload.t) / 1000; RACKET.rtts.push(rtt); if (RACKET.rtts.length > 10) RACKET.rtts.shift();
+      const sorted = [...RACKET.rtts].sort((a, b) => a - b); RACKET.lag = Math.min(.3, sorted[Math.floor(sorted.length / 2)] / 2);
+      racketStatus('Phone connected · delay ' + Math.round(RACKET.lag * 1000) + ' ms'); }
+    else if (event === 'swing') racketSwing(payload); };
+  w.onclose = () => { clearInterval(RACKET.hb); if (RACKET.ws === w) { RACKET.joined = false; if (RACKET.phone) racketStatus('Connection closed.'); } };
+  w.onerror = () => racketStatus('Connection problem. Check your internet and try again.');
+}
+function racketClose() { if (RACKET.ws) { try { RACKET.ws.close(); } catch (e) {} } clearInterval(RACKET.hb); RACKET.ws = null; RACKET.joined = false; RACKET.phone = false; }
+function racketQR(url) {
+  const box = $('racketQR'); box.innerHTML = '';
+  const draw = () => { try { const q = qrcode(0, 'M'); q.addData(url); q.make(); box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch (e) {} };
+  if (window.qrcode) return draw();
+  const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'; s.onload = draw; document.head.appendChild(s);
+}
+// A swing from the phone becomes the same flick the touch controls make. Its network delay is handled by
+// closing the timing ring early (cueShift), so the swing is timed as it arrives.
+function racketSwing(p) {
+  const x = clamp(+p.x || 0, -1, 1), power = clamp(+p.power || 0, 0, 1), lob = p.kind === 'lob', soft = p.kind === 'soft';
+  const dx = x * 120, dy = lob ? 140 : soft ? -40 : -(60 + power * 160), ms = soft ? 260 : 110;
+  if (S.phase === 'serveWait' && S.server === 'Player') { if (!S.toss) startToss(); if (S.toss) S.toss.queued = [dx, dy, ms]; return; }
+  if (S.phase !== 'rally') return;
+  input.aim = aimFromFlick(dx, dy, ms); swingStart();   // ring is already shifted by the delay, so time the shot as it arrives
+}
+$('btnRacket').addEventListener('click', () => { showScreen('racket'); racketOpen(); });
+$('racketBack').addEventListener('click', () => { showScreen('settings'); if (!RACKET.phone) racketClose(); });
+
 
 // ------------------------------------------------------------------ opponents + tournaments
 function makeOpp(band, used) {
@@ -2745,7 +2815,7 @@ function finishMatch(forfeit) {
 function gainXp(xp) { addWeekXp(xp); career.xp += xp; let ups = 0;
   while (career.xp >= xpNeed(career.level) && career.level < 40) { career.xp -= xpNeed(career.level); career.level++; career.sp += 2; ups++; } return ups; }
 // ------------------------------------------------------------------ screens
-const SCREENS = ['home', 'challenges', 'champs', 'bracketView', 'player', 'partners', 'quick', 'toss', 'pause', 'result', 'training', 'leaders', 'settings', 'feedback'];
+const SCREENS = ['home', 'challenges', 'champs', 'bracketView', 'player', 'partners', 'quick', 'toss', 'pause', 'result', 'training', 'leaders', 'settings', 'feedback', 'racket'];
 function showScreen(id) {
   SCREENS.forEach(s => { $(s).hidden = s !== id; });
   if (id) { S.phase = 'menu'; S.paused = false; $('hud').hidden = true; if (id !== 'pause') crowd(false); }
@@ -2973,7 +3043,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && inM
 initPreview(); goHome(); requestAnimationFrame(frame); initCloud(); renderOnlineBits(); onlineInit();
 
 // test hook (state + fast-forward for automated checks)
-window.__padel = { camera, startDrill, D: () => D, S, ball, players, get career() { return career; }, settings, input, awardPoint, scoreText, makeOpp, showToss, startMatch, enterTier,
+window.__padel = { get RACKET() { return RACKET; }, racketSwing: p => racketSwing(p), camera, startDrill, D: () => D, S, ball, players, get career() { return career; }, settings, input, awardPoint, scoreText, makeOpp, showToss, startMatch, enterTier,
   advance(sec, cb) { for (let t = 0; t < sec; t += 1 / 60) { if (cb) cb(); update(1 / 60, 1 / 60); } },
   // drives the real per-frame path (stepFrame), unlike advance(), at a chosen frame rate
   frames(sec, fps, cb) { const d = 1 / (fps || 60); for (let t = 0; t < sec; t += d) { if (cb && cb() === false) break; stepFrame(d); } },

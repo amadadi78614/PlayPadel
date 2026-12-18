@@ -27,6 +27,7 @@ head=('<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
  '<style>[hidden]{display:none!important}body{margin:0}</style></head><body>\n'
  '<noscript><h1>PlayPadel – free 3D padel game</h1><p>PlayPadel is a free 3D padel doubles game from Lowveld Padel. It needs JavaScript and WebGL graphics. Turn on JavaScript, or visit <a href="https://www.lowveldpadel.co.za/">Lowveld Padel</a>.</p></noscript>\n')
 b=b.replace('<title>PlayPadel</title>', '', 1)
+shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'racket.html'), os.path.join(OUT, 'racket.html'))   # phone racket page
 open(os.path.join(OUT,'index.html'),'w').write(head+b+'</body></html>\n')
 manifest={"id":"padel-doubles-3d","name":"PlayPadel","short_name":"PlayPadel","description":"Free 3D padel doubles game: swipe to hit, glass rebounds, championships and an online leaderboard.",
  "start_url":"./","scope":"./","display":"fullscreen","display_override":["fullscreen","standalone"],"orientation":"any",
@@ -57,5 +58,5 @@ json.dump({"headers":[{"source":"/(.*)","headers":[{"key":"X-Content-Type-Option
 import shutil
 PLAY='/home/claude/nomz_lpcapture/public/play'
 if os.path.isdir(PLAY):
-    for n in ['index.html','sw.js','manifest.json','icon-192.png','icon-512.png','three.min.js']: shutil.copy(os.path.join(OUT,n), os.path.join(PLAY,n))
+    for n in ['index.html','racket.html','sw.js','manifest.json','icon-192.png','icon-512.png','three.min.js']: shutil.copy(os.path.join(OUT,n), os.path.join(PLAY,n))
 print('web built', ver)

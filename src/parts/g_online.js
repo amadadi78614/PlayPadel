@@ -130,3 +130,57 @@ async function diagSend(reason) {
   let msg = 'DIAG ' + JSON.stringify(rep); while (msg.length > 7900 && rep.ev.length) { rep.ev.shift(); msg = 'DIAG ' + JSON.stringify(rep); }
   try { await sb('/rest/v1/rpc/game_feedback_send', { p_id: online.id, p_secret: online.secret, p_rating: null, p_message: msg, p_platform: PLATFORM, p_version: APP_VERSION, p_device: (navigator.userAgent || '').slice(0, 300) }); return true; } catch (e) { return false; }
 }
+
+// ------------------------------------------------------------------ phone racket (prototype)
+// Pair a phone as the racket: the game shows a 4-digit code, the phone opens racket.html, and
+// swings travel over Supabase Realtime broadcast (the project the game already uses; no extra
+// service). Messages are tiny and only sent on a swing. The phone's motion data never leaves the
+// phone: only "swing: direction, power, kind" is sent. Round-trip time is measured with pings and
+// half of it is credited back to the swing's timing, so network delay does not make every shot late.
+const RACKET = { ws: null, code: null, ref: 1, joined: false, phone: false, lag: .2, rtts: [], lastSeen: 0, hb: null };
+function rtUrl() { return SB_URL.replace('https://', 'wss://') + '/realtime/v1/websocket?apikey=' + SB_KEY + '&vsn=1.0.0'; }
+function rtSend(event, payload) { const w = RACKET.ws; if (!w || w.readyState !== 1) return;
+  w.send(JSON.stringify({ topic: 'realtime:pp-racket-' + RACKET.code, event: 'broadcast', payload: { type: 'broadcast', event, payload }, ref: String(RACKET.ref++) })); }
+function racketStatus(t) { const el = $('racketStatus'); if (el) el.textContent = t; }
+function racketOpen() {
+  racketClose();
+  RACKET.code = String(1000 + Math.floor(Math.random() * 9000)); RACKET.phone = false; RACKET.rtts = [];
+  $('racketCode').textContent = RACKET.code;
+  // the website serves its own copy; the Android app (and file previews) point phones at the public site
+  const web = /^https?:$/.test(location.protocol) && (/lowveldpadel\.co\.za$/.test(location.hostname) || location.port);
+  const url = (web ? location.origin + location.pathname.replace(/[^/]*$/, '') : 'https://www.lowveldpadel.co.za/play/') + 'racket.html?c=' + RACKET.code;
+  $('racketUrl').textContent = url.replace(/^https?:\/\//, ''); racketQR(url);
+  racketStatus('Connecting…');
+  let w; try { w = new WebSocket(rtUrl()); } catch (e) { racketStatus('Could not connect. Check your internet and try again.'); return; }
+  RACKET.ws = w;
+  w.onopen = () => { w.send(JSON.stringify({ topic: 'realtime:pp-racket-' + RACKET.code, event: 'phx_join', payload: { config: { broadcast: { self: false }, presence: { key: '' }, private: false } }, ref: String(RACKET.ref++) }));
+    RACKET.hb = setInterval(() => { if (w.readyState === 1) w.send(JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(RACKET.ref++) })); if (RACKET.phone) rtSend('ping', { t: performance.now() }); if (RACKET.phone && performance.now() - RACKET.lastSeen > 8000) { RACKET.phone = false; racketStatus('Phone disconnected. Open the racket page again.'); } }, 2000); };
+  w.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.event === 'phx_reply' && m.payload && m.payload.status === 'ok' && !RACKET.joined) { RACKET.joined = true; racketStatus('Waiting for your phone…'); }
+    if (m.event !== 'broadcast' || !m.payload) return; const { event, payload } = m.payload; RACKET.lastSeen = performance.now();
+    if (event === 'hello') { RACKET.phone = true; racketStatus('Phone connected. Swing to test.'); rtSend('welcome', {}); }
+    else if (event === 'pong') { const rtt = (performance.now() - payload.t) / 1000; RACKET.rtts.push(rtt); if (RACKET.rtts.length > 10) RACKET.rtts.shift();
+      const sorted = [...RACKET.rtts].sort((a, b) => a - b); RACKET.lag = Math.min(.3, sorted[Math.floor(sorted.length / 2)] / 2);
+      racketStatus('Phone connected · delay ' + Math.round(RACKET.lag * 1000) + ' ms'); }
+    else if (event === 'swing') racketSwing(payload); };
+  w.onclose = () => { clearInterval(RACKET.hb); if (RACKET.ws === w) { RACKET.joined = false; if (RACKET.phone) racketStatus('Connection closed.'); } };
+  w.onerror = () => racketStatus('Connection problem. Check your internet and try again.');
+}
+function racketClose() { if (RACKET.ws) { try { RACKET.ws.close(); } catch (e) {} } clearInterval(RACKET.hb); RACKET.ws = null; RACKET.joined = false; RACKET.phone = false; }
+function racketQR(url) {
+  const box = $('racketQR'); box.innerHTML = '';
+  const draw = () => { try { const q = qrcode(0, 'M'); q.addData(url); q.make(); box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch (e) {} };
+  if (window.qrcode) return draw();
+  const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'; s.onload = draw; document.head.appendChild(s);
+}
+// A swing from the phone becomes the same flick the touch controls make. Its network delay is handled by
+// closing the timing ring early (cueShift), so the swing is timed as it arrives.
+function racketSwing(p) {
+  const x = clamp(+p.x || 0, -1, 1), power = clamp(+p.power || 0, 0, 1), lob = p.kind === 'lob', soft = p.kind === 'soft';
+  const dx = x * 120, dy = lob ? 140 : soft ? -40 : -(60 + power * 160), ms = soft ? 260 : 110;
+  if (S.phase === 'serveWait' && S.server === 'Player') { if (!S.toss) startToss(); if (S.toss) S.toss.queued = [dx, dy, ms]; return; }
+  if (S.phase !== 'rally') return;
+  input.aim = aimFromFlick(dx, dy, ms); swingStart();   // ring is already shifted by the delay, so time the shot as it arrives
+}
+$('btnRacket').addEventListener('click', () => { showScreen('racket'); racketOpen(); });
+$('racketBack').addEventListener('click', () => { showScreen('settings'); if (!RACKET.phone) racketClose(); });

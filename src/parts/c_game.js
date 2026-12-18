@@ -324,20 +324,21 @@ function prompt(t) { const el = $('prompt'); if (!t) { el.hidden = true; return;
 // ------------------------------------------------------------------ input
 const input = { mx: 0, mz: 0, swingT: 0, aim: { x: 0, power: 0, kind: 'auto' }, tap: false, keys: new Set(), joyId: null, joy0: null, swId: null, sw0: null };
 const inMatch = () => !['menu', 'done'].includes(S.phase);
-function swingStart() {
+function swingStart(lag = 0) {
   input.tap = true; $('swing').classList.add('hot'); if (S.phase === 'rally') { S.rally.swings = (S.rally.swings || 0) + 1; S.rally.lastInput = S.simT; }
   if (S.phase !== 'rally') { input.swingT = .45; return; }
   const P = players.Player; if (input.swingT > 0 || P.swing > .2) return;      // already mid-swing
   const c = S.hc; let q = 'good', win = .3;
-  if (c) { const d = c.ttc - LEAD; q = Math.abs(d) <= .06 ? 'perfect' : (d > .2 ? 'early' : d < -.07 ? 'late' : 'good');
-    if (c.ttc > 1.3) { P.swing = .32; P.swingType = c.type; input.swingT = 0; shotTag('', 'P', 'early'); $('shotTag').textContent = 'Too early'; return; }
+  const tt = c ? c.ttc + lag : 0;
+  if (c) { const d = tt - LEAD; q = Math.abs(d) <= .06 ? 'perfect' : (d > .2 ? 'early' : d < -.07 ? 'late' : 'good');
+    if (tt > 1.3) { P.swing = .32; P.swingType = c.type; input.swingT = 0; shotTag('', 'P', 'early'); $('shotTag').textContent = 'Too early'; return; }
     // Swiped well ahead (0.8-1.3 s): still played on time so you never whiff, but as an early,
     // weaker shot. Only a swing timed near contact earns a clean or perfect shot, so mashing the
     // button no longer turns into well-timed returns.
-    if (c.ttc > .8) q = 'early';
+    if (tt > .8) q = 'early';
     win = c.ttc + .15; }
   else if (legal('P') && inReach(P, reachNow())) q = 'late';
-  input.quality = q; input.swingT = win; input.delta = c ? c.ttc - LEAD : -.2;
+  input.quality = q; input.swingT = win; input.delta = c ? tt - LEAD : -.2;
 }
 addEventListener('error', e => { const el = $('errBox'); if (!el) return; el.hidden = false; el.textContent = 'Game error: ' + (e.message || e) + (e.lineno ? ' @' + e.lineno : '') + ' · screenshot this for support'; });
 const stick = () => settings.controls === 'stick';
@@ -597,7 +598,7 @@ function startMatch(ctx) {
   $('legend').classList.remove('gone');
   S.ctx = ctx; S.games = ctx.games; S.mode = 'match'; drillReset();
   S.seed = (ctx.seed != null ? ctx.seed : (Math.random() * 4294967296)) >>> 0; RNG.seed(S.seed);   // replayable: same seed + same inputs = same match
-  S.lvl = { time: .88, ring: settings.ring === '1', auto: settings.auto === '1' || pro() };
+  S.lvl = { time: .88, ring: settings.ring === '1', auto: settings.auto === '1' || pro() || (typeof RACKET !== 'undefined' && RACKET.phone) };   // phone racket: movement is assisted, you swing
   Object.assign(S, { pP: 0, pC: 0, gP: 0, gC: 0, tie: false, serverIdx: 0, matchWinner: null, paused: false, stats: newStats(), energy: 0, stamina: 1, superT: 0, hitstop: 0, slowmo: 0, settled: false, pointLog: [], matchId: Date.now().toString(36) + grand().toString(36).slice(2, 6) });
   applySides(); buildModels(ctx); configureAI(ctx);
   const ours = settings.first === 'partner' ? ['Partner', 'Player'] : ['Player', 'Partner'];
@@ -660,7 +661,8 @@ function plan() {
 function teammate(k) { return players[{ Player: 'Partner', Partner: 'Player', 'CPU Left': 'CPU Right', 'CPU Right': 'CPU Left' }[k]]; }
 function shadeFor(p) { if (p.team !== 'C' || !S.humanAims.length) return 0; return S.humanAims.reduce((a, b) => a + b, 0) / S.humanAims.length * .5; }  // CPUs lean towards your favourite side
 function reachNow() { return me().reach + (settings.assist === '1' ? .1 : 0); }
-const LEAD = .1;      // press this long before the ball reaches you for a perfect hit
+const LEAD = .1;
+const cueShift = () => (typeof RACKET !== 'undefined' && RACKET.phone ? RACKET.lag : 0);   // phone-racket delay (s); LEAD: press this long before the ball reaches you for a perfect hit
 function computeHumanContact() {
   const r = S.rally, P = players.Player;
   if (!(r.active && r.lastHit === 'C' && S.phase === 'rally') || (isServeReturn() && receiverName() !== 'Player')) { S.hc = null; return; }
@@ -872,7 +874,7 @@ function draw(dt) {
   }
   const hc = S.hc, P = players.Player;
   approach.visible = !!(hc && S.phase === 'rally' && hc.ttc < 1.1 && inMatch());
-  if (approach.visible) { const d = hc.ttc - LEAD; approach.scale.setScalar(.5 + Math.max(0, d) * 3.2); approach.position.set(P.x, .015, P.z);
+  if (approach.visible) { const d = hc.ttc - LEAD - cueShift(); /* phone racket: ring closes early by the network delay */ approach.scale.setScalar(.5 + Math.max(0, d) * 3.2); approach.position.set(P.x, .015, P.z);
     approach.material.color.set(Math.abs(d) <= .06 ? 0xd8f23a : 0xf3f6fb); approach.material.opacity = Math.abs(d) <= .06 ? 1 : .7; }
   setCamera(false); camera.position.lerp(camPos, Math.min(1, dt * (settings.cam === 'behind' ? 5 : 2.5))); camLookS.lerp(camLook, Math.min(1, dt * 6)); camera.lookAt(camLookS);
   if (S.shake > 0) { camera.position.x += (Math.random() - .5) * S.shake * .5; camera.position.y += (Math.random() - .5) * S.shake * .4; S.shake -= dt; }

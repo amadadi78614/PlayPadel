@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1426">
+<meta name="robots" content="noindex">
+<title>PlayPadel phone racket</title>
+<style>
+  :root { --navy:#0b1426; --navy2:#13213d; --lime:#c6f432; --text:#eef3ff; --muted:#9fb0cf; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:var(--navy); color:var(--text); font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; overscroll-behavior:none; }
+  main { min-height:100%; display:flex; flex-direction:column; gap:14px; padding:max(18px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom)); }
+  h1 { font-size:22px; margin:0; letter-spacing:.02em; }
+  h1 b { color:var(--lime); }
+  .card { background:var(--navy2); border-radius:16px; padding:16px; }
+  label { display:block; color:var(--muted); font-size:13px; margin-bottom:6px; }
+  input[type=text] { width:100%; font:800 34px/1 system-ui; letter-spacing:.3em; text-align:center; padding:12px; border-radius:12px; border:2px solid #2a3b5f; background:#0e1a31; color:var(--text); }
+  button { font:700 17px system-ui; border:0; border-radius:14px; min-height:52px; cursor:pointer; }
+  .go { background:var(--lime); color:var(--navy); width:100%; margin-top:12px; }
+  #status { color:var(--muted); min-height:1.4em; }
+  #pad { display:none; flex:1; flex-direction:column; gap:12px; }
+  #flash { flex:1; min-height:150px; border-radius:20px; background:#0e1a31; display:grid; place-items:center; text-align:center; font:800 28px/1.2 system-ui; transition:background .15s; }
+  #flash.hit { background:var(--lime); color:var(--navy); }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .hold { background:#20345a; color:var(--text); min-height:84px; font-size:20px; touch-action:none; user-select:none; -webkit-user-select:none; }
+  .hold.on { background:var(--lime); color:var(--navy); }
+  .small { font-size:13px; color:var(--muted); }
+  input[type=range] { width:100%; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Play<b>Padel</b> · phone racket</h1>
+  <section class="card" id="join">
+    <label for="code">Code shown on the game screen</label>
+    <input id="code" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="4-digit code">
+    <button class="go" id="connect">Connect and allow motion</button>
+    <p class="small">Your phone's motion is read on this phone only. Only "swing, direction, power" is sent to the game.</p>
+  </section>
+  <p id="status" role="status" aria-live="polite"></p>
+  <section id="pad">
+    <div id="flash" aria-live="polite">Swing to hit</div>
+    <div class="row">
+      <button class="hold" id="lob" aria-pressed="false">Hold: LOB</button>
+      <button class="hold" id="soft" aria-pressed="false">Hold: SOFT</button>
+    </div>
+    <div class="card">
+      <label for="sens">Swing sensitivity</label>
+      <input id="sens" type="range" min="6" max="24" step="1" value="13">
+      <label style="margin-top:10px"><input id="lefty" type="checkbox"> Left-handed</label>
+    </div>
+  </section>
+</main>
+<script>
+// Supabase Realtime broadcast (same public project and publishable key the game uses).
+const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';
+const $ = id => document.getElementById(id);
+let ws = null, ref = 1, code = '', topic = '', joined = false, lastSwing = 0, hb = null, wake = null;
+const params = new URLSearchParams(location.search); $('code').value = (params.get('c') || '').replace(/\D/g, '').slice(0, 4);
+const status = t => { $('status').textContent = t; };
+function send(event, payload) { if (!ws || ws.readyState !== 1) return; ws.send(JSON.stringify({ topic, event: 'broadcast', payload: { type: 'broadcast', event, payload }, ref: String(ref++) })); }
+async function connect() {
+  code = $('code').value.replace(/\D/g, ''); if (code.length !== 4) { status('Enter the 4-digit code from the game screen.'); return; }
+  // iPhone: motion needs permission, asked from a tap
+  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+    try { const r = await DeviceMotionEvent.requestPermission(); if (r !== 'granted') { status('Motion access was not allowed. Allow it in your browser settings and try again.'); return; } }
+    catch (e) { status('Motion access could not be requested on this browser.'); return; } }
+  if (typeof DeviceMotionEvent === 'undefined') { status('This browser does not share motion data. Try Chrome on Android or Safari on iPhone.'); return; }
+  topic = 'realtime:pp-racket-' + code; status('Connecting…');
+  try { ws = new WebSocket(SB_URL.replace('https://', 'wss://') + '/realtime/v1/websocket?apikey=' + SB_KEY + '&vsn=1.0.0'); } catch (e) { status('Could not connect. Check your internet.'); return; }
+  ws.onopen = () => { ws.send(JSON.stringify({ topic, event: 'phx_join', payload: { config: { broadcast: { self: false }, presence: { key: '' }, private: false } }, ref: String(ref++) }));
+    clearInterval(hb); hb = setInterval(() => { if (ws.readyState === 1) ws.send(JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(ref++) })); send('hello', {}); }, 3000); };
+  ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.event === 'phx_reply' && m.payload && m.payload.status === 'ok' && !joined) { joined = true; send('hello', {}); status('Looking for the game…'); }
+    if (m.event !== 'broadcast' || !m.payload) return;
+    if (m.payload.event === 'welcome') { status('Connected. Start a match on the game screen.'); $('join').style.display = 'none'; $('pad').style.display = 'flex'; }
+    if (m.payload.event === 'ping') send('pong', m.payload.payload); };
+  ws.onclose = () => { joined = false; status('Disconnected. Tap Connect to try again.'); $('join').style.display = ''; $('pad').style.display = 'none'; };
+  try { wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+  window.addEventListener('devicemotion', onMotion);
+}
+// Swing detection: send at the moment the swing crosses the threshold (lowest delay), with power
+// from how hard it was and direction from sideways acceleration.
+function onMotion(e) {
+  const a = e.acceleration && e.acceleration.x != null ? e.acceleration : null; if (!a) return;
+  const mag = Math.hypot(a.x || 0, a.y || 0, a.z || 0), thr = +$('sens').value, now = performance.now();
+  if (mag < thr || now - lastSwing < 380) return;
+  lastSwing = now;
+  const side = ($('lefty').checked ? -1 : 1) * (a.x || 0);
+  const x = Math.max(-1, Math.min(1, side / 18)), power = Math.max(0, Math.min(1, .3 + (mag - thr) / 22));
+  const kind = $('lob').classList.contains('on') ? 'lob' : $('soft').classList.contains('on') ? 'soft' : 'normal';
+  send('swing', { x: +x.toFixed(2), power: +power.toFixed(2), kind });
+  const f = $('flash'); f.textContent = (kind === 'normal' ? 'Hit' : kind === 'lob' ? 'Lob' : 'Soft') + ' · ' + Math.round(power * 100) + '%'; f.classList.add('hit'); setTimeout(() => f.classList.remove('hit'), 160);
+  if (navigator.vibrate) navigator.vibrate(25);
+}
+for (const id of ['lob', 'soft']) { const b = $(id);
+  const on = v => { b.classList.toggle('on', v); b.setAttribute('aria-pressed', String(v)); };
+  b.addEventListener('pointerdown', e => { e.preventDefault(); on(true); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => on(false)); }
+$('connect').addEventListener('click', connect);
+document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && ws && !wake) { try { wake = await navigator.wakeLock.request('screen'); } catch (e) {} } });
+</script>
+</body>
+</html>

@@ -2666,11 +2666,17 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '21bf435', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = 'ab408cd', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
-const online = { on: !EMBEDDED, id: null, secret: null, code: null, sig: '', saveSig: '', busy: false };
+// Test builds (any host other than the live site or the app) never talk to the production leaderboard or cloud save:
+// scores from testing stay on the device, and a TEST BUILD badge says so.
+const LIVE_HOST = /(^|\.)lowveldpadel\.co\.za$/i.test(location.hostname) || PLATFORM !== 'web';
+const TEST_BUILD = !EMBEDDED && !LIVE_HOST;
+if (TEST_BUILD) addEventListener('DOMContentLoaded', () => { const b = document.createElement('div'); b.textContent = 'TEST BUILD · scores stay on this device';
+  b.style.cssText = 'position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:9999;font:600 10px system-ui,sans-serif;letter-spacing:.06em;color:#0a1120;background:#ffd166;padding:2px 8px;border-radius:9px;opacity:.85;pointer-events:none'; document.body.appendChild(b); });
+const online = { on: !EMBEDDED && LIVE_HOST, id: null, secret: null, code: null, sig: '', saveSig: '', busy: false };
 const COUNTRIES = [['', 'Not set'], ['ZA', 'South Africa'], ['ES', 'Spain'], ['AR', 'Argentina'], ['IT', 'Italy'], ['SE', 'Sweden'], ['GB', 'United Kingdom'], ['PT', 'Portugal'], ['FR', 'France'],
   ['MX', 'Mexico'], ['AE', 'UAE'], ['SA', 'Saudi Arabia'], ['QA', 'Qatar'], ['KW', 'Kuwait'], ['EG', 'Egypt'], ['NL', 'Netherlands'], ['BE', 'Belgium'], ['DE', 'Germany'], ['FI', 'Finland'],
   ['DK', 'Denmark'], ['NO', 'Norway'], ['US', 'United States'], ['BR', 'Brazil'], ['CL', 'Chile'], ['UY', 'Uruguay'], ['PY', 'Paraguay'], ['AU', 'Australia'], ['IN', 'India'], ['PK', 'Pakistan'],

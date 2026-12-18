@@ -18,21 +18,21 @@ function load(html, viewport = [1280, 720], touch = false) {
       setSize() {} setPixelRatio() {} compile() {} render() {} setRenderTarget() {} getContext() { return { getExtension: () => null }; } dispose() {} setClearColor() {}
     } }
   });
-  function elem() { return { style: {}, dataset: {}, hidden: true, value: '', textContent: '', innerHTML: '', children: [],
+  function elem() { return { handlers: new Map(), style: {}, dataset: {}, hidden: true, value: '', textContent: '', innerHTML: '', children: [],
     classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
-    addEventListener() {}, removeEventListener() {}, appendChild(x) { this.children.push(x); return x; }, append(...x) { this.children.push(...x); }, remove() {},
+    addEventListener(type, cb) { const handlers = this.handlers.get(type) || []; handlers.push(cb); this.handlers.set(type, handlers); }, removeEventListener() {}, appendChild(x) { this.children.push(x); return x; }, append(...x) { this.children.push(...x); }, remove() {},
     querySelectorAll() { return []; }, querySelector() { return elem(); }, setAttribute() {}, getAttribute() { return null; },
     getContext() { return fakeContext; }, getBoundingClientRect() { return { x:0,y:0,left:0,top:0,width:viewport[0],height:viewport[1] }; } }; }
   const elements = new Map(), fakeContext = createCanvas(1,1).getContext("2d");
   ctx.document = { createElement(tag) { if (tag === 'canvas') return createCanvas(1, 1); return elem(); },
     getElementById(id) { if (!elements.has(id)) elements.set(id, elem()); return elements.get(id); },
     body: elem(), documentElement: elem(), addEventListener() {}, querySelectorAll() { return []; }, querySelector() { return elem(); } };
-  ctx.window = ctx; ctx.self = ctx;
+  ctx.window = ctx; ctx.self = ctx; ctx.__testDOM = elements;
   const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]).find(s=>s.includes('const COURT_X'));
   assert(script);
   // Export private functions only inside the test VM, not in the shipped page.
   const extra = (script.includes('function solveContactArm(') ? '\nwindow.__contactObserver=null;const _solve=solveContactArm;solveContactArm=function(m,h,d){if(h&&window.__contactObserver)window.__contactObserver(m,h,"before");_solve(m,h,d);if(h&&window.__contactObserver)window.__contactObserver(m,h,"after");};\n' : '') + '\nwindow.__qa={scene,camera,stepBall,SCORING,rand,RNG,ballMesh,FX,glassFlash,fxTick,camPos,camLook,setCamera,makeRealPlayer,animateReal,normaliseRig,REAL,markShared,' +
-    (script.includes('function courtCamera(') ? 'courtCamera,deformBall,ballImpactEvents,resetBallFX,' : '') + (script.includes('const VISUAL_CONTACT_ARCS') ? 'VISUAL_CONTACT_ARCS,contactFit,' : '') + '};\n';
+    (script.includes('function courtCamera(') ? 'courtCamera,deformBall,ballImpactEvents,resetBallFX,doServe,placeForServe,rules,inBox,launchTo,replan,' : '') + (script.includes('const VISUAL_CONTACT_ARCS') ? 'VISUAL_CONTACT_ARCS,contactFit,' : '') + '};\n';
   vm.runInContext(script.replace(/\}\)\(\);\s*$/, extra+'})();'), ctx, { filename: 'game.js' });
   return ctx;
 }

@@ -126,10 +126,10 @@ function canvasTex(w, h, draw, repeat) {
   return t;
 }
 // surroundings
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x0c1526, roughness: 1 }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x070e1b, roughness: 1 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
 // court turf
-const COURT_COLOURS = { blue: ['#0846b8', 0x081c43], green: ['#086641', 0x092d20], grey: ['#465663', 0x1b2630] };
+const COURT_COLOURS = { blue: ['#0840a6', 0x07152e], green: ['#086641', 0x092d20], grey: ['#465663', 0x1b2630] };
 // One texture for the whole court (not tiled): fine turf grain plus a soft light falloff - brightest in the
 // middle under the floodlights, a little darker along the glass and in the corners - so the surface reads
 // as a deep, even professional court instead of a flat sheet.

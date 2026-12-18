@@ -31,8 +31,8 @@ function load(html, viewport = [1280, 720], touch = false) {
   const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]).find(s=>s.includes('const COURT_X'));
   assert(script);
   // Export private functions only inside the test VM, not in the shipped page.
-  const extra = (script.includes('function solveContactArm(') ? '\nwindow.__contactObserver=null;const _solve=solveContactArm;solveContactArm=function(m,h,d){if(h&&window.__contactObserver)window.__contactObserver(m,h,"before");_solve(m,h,d);if(h&&window.__contactObserver)window.__contactObserver(m,h,"after");};\n' : '') + '\nwindow.__qa={stepBall,SCORING,rand,RNG,ballMesh,FX,glassFlash,fxTick,camPos,camLook,setCamera,makeRealPlayer,animateReal,normaliseRig,REAL,markShared,' +
-    (script.includes('function courtCamera(') ? 'courtCamera,deformBall,ballImpactEvents,resetBallFX,' : '') + '};\n';
+  const extra = (script.includes('function solveContactArm(') ? '\nwindow.__contactObserver=null;const _solve=solveContactArm;solveContactArm=function(m,h,d){if(h&&window.__contactObserver)window.__contactObserver(m,h,"before");_solve(m,h,d);if(h&&window.__contactObserver)window.__contactObserver(m,h,"after");};\n' : '') + '\nwindow.__qa={scene,camera,stepBall,SCORING,rand,RNG,ballMesh,FX,glassFlash,fxTick,camPos,camLook,setCamera,makeRealPlayer,animateReal,normaliseRig,REAL,markShared,' +
+    (script.includes('function courtCamera(') ? 'courtCamera,deformBall,ballImpactEvents,resetBallFX,' : '') + (script.includes('const VISUAL_CONTACT_ARCS') ? 'VISUAL_CONTACT_ARCS,contactFit,' : '') + '};\n';
   vm.runInContext(script.replace(/\}\)\(\);\s*$/, extra+'})();'), ctx, { filename: 'game.js' });
   return ctx;
 }

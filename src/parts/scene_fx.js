@@ -25,7 +25,7 @@ const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1
   for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) { const s = new THREE.Mesh(new THREE.BoxGeometry(.34, .5 + r * .5, 26), step); s.position.set(sx * (7.75 + r * .32), (.5 + r * .5) / 2 - .1, 0); scene.add(s); }
   // Fans are flat painted figures (one textured quad each, turned to face the camera) instead of 3D capsules:
   // 1,000 triangles in one draw call instead of 175,000 in two, and they read as people, not bottles.
-  const CW = 64, CH = 96, COLS = 16, shirtsHex = ['#ff8a3d', '#e5484d', '#2a9d8f', '#ffd166', '#8ecae6', '#f3f6fb', '#3a86ff', '#9b5de5', '#06d6a0', '#1b2333'];
+  const CW = 64, CH = 96, COLS = 16, shirtsHex = ['#c47c46', '#a64250', '#32776d', '#c1a15c', '#7494ae', '#c1cbd8', '#3c659b', '#78638c', '#438d79', '#253348'];
   const skins = LOOK.skin, hairs = ['#1b1410', '#3b2414', '#6b4423', '#c9a46a', '#2a2a2a', '#8a8f99'];
   const nCells = shirtsHex.length * skins.length * 2, ROWS = Math.ceil(nCells / COLS);
   const atlas = canvasTex(CW * COLS, CH * ROWS, (g) => { g.clearRect(0, 0, CW * COLS, CH * ROWS); let cell = 0;
@@ -120,7 +120,7 @@ function fxTick(dt) {
     d.position.set(s.x, s.y + up + wave * .018, s.z); d.rotation.set(0, Math.atan2(cam.x - s.x, cam.z - s.z), wave * .04 * (1 + h * 3)); d.updateMatrix(); CROWD.fans.setMatrixAt(i, d.matrix); }
   CROWD.fans.instanceMatrix.needsUpdate = true; if (cellsChanged) CROWD.cellAttr.needsUpdate = true;
 }
-// LED scoreboard above the far glass, roof trusses, ball glow
+// LED scoreboard above the far glass and ball glow
 const SB = (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 160; const tex = new THREE.CanvasTexture(c);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 1.5), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
   m.position.set(0, 5.4, -(COURT_Z + 2.4)); scene.add(m);
@@ -138,13 +138,10 @@ function scoreboardDraw(a, b, gP, gC, srvTeam, tie) {
     g.textAlign = 'right'; g.fillStyle = '#ffd166'; g.fillText(String(games), w - 150, y); g.fillStyle = '#06d6a0'; g.fillText(String(pts), w - 18, y); };
   row('HOME', gP, a, 82, srvTeam === 'P'); row('AWAY', gC, b, 136, srvTeam === 'C'); SB.tex.needsUpdate = true; }
 scoreboardDraw(0, 0, 0, 0, 'P', false);
-{ const steel = new THREE.MeshStandardMaterial({ color: 0x2a3344, roughness: .7, metalness: .6 });
-  for (const z of [-12, -6, 0, 6, 12]) { const b = new THREE.Mesh(new THREE.BoxGeometry(18, .22, .22), steel); b.position.set(0, 9.6, z); scene.add(b);
-    const d = new THREE.Mesh(new THREE.BoxGeometry(18, .06, .06), steel); d.position.set(0, 9.1, z); scene.add(d); }
-  for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(.2, .2, 26), steel); r.position.set(sx * 8.9, 9.6, 0); scene.add(r); } }
+// Open-air championship arena: no overhead steel across the camera-to-court sightlines.
 const ballGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xe6ff6a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .35 }));
 ballGlow.scale.set(.55, .55, 1); scene.add(ballGlow);
-// Static scenery is built from many small boxes and planes (posts, frames, stand steps, roof trusses, court
+// Static scenery is built from many small boxes and planes (posts, frames, stand steps, court
 // lines). Each was its own draw call. Pieces that never move and share a material are merged into one mesh
 // per material: about 55 fewer draw calls every frame, the biggest CPU cost of a frame on phones.
 (function mergeStatic() {

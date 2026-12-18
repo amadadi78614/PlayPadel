@@ -235,7 +235,7 @@ function realBodyFor(look, slot) {
 }
 function makeRealPlayer(look, num, marker, slot) {
   const body = realBodyFor(look, slot || 0), src = REAL.chars[body];
-  const g = new THREE.Group(), J = { real: true };
+  const g = new THREE.Group(), J = { real: true, body };
   const m = THREE.SkeletonUtils.clone(src.scene), s = 1.8 / src.h;
   m.scale.setScalar(s); m.position.y = -src.lo * s; g.add(m);
   let hand = null;
@@ -424,7 +424,14 @@ function animateReal(p, dt) {
     // cooldown for deliberately missed returns). The new pose is sampled at
     // contact even if several fixed simulation ticks elapsed before rendering.
     const atT = at + (contact.t || 0);                                                 // the point on the swing arc the model chose
-    J.yawFx = contact.dyaw || 0; p.mesh.g.rotation.y = (p.yaw != null ? p.yaw : p.mesh.g.rotation.y) + J.yawFx; p.mesh.g.updateMatrixWorld(true); J.lift = contact.lift || 0; J.liftT = .35;   // absolute facing: the model's facing plus its extra turn
+    const liveYaw = p.yaw != null ? p.yaw : p.mesh.g.rotation.y;
+    const recent = Number.isFinite(contact.simT) && S.simT >= contact.simT && S.simT - contact.simT < .040;
+    const hitYaw = recent ? contact.yaw : liveYaw;
+    // Sample a real pose that occurred this frame, not a guessed future position.
+    // Never rewind after a long frame stall; simulation/root positions remain untouched.
+    if (recent) p.mesh.g.position.set(contact.px, 0, contact.pz);
+    J.yawFx = (contact.dyaw || 0) + hitYaw - liveYaw;
+    p.mesh.g.rotation.y = liveYaw + J.yawFx; p.mesh.g.updateMatrixWorld(true); J.lift = contact.lift || 0; J.liftT = .35;   // absolute facing: the model's facing plus its extra turn
     if (J.cur !== kind) realPlay(J, kind, 0, { restart: true, once: true, at: atT, ts: 1 });
     const a = J.act[kind];
     for (const n in J.act) if (n !== kind) J.act[n].stop();

@@ -745,7 +745,7 @@ function movePlayers(dt) {
     p.swing = Math.max(0, p.swing - dt); p.cool = Math.max(0, p.cool - dt);
     for (let ti = 0; ti < 4; ti++) { const k = TIMERS[ti]; if (p[k] > 0) p[k] -= dt; }
     // racket preparation as the ball comes
-    if (p.human) { p.prep = S.hc && S.hc.ttc < .55 ? S.hc.type : null; if (S.hc) p.cy = S.hc.y; }
+    if (p.human) { p.prep = S.hc && S.hc.ttc < .55 ? S.hc.type : null; if (S.hc) { p.cy = S.hc.y; p.prepT = S.hc.ttc; } }
     else if (S.phase !== 'rally') p.prep = null;                       // in rallies the AI prepares in aiPreSwing()
   }
 }
@@ -770,7 +770,7 @@ function aiPreSwing() {
     if (!hit || hit.k !== k) { if (!(p.swing > 0)) p.prep = null; continue; }
     const rightSide = (p.team === 'P' ? hit.x > p.x : hit.x < p.x) !== !!(p.mesh && p.mesh.lefty);
     const type = hit.y > 1.6 ? 'over' : rightSide || Math.abs(hit.x - p.x) < .15 ? 'fore' : 'back';
-    p.cy = hit.y; if (hit.t < .55) p.prep = type;
+    p.cy = hit.y; if (hit.t < .55) { p.prep = type; p.prepT = hit.t; }
     if (hit.t <= .17 && !(p.swing > 0) && p.cool <= 0) { p.swing = .32; p.swingType = type; } }
 }
 // Doubles ownership: a ball on your half (or the middle, slightly to your side) that you can reach

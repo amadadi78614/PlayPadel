@@ -267,14 +267,30 @@ function realPlay(J, n, fade, opts) {
   a.play(); if (J.cur && J.act[J.cur] && J.cur !== n) J.act[J.cur].crossFadeTo(a, fade, false); else if (fade) a.fadeIn(fade);
   J.cur = n; }
 function animateReal(p, dt) {
-  const J = p.mesh.J, sp = Math.hypot(p.vx || 0, p.vz || 0);
+  // Strokes at (close to) real speed: as the ball comes the racket goes back with the clip's own backswing, timed
+  // so it is loaded about 0.2 s of clip before contact and holds there; the forward swing then runs to the strike
+  // frame in the time left (about 1-1.5x real speed) and the follow-through plays at real speed. Before, the whole
+  // stroke was squeezed into 0.32 s at 2.2x speed.
+  const J = p.mesh.J, sp = Math.hypot(p.vx || 0, p.vz || 0), LOAD = .2, BACK = .55;
+  const clipFor = t => t === 'over' ? 'smash' : t === 'back' ? 'back' : 'fore';
+  if (J.prepping && !(p.prep && !(p.swing > 0))) { const a = J.act[J.cur]; if (a) a.paused = false; J.prepping = false; }
   if (p.swing > 0) {
-    const kind = p.swingType === 'over' ? 'smash' : p.swingType === 'back' ? 'back' : 'fore';   // serve uses the forehand clip, low and slow
-    const W = p.swingType === 'serve' ? .55 : .7, ts = W / .32;
-    const fresh = !(J.prevSwing > 0) || p.swing > J.prevSwing + 1e-4 || J.cur !== kind;        // a new swing started (or jumped straight to contact)
-    if (fresh) { const done = clamp((.32 - p.swing) / .32, 0, 1);                            // part of the swing already gone (e.g. joined at contact)
-      realPlay(J, kind, .06, { restart: true, once: true, at: Math.max(0, REAL_STRIKE[kind] - W * .47 + W * done), ts }); J.swingFor = .55; }
-  } else if (J.swingFor > 0) { J.swingFor -= dt;                       // let the follow-through finish
+    const kind = p.swingType === 'serve' ? 'fore' : clipFor(p.swingType), S0 = REAL_STRIKE[kind];
+    const fresh = !(J.prevSwing > 0) || p.swing > J.prevSwing + 1e-4 || J.cur !== kind;
+    if (fresh) { const gs = typeof S !== 'undefined' && S.lvl && S.lvl.time ? S.lvl.time : 1;                // game time runs at S.lvl.time of real time
+      const left = Math.max(.08, (p.swingType === 'serve' ? .2 * gs : (p.prepT != null && p.prepT < .4 ? p.prepT : p.swing - .15)) / gs);
+      if (J.cur === kind && J.act[kind] && J.act[kind].isRunning() && J.act[kind].time < S0) { const a = J.act[kind]; a.paused = false; a.timeScale = clamp((S0 - a.time) / left, .8, 3); }
+      else { const from = S0 - (p.swingType === 'serve' ? .5 : .32); realPlay(J, kind, .06, { restart: true, once: true, at: Math.max(0, from), ts: clamp((S0 - Math.max(0, from)) / left, .8, 3) }); }
+      J.swingFor = .6; }
+    const a = J.act[J.cur];
+    if (a && p.swingType !== 'serve') { if (p.cool > 0 && a.time < S0) a.time = S0;          // the ball was struck: racket is at the strike frame
+      else if (!(p.cool > 0) && a.time > S0 - .02) a.time = S0 - .02; }                     // not struck yet: hold just before contact
+    if (a && a.time >= S0 - .01) a.timeScale = 1.05;                                         // follow-through at real speed
+  } else if (J.swingFor > 0) { J.swingFor -= dt; const a = J.act[J.cur]; if (a && REAL_STRIKE[J.cur] != null && a.time >= REAL_STRIKE[J.cur] - .01) a.timeScale = 1.05;
+  } else if (p.prep && p.prepT != null && REAL_STRIKE[clipFor(p.prep)] != null) {       // reading the ball: take the racket back
+    const kind = clipFor(p.prep), S0 = REAL_STRIKE[kind], t = clamp(S0 - LOAD - Math.max(0, p.prepT - .15), Math.max(0, S0 - BACK), S0 - LOAD);
+    if (J.cur !== kind || !J.prepping) { realPlay(J, kind, .12, { restart: true, once: true, at: Math.max(0, S0 - BACK), ts: 1 }); J.prepping = true; }
+    const a = J.act[kind]; a.paused = true; a.time = Math.max(a.time, t);              // never runs backwards
   } else if (p.celebrate > 0) realPlay(J, p.celeType === 'win' ? 'cheer' : 'idle', .2);
   else if (sp > .6) {
     const gy = p.mesh.g.rotation.y, fwd = p.vx * Math.sin(gy) + p.vz * Math.cos(gy), lat = p.vx * Math.cos(gy) - p.vz * Math.sin(gy);

@@ -69,15 +69,15 @@ function stepBall(b, dt, evs) {
     b.vy = imp * e; b.vx *= h; b.vz *= h; if (b.vy < .35) b.vy = 0; evs && evs.push({ t: 'floor', imp }); } }
   if (!b.out) {
     if (Math.abs(b.x) > COURT_X - R && Math.abs(b.z) < COURT_Z) {
-      if (b.y < SIDE_H) { const glass = Math.abs(b.z) > SIDE_GLASS_Z; b.x = Math.sign(b.x) * (COURT_X - R);
+      if (b.y < SIDE_H) { const glass = Math.abs(b.z) > SIDE_GLASS_Z, imp = Math.abs(b.vx); b.x = Math.sign(b.x) * (COURT_X - R);
         b.vx *= glass ? -glassE(b) : -.3; if (!glass) { b.vz *= .6; b.vy *= .6; b.vz += rand(-.6, .6); } else { b.vz *= .92; }
-        evs && evs.push({ t: 'wall', kind: glass ? 'glass' : 'mesh' });
+        evs && evs.push({ t: 'wall', kind: glass ? 'glass' : 'mesh', axis: 'x', imp, x: b.x, y: b.y, z: b.z });
       } else if (Math.abs(b.x) > COURT_X + .2) { b.out = true; evs && evs.push({ t: 'out' }); }
     }
     if (Math.abs(b.z) > COURT_Z - R && Math.abs(b.x) < COURT_X) {
-      if (b.y < BACK_H) { const glass = b.y < BACK_GLASS_H; b.z = Math.sign(b.z) * (COURT_Z - R);
+      if (b.y < BACK_H) { const glass = b.y < BACK_GLASS_H, imp = Math.abs(b.vz); b.z = Math.sign(b.z) * (COURT_Z - R);
         b.vz *= glass ? -glassE(b) : -.3; if (!glass) { b.vx += rand(-.6, .6); b.vy *= .5; }
-        evs && evs.push({ t: 'wall', kind: glass ? 'glass' : 'mesh' });
+        evs && evs.push({ t: 'wall', kind: glass ? 'glass' : 'mesh', axis: 'z', imp, x: b.x, y: b.y, z: b.z });
       } else if (Math.abs(b.z) > COURT_Z + .2) { b.out = true; evs && evs.push({ t: 'out' }); }
     }
   }
@@ -125,7 +125,9 @@ function shot(who, aim) {
   S.rally.hits = S.rally.hits || {}; S.rally.hits[who] = (S.rally.hits[who] || 0) + 1;
   if (p.human) (S.rally.q = S.rally.q || []).push(aim && aim.quality || 'good');
   const r = S.rally; r.lastHit = team; r.hitter = who; r.bounces = 0; r.serveState = 0; r.shots++; r.netTouch = false; p.cy = ball.y;   // contact height drives the arm pose
-  if (!(p.swing > 0) || p.swing > .17) { if (!(p.swing > 0)) p.swingType = swingTypeFor(p); p.swing = .17; }   // racket meets the ball at the moment of contact
+  if (!(p.swing > 0) || p.swing > .17) p.swing = .17;
+  p.swingType = swingTypeFor(p);
+  p.visualHit = { type: p.swingType, x: ball.x, y: ball.y, z: ball.z };   // racket meets the ball at the moment of contact
   p.cool = .35; p.prep = null;
   const Q = p.human ? (aim.quality || 'good') : 'good';
   if (p.human) S.lastHumanQ = Q;
@@ -560,6 +562,7 @@ function moveServeAim(dt) {
   reticle.position.set(a.x, .012, a.z);
 }
 function newPoint() {
+  resetBallFX();
   S.hitstop = 0; S.slowmo = 0;
   setupServer(); renderBoard(); placeForServe();
   S.phase = 'serveWait'; S.rally.active = false; S.rally.serveState = 0; S.rally.youHit = false; S.rally.hits = {}; S.rally.swings = 0; S.rally.q = []; S.rally.toYou = 0; S.rally.toMate = 0; input.tap = false; S.autoServe = 2.2; S.serveStart = performance.now(); PRO.id = null; $('pwr').classList.remove('on'); document.querySelectorAll('.pb.hot').forEach(b => b.classList.remove('hot'));
@@ -631,7 +634,7 @@ function startMatch(ctx) {
   S.order = settings.start === 'serve' ? [ours[0], cpu[0], ours[1], cpu[1]] : [cpu[0], ours[0], cpu[1], ours[1]];
   // Reset every per-match transient so nothing from the previous match or the menu scene
   // carries over (needed for replayable matches and for fairness).
-  for (const p of Object.values(players)) Object.assign(p, { x: p.home[0], z: p.home[1], vx: 0, vz: 0, target: null, prep: null, cool: 0, swing: 0, cy: 0, swingType: 'fore', squeak: 0, run: 0, lunge: 0, lungeDir: 0, formZ: undefined, formFor: undefined });
+  for (const p of Object.values(players)) Object.assign(p, { x: p.home[0], z: p.home[1], vx: 0, vz: 0, target: null, prep: null, cool: 0, swing: 0, cy: 0, visualHit: null, swingType: 'fore', squeak: 0, run: 0, lunge: 0, lungeDir: 0, formZ: undefined, formFor: undefined });
   Object.assign(ball, { x: 0, y: 1, z: 5, vx: 0, vy: 0, vz: 0, out: false, spin: null, spinUsed: true });
   Object.assign(input, { mx: 0, mz: 0, swingT: 0, aim: { x: 0, power: 0, kind: 'auto' }, tap: false });
   S.rally = { active: false, lastHit: 'P', hitter: null, bounces: 0, serveState: 0, shots: 0 }; S.simT = 0; S.toss = null; S.prevShot = null; S.lastKind = null;
@@ -802,27 +805,50 @@ function tryHits() {
 
 // ------------------------------------------------------------------ camera + loop
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camLookS = new THREE.Vector3();
-function setCamera(snap) {
-  const portrait = innerHeight > innerWidth;
-  camera.fov = portrait ? 66 : 48; camera.updateProjectionMatrix();
-  const bx = S.phase === 'rally' ? ball.x * .15 + players.Player.x * .25 : 0;
-  if (settings.cam === 'behind' && S.phase !== 'menu') {
-    const P = players.Player, inPlay = S.phase === 'rally' || S.phase === 'humanServe' || S.phase === 'serveWait';
-    const px = inPlay ? P.x : 0, pz = inPlay ? clamp(P.z, 2, 10) : 8;
-    const lx = S.phase === 'rally' ? px * .45 + ball.x * .25 : px * .4;
-    if (portrait) { const lxp = px * .6 + (S.phase === 'rally' ? ball.x * .15 : 0); camPos.set(px, 6.6, pz + 7.6); camLook.set(lxp, 0, pz - 5); }   // narrow screen: stay right behind you
-    else { camPos.set(px * .8 + .6, 4.0, pz + 6.0); camLook.set(lx + .3, -.2, pz - 9); }
-    if (S.phase === 'rally' && S.lastKind === 'lob' && S.rally.lastHit === 'C') {        // lob coming at you: pull back past the glass so its landing spot is on screen
-      camPos.set(px * .5, portrait ? 7.2 : 5.4, Math.max(pz + 6, portrait ? 15 : 13.6)); camLook.set(px * .4, .3, Math.min(pz - 2, 3)); }
-    camera.fov = portrait ? 76 : 62; camera.updateProjectionMatrix(); }
-  else if (settings.cam === 'high') { camPos.set(bx, portrait ? 21 : 17, portrait ? 15 : 13.5); camLook.set(bx * .6, 0, -.8); }
-  else if (S.phase === 'menu') { const t = performance.now() / 9000; camPos.set(Math.sin(t) * 13, 5.5, Math.cos(t) * 13); camLook.set(0, .8, 0); }
-  else if (S.phase === 'rally' && S.lastKind === 'lob' && S.rally.lastHit === 'C') {   // a lob coming at you: rise and pull back so you can see where it will land
-    camPos.set(bx, portrait ? 9.6 : 7.8, portrait ? 21 : 19); camLook.set(bx * .5, .2, 1.4); }
-  else { camPos.set(bx, portrait ? 8.2 : 6.4, portrait ? 19 : 16.8); camLook.set(bx * .5, .4, -2.2); }
-  if (snap) { camera.position.copy(camPos); camLookS.copy(camLook); }
+// Fit the entire playing area to the actual viewport. The portrait frame uses a steeper
+// angle, not an excessively wide lens. Keep the court fixed during rallies; only expand
+// the frame for a high ball. No camera position jump when the player changes direction.
+const CAM_BACK = new THREE.Vector3(), CAM_UP = new THREE.Vector3();
+function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0) {
+  const portrait = aspect < 1, high = mode === 'high', behind = mode === 'behind';
+  const angle = (portrait ? (high ? 62 : 53) : high ? 55 : behind ? 34 : 43) * Math.PI / 180;
+  const fov = portrait ? 62 : 48;
+  const tanV = Math.tan(fov * Math.PI / 360), tanH = tanV * Math.max(.25, aspect);
+  const h = Math.max(2.35, Math.min(8, ballY || 0));
+  outLook.set(0, Math.min(h - 2.35, 3) * .22, .15);
+  CAM_BACK.set(0, Math.sin(angle), Math.cos(angle));
+  CAM_UP.set(0, Math.cos(angle), -Math.sin(angle));
+  // Perspective distance for each corner of the court / player clearance volume.
+  let distance = 0;
+  for (let xi = -1; xi <= 1; xi += 2) for (let zi = -1; zi <= 1; zi += 2) for (let y = 0; y <= 2.35; y += 2.35) {
+    const x = xi * 5.25, z = zi * 10.25;
+    const dy = y - outLook.y, dz = z - outLook.z;
+    const depth = dy * CAM_BACK.y + dz * CAM_BACK.z;
+    const up = dy * CAM_UP.y + dz * CAM_UP.z;
+    distance = Math.max(distance, depth + Math.abs(x) / (tanH * .90), depth + Math.abs(up) / (tanV * .85));
+  }
+  // For a lob, reserve height over the centre of the court without framing an entire
+  // eight-metre-high box (which would unnecessarily shrink every player).
+  const dy = h - outLook.y, dz = clamp(ballZ, -10.25, 10.25) - outLook.z;
+  const depth = dy * CAM_BACK.y + dz * CAM_BACK.z, up = dy * CAM_UP.y + dz * CAM_UP.z;
+  distance = Math.max(distance, depth + Math.abs(clamp(ballX, -5.25, 5.25)) / (tanH * .88), depth + Math.abs(up) / (tanV * .76));
+  outPos.copy(outLook).addScaledVector(CAM_BACK, distance + .3);
+  return fov;
 }
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); setCamera(true); }
+function setCamera(snap) {
+  let fov;
+  if (S.phase === 'menu') {
+    const t = performance.now() / 9000; camPos.set(Math.sin(t) * 13, 5.5, Math.cos(t) * 13);
+    camLook.set(0, .8, 0); fov = innerHeight > innerWidth ? 66 : 48;
+  } else {
+    fov = courtCamera(camPos, camLook, camera.aspect, settings.cam,
+      S.phase === 'rally' ? ball.y : 0, ball.x, ball.z);
+  }
+  if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  if (snap) { camera.position.copy(camPos); camLookS.copy(camLook); camera.lookAt(camLookS); }
+}
+function resize() { const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); setCamera(true); }
 addEventListener('resize', resize); resize();
 let last = performance.now(), acc = 0;
 const STEP = 1 / 120;
@@ -890,7 +916,7 @@ function update(dt, realDt) {
   } else if (S.phase === 'aiServe') { S.wait -= dt; if (S.wait <= 0 && !S.toss) S.toss = { t: 0, auto: true }; }
   if (S.mode === 'drill') drillTick(dt, realDt);
   if (['rally', 'after', 'between', 'over', 'drillWait'].includes(S.phase)) {
-    acc += dt; while (acc >= STEP) { acc -= STEP; const evs = []; stepBall(ball, STEP, evs); if (evs.length) { rules(evs); if (evs.some(e => e.t !== 'cross')) replan(); }
+    acc += dt; while (acc >= STEP) { acc -= STEP; const evs = []; stepBall(ball, STEP, evs); if (evs.length) { if (S.phase === 'rally' || S.phase === 'after') ballImpactEvents(evs); rules(evs); if (evs.some(e => e.t !== 'cross')) replan(); }
       if (S.phase === 'rally') tryHits(); }
   } else acc = 0;
   planT -= dt; if (planT <= 0) { plan(); planT = .18; }
@@ -916,10 +942,10 @@ function update(dt, realDt) {
   }
 }
 function draw(dt) {
-  fxTick(dt);
   ballMesh.position.set(ball.x, ball.y, ball.z);
   blob.position.set(ball.x, .007, ball.z); blob.material.opacity = clamp(.5 - ball.y * .08, .12, .5); blob.scale.setScalar(1 + ball.y * .15);
   const showBall = inMatch(); ballMesh.visible = showBall; blob.visible = showBall && Math.abs(ball.x) < COURT_X + 1.4 && Math.abs(ball.z) < COURT_Z + 1.4;
+  fxTick(dt);
   if ((S.phase === 'rally' || S.phase === 'after') && showBall) { trailPush(ball.x, ball.y, ball.z, dt); trailDraw(camera.position, S.superT > 0); } else if (RIB.n) trailReset();
   for (const p of Object.values(players)) {
     if (!p.mesh) continue;
@@ -936,8 +962,8 @@ function draw(dt) {
   approach.visible = !!(hc && S.phase === 'rally' && hc.ttc < 1.1 && inMatch());
   if (approach.visible) { const d = hc.ttc - LEAD; approach.scale.setScalar(.5 + Math.max(0, d) * 3.2); approach.position.set(P.x, .015, P.z);
     approach.material.color.set(Math.abs(d) <= .06 ? 0xd8f23a : 0xf3f6fb); approach.material.opacity = Math.abs(d) <= .06 ? 1 : .7; }
-  setCamera(false); camera.position.lerp(camPos, Math.min(1, dt * (settings.cam === 'behind' ? 5 : 2.5))); camLookS.lerp(camLook, Math.min(1, dt * 6)); camera.lookAt(camLookS);
-  if (S.shake > 0) { camera.position.x += (Math.random() - .5) * S.shake * .5; camera.position.y += (Math.random() - .5) * S.shake * .4; S.shake -= dt; }
+  setCamera(false); camera.position.lerp(camPos, 1 - Math.exp(-dt * 5)); camLookS.lerp(camLook, 1 - Math.exp(-dt * 5)); camera.lookAt(camLookS);
+  if (S.shake > 0) S.shake = Math.max(0, S.shake - dt);
 }
 // timing meter: a ring that shrinks onto your marker; press when they meet
 const approach = new THREE.Mesh(new THREE.RingGeometry(.92, 1, 40), new THREE.MeshBasicMaterial({ color: 0xf3f6fb, transparent: true, opacity: .7, depthWrite: false }));

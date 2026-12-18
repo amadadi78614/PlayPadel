@@ -13,23 +13,11 @@ if (envTex) { Object.assign(glassMat, { envMap: envTex, envMapIntensity: .7, met
 // floodlight glow + soft light beams through the haze
 const glowTex = canvasTex(128, 128, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
   r.addColorStop(0, 'rgba(255,250,230,1)'); r.addColorStop(.18, 'rgba(255,240,200,.55)'); r.addColorStop(1, 'rgba(255,230,180,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); });
-const beams = [];
 for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-  const head = new THREE.Vector3(sx * 7.2, 8, sz * 11.3);
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .9 }));
-  glow.position.copy(head); glow.scale.set(4.2, 4.2, 1); scene.add(glow);
-  const target = new THREE.Vector3(sx * 1.5, 0, sz * 4), dir = target.clone().sub(head), len = dir.length(); dir.normalize();
-  const beam = new THREE.Mesh(new THREE.ConeGeometry(3.4, len, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff1cc, transparent: true, opacity: .045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-  beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().negate()); beam.position.copy(head).addScaledVector(dir, len / 2); beam.visible = false; scene.add(beam); beams.push(beam);   // haze beams washed the court out: kept hidden
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending,
+    depthWrite: false, transparent: true, opacity: .65 }));
+  glow.position.set(sx * 7.2, 8, sz * 11.3); glow.scale.set(3.1, 3.1, 1); scene.add(glow);
 }
-// court wear: lighter, sandier patches where players stand (serve spots, net, centre of the baseline)
-{ const wear = canvasTex(256, 512, (g, w, h) => { g.clearRect(0, 0, w, h);
-    const spot = (x, y, r, a) => { const gr = g.createRadialGradient(x * w, y * h, 0, x * w, y * h, r * w); gr.addColorStop(0, `rgba(255,248,225,${a})`); gr.addColorStop(1, 'rgba(255,248,225,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); };
-    for (const y of [.12, .88]) { spot(.26, y, .22, .1); spot(.74, y, .22, .1); spot(.5, y + (y < .5 ? -.06 : .06), .3, .07); }
-    for (const y of [.36, .64]) { spot(.3, y, .18, .06); spot(.7, y, .18, .06); }
-    for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(255,250,235,${Math.random() * .22})`; g.fillRect(Math.random() * w, Math.random() * h, 1, 1); } });   // sand sparkle
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X * 2, COURT_Z * 2), new THREE.MeshBasicMaterial({ map: wear, transparent: true, depthWrite: false }));
-  m.rotation.x = -Math.PI / 2; m.position.y = .002; void m; }   // court wear overlay off: the court should look fresh
 // crowd: tiered stands with fans that bounce, and stand up when a point is won
 const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1, frame: 0 };
 { const rows = 6, cols = 42, n = rows * cols * 2, dummy = new THREE.Object3D();
@@ -69,13 +57,13 @@ const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1
     cellAttr.setX(i, base); fans.setColorAt(i, new THREE.Color().setScalar(CROWD.seeds[i].tint)); dummy.position.set(x, y, z); dummy.updateMatrix(); fans.setMatrixAt(i, dummy.matrix); i++; }
   scene.add(fans); Object.assign(CROWD, { fans, cellAttr, half, n, dummy }); }
 // ball: squash on the bounce, stretch at speed, a flash where it hits the glass
-const FX = { pvx: 0, pvy: 0, pvz: 0, squash: 0, flashes: [] };
+const FX = { squash: 0, flashes: [] };
 // glass impact: a white ripple that runs out from the contact point and fades in about a quarter of a second
 const RIPPLE_T = .28, rippleGeo = new THREE.PlaneGeometry(1.5, 1.5);
 const RIPPLE_VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 const RIPPLE_FS = `uniform float uT; uniform float uK; varying vec2 vUv;
   void main() { float r = length(vUv - .5) * 2.0, t = uT;
-    float w1 = smoothstep(.07, 0., abs(r - (.12 + t * .85))), w2 = smoothstep(.05, 0., abs(r - (.02 + t * .55))) * .55;   // two expanding rings
+    float w1 = (1. - smoothstep(0., .07, abs(r - (.12 + t * .85)))), w2 = (1. - smoothstep(0., .05, abs(r - (.02 + t * .55)))) * .55;   // two expanding rings
     float core = (1. - smoothstep(0., .22, r)) * (1. - t) * .6;                                                          // bright spot at the hit
     float a = (w1 + w2 + core) * pow(1. - t, 1.6) * uK * (1. - smoothstep(.85, 1., r));
     gl_FragColor = vec4(vec3(.92, .97, 1.) * a, a); }`;
@@ -84,24 +72,48 @@ for (let k = 0; k < 4; k++) { const f = new THREE.Mesh(rippleGeo, new THREE.Shad
   f.material.forceSinglePass = true; f.visible = false; f.renderOrder = 3; scene.add(f); FX.flashes.push({ m: f, t: 0 }); }
 function glassFlash(x, y, z, alongZ, strength) { let f = FX.flashes[0]; for (const q of FX.flashes) if (q.t <= 0) { f = q; break; }
   f.t = RIPPLE_T; f.m.visible = true; f.m.position.set(x, y, z); f.m.rotation.set(0, alongZ ? 0 : Math.PI / 2, 0); f.m.material.uniforms.uK.value = strength == null ? 1 : strength; }
+// Only the real simulation calls this; predictive bounces must never spawn effects.
+function ballImpactEvents(events) {
+  for (const e of events) {
+    if (e.t === 'floor' && e.imp > 1) FX.squash = .095;
+    if (e.t === 'wall' && e.kind === 'glass' && e.imp > 1) {
+      const strength = clamp(e.imp / 14, .25, 1.15);
+      if (e.axis === 'z') glassFlash(e.x, e.y, Math.sign(e.z) * (COURT_Z - .025), true, strength);
+      else if (e.axis === 'x') glassFlash(Math.sign(e.x) * (COURT_X - .025), e.y, e.z, false, strength);
+    }
+  }
+}
+function resetBallFX() {
+  FX.squash = 0;
+  for (const f of FX.flashes) { f.t = 0; f.m.visible = false; }
+  ballMesh.scale.setScalar(1); ballMesh.rotation.set(0, 0, 0);
+  trailReset();
+}
+function deformBall(mesh, vx, vy, vz, squash) {
+  // Preserve apparent volume. Compress along the impact normal, stretch along velocity.
+  if (squash > 0) {
+    const y = 1 - .25 * clamp(squash / .095, 0, 1), xz = 1 / Math.sqrt(y);
+    mesh.rotation.set(0, 0, 0); mesh.scale.set(xz, y, xz);
+  } else {
+    const speed = Math.hypot(vx, vy, vz), z = 1 + .23 * clamp((speed - 12) / 22, 0, 1);
+    const xy = 1 / Math.sqrt(z);
+    if (speed > 1e-6) mesh.lookAt(mesh.position.x + vx, mesh.position.y + vy, mesh.position.z + vz);
+    else mesh.rotation.set(0, 0, 0);
+    mesh.scale.set(xy, xy, z);
+  }
+}
 function fxTick(dt) {
   const low = typeof qLevel !== 'undefined' && qLevel === 'low', t = performance.now() / 1000;
-  // ball effects
-  ballGlow.visible = ballMesh.visible && !low; ballGlow.position.copy(ballMesh.position); ballGlow.material.color.setHex(S.superT > 0 ? 0xff7a2f : 0xe6ff6a);
-  if (typeof ball !== 'undefined' && ballMesh.visible) {
-    if (FX.pvy < -1 && ball.vy > 0 && ball.y < .35) FX.squash = .09;
-    const nearZ = Math.abs(ball.z) > COURT_Z - .45 && ball.y < BACK_GLASS_H, nearX = Math.abs(ball.x) > COURT_X - .45 && ball.y < SIDE_H && Math.abs(ball.z) > SIDE_GLASS_Z;
-    if (nearZ && FX.pvz * ball.vz < 0 && Math.abs(FX.pvz) > 3) glassFlash(ball.x, ball.y, Math.sign(ball.z) * (COURT_Z - .02), true, clamp(Math.abs(FX.pvz) / 14, .45, 1.2));
-    if (nearX && FX.pvx * ball.vx < 0 && Math.abs(FX.pvx) > 3) glassFlash(Math.sign(ball.x) * (COURT_X - .02), ball.y, ball.z, false, clamp(Math.abs(FX.pvx) / 14, .45, 1.2));
-    FX.pvx = ball.vx; FX.pvy = ball.vy; FX.pvz = ball.vz;
-    if (FX.squash > 0) { FX.squash -= dt; const s = Math.max(0, FX.squash / .09); ballMesh.rotation.set(0, 0, 0); ballMesh.scale.set(1 + .28 * s, 1 - .34 * s, 1 + .28 * s); }
-    else { const v = Math.hypot(ball.vx, ball.vy, ball.vz), k = clamp((v - 12) / 22, 0, .45);
-      if (k > 0) { ballMesh.lookAt(ball.x + ball.vx, ball.y + ball.vy, ball.z + ball.vz); ballMesh.scale.set(1 - k * .25, 1 - k * .25, 1 + k); } else ballMesh.scale.set(1, 1, 1); } }
+  ballGlow.visible = ballMesh.visible && !low; ballGlow.position.copy(ballMesh.position);
+  ballGlow.material.color.setHex(S.superT > 0 ? 0xff7a2f : 0xe6ff6a);
+  if (ballMesh.visible) deformBall(ballMesh, ball.vx, ball.vy, ball.vz, FX.squash);
+  FX.squash = Math.max(0, FX.squash - dt);
   for (let i = 0; i < FX.flashes.length; i++) { const f = FX.flashes[i]; if (f.t > 0) { f.t -= dt; f.m.material.uniforms.uT.value = Math.min(1, 1 - f.t / RIPPLE_T); if (f.t <= 0) f.m.visible = false; } }
   // crowd
   if (typeof S !== 'undefined' && S.stats) { const pts = S.stats.ptsWon + S.stats.ptsLost; if (CROWD.lastPts >= 0 && pts > CROWD.lastPts) CROWD.hype = 1.6; CROWD.lastPts = pts; }
   CROWD.hype = Math.max(0, CROWD.hype - dt * .55);
-  if (low && (CROWD.frame++ % 4)) return;
+  const stride = low ? 4 : (typeof qLevel !== 'undefined' && qLevel === 'medium' ? 2 : 1);
+  if (CROWD.frame++ % stride) return;
   const d = CROWD.dummy, h = Math.min(1, CROWD.hype), cam = camera.position; let cellsChanged = false;
   for (let i = 0; i < CROWD.n; i++) { const s = CROWD.seeds[i], wave = Math.sin(t * s.sp + s.ph), up = s.fan ? h * (.22 + .1 * Math.max(0, wave)) : h * .08;
     const cheer = s.fan && h > .35 ? 1 : 0; if (cheer !== s.up) { s.up = cheer; CROWD.cellAttr.setX(i, s.base + cheer * CROWD.half); cellsChanged = true; }   // arms up while cheering

@@ -47,6 +47,7 @@ function startDrill(id) {
 }
 function drillBoard() { $('pP').textContent = Math.min(D.ball, BALLS) + '/' + BALLS; $('pC').textContent = D.score; }
 function nextBall() {
+  resetBallFX();
   if (D.ball >= BALLS) { S.phase = 'over'; S.wait = 1.2; prompt(''); target.visible = false; return; }
   D.ball++; D.glassHit = false; drillBoard(); input.tap = false;
   if (D.id === 'serve') {

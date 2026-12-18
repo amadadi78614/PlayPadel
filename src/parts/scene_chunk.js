@@ -112,9 +112,9 @@ scene.background = new THREE.Color(0x070d1a);
 scene.fog = new THREE.Fog(0x070d1a, 30, 70);
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
 
-scene.add(new THREE.HemisphereLight(0xbcd4ff, 0x0b1426, 0.75));
-const sun = new THREE.DirectionalLight(0xffffff, 0.95);
-sun.position.set(-4, 16, 6); sun.castShadow = true;
+scene.add(new THREE.HemisphereLight(0xc8ddff, 0x111c30, 0.62));
+const sun = new THREE.DirectionalLight(0xfff5e8, 1.15);
+sun.position.set(-6, 14, 5); sun.castShadow = true;
 sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 13, bottom: -13, near: 1, far: 40 });
 scene.add(sun);
@@ -129,7 +129,7 @@ function canvasTex(w, h, draw, repeat) {
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x0c1526, roughness: 1 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
 // court turf
-const COURT_COLOURS = { blue: ['#0f3fae', 0x0a1a3d], green: ['#0f6a37', 0x08301c], grey: ['#535b68', 0x23272e] };
+const COURT_COLOURS = { blue: ['#0846b8', 0x081c43], green: ['#086641', 0x092d20], grey: ['#465663', 0x1b2630] };
 // One texture for the whole court (not tiled): fine turf grain plus a soft light falloff - brightest in the
 // middle under the floodlights, a little darker along the glass and in the corners - so the surface reads
 // as a deep, even professional court instead of a flat sheet.
@@ -148,7 +148,7 @@ apron.rotation.x = -Math.PI / 2; apron.position.y = -0.005; apron.receiveShadow 
 function setCourtColour(name) { const c = COURT_COLOURS[name] || COURT_COLOURS.blue; const old = court.material.map;
   court.material.map = makeTurf(c[0]); court.material.needsUpdate = true; if (old) old.dispose(); apron.material.color.setHex(c[1]); }
 setCourtColour(settings.court);
-const lineMat = new THREE.MeshBasicMaterial({ color: 0xf3f6fb });
+const lineMat = new THREE.MeshBasicMaterial({ color: 0xf3f6fb, toneMapped: false });
 function line(w, d, x, z) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), lineMat); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.004, z); scene.add(m); }
 line(COURT_X * 2, 0.05, 0, SVC_Z); line(COURT_X * 2, 0.05, 0, -SVC_Z); line(0.05, SVC_Z * 2, 0, 0);
 line(0.05, 0.2, 0, COURT_Z - 0.1); line(0.05, 0.2, 0, -COURT_Z + 0.1);

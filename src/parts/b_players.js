@@ -207,7 +207,7 @@ function animatePlayer(p, dt) {
 const REAL = { ready: false, failed: false, chars: {}, clips: {}, tried: false };
 const REAL_BODIES = ['remy', 'josh', 'sophie'];
 const REAL_SHIRT = /^(Tops|Ch23_Suit|Ch22_Shirt)$/;          // the garment that carries the team colour
-const REAL_STRIKE = { fore: .98, back: 1.0, smash: .83 };     // seconds into each clip where the racket arm is fastest
+const REAL_STRIKE = { fore: .90, back: 1.10, smash: .76 };    // measured racket-head position: in front, on the proper side / overhead
 // Rig clean-up at load: some exports prefix bones "mixamorig2:" / "mixamorig2Hips" (Sophie). The clips and the
 // racket hand look for "mixamorigHips" etc., so the prefix is normalised or the body never animates and holds no racket.
 // (Merging each body's parts onto one skeleton was tried and rejected: the parts were bound with different bind
@@ -241,7 +241,7 @@ function makeRealPlayer(look, num, marker, slot) {
   let hand = null;
   m.traverse(o => { if (o.isBone && o.name === 'mixamorigRightHand') hand = o;
     if (o.isMesh) { o.castShadow = dynShadows(); o.userData.caster = true; o.frustumCulled = false;
-      if (REAL_SHIRT.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: look.shirt, roughness: .8, skinning: true }); } });
+      if (REAL_SHIRT.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: look.shirt, roughness: .8 }); } });
   // racket in the right hand, sized in world metres whatever the skeleton's units
   const rk = new THREE.Group();
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(.018, .017, .13, 8), mat('#1b1b1b', .5)); grip.position.y = -.01; rk.add(grip);
@@ -255,6 +255,10 @@ function makeRealPlayer(look, num, marker, slot) {
     mk.rotation.x = -Math.PI / 2; mk.position.y = .012; g.add(mk); J.marker = mk; }
   J.mixer = new THREE.AnimationMixer(m); J.act = {}; for (const n in REAL.clips) J.act[n] = J.mixer.clipAction(REAL.clips[n]);
   J.cur = null; J.swingFor = 0;
+  // The existing simulation already raises p.split when the other team strikes.
+  // Give the realistic rig a short, original split-step rather than ignoring it.
+  J.motion = makeSplitRig(g, m);
+  J.contactRig = makeContactRig(g, m, rk);
   realPlay(J, 'idle', 0);
   return { g, J, lefty };
 }
@@ -266,25 +270,159 @@ function realPlay(J, n, fade, opts) {
   if (opts && opts.at != null) a.time = opts.at;
   a.play(); if (J.cur && J.act[J.cur] && J.cur !== n) J.act[J.cur].crossFadeTo(a, fade, false); else if (fade) a.fadeIn(fade);
   J.cur = n; }
+function makeSplitRig(g, model) {
+  const bones = {};
+  model.traverse(o => { if (o.isBone) bones[o.name] = o; });
+  const legs = ['Left', 'Right'].map(side => {
+    const hip = bones['mixamorig' + side + 'UpLeg'], knee = bones['mixamorig' + side + 'Leg'], foot = bones['mixamorig' + side + 'Foot'];
+    return hip && knee && foot ? { hip, knee, foot, saved: [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()],
+      h: new THREE.Vector3(), k: new THREE.Vector3(), f: new THREE.Vector3(), worldFoot: new THREE.Matrix4() } : null;
+  });
+  if (legs.some(l => !l)) return null;
+  return { g, model, baseY: model.position.y, legs, applied: false, weight: 0,
+    dir: new THREE.Vector3(), pole: new THREE.Vector3(), goal: new THREE.Vector3(), kneeGoal: new THREE.Vector3(),
+    a: new THREE.Vector3(), b: new THREE.Vector3(), lateral: new THREE.Vector3(), q: new THREE.Quaternion(), matrix: new THREE.Matrix4() };
+}
+function restoreSplitRig(M) {
+  if (!M || !M.applied) return;
+  M.model.position.y = M.baseY;
+  for (const L of M.legs) { L.hip.quaternion.copy(L.saved[0]); L.knee.quaternion.copy(L.saved[1]); L.foot.quaternion.copy(L.saved[2]); }
+  M.applied = false;
+}
+function rotateJointTo(M, bone, child, target) {
+  // Work in the joint parent's local frame so this also works for mirrored left-hand players.
+  M.a.copy(target); bone.parent.worldToLocal(M.a); M.a.sub(bone.position).normalize();
+  M.b.copy(child.position).applyQuaternion(bone.quaternion).normalize();
+  bone.quaternion.premultiply(M.q.setFromUnitVectors(M.b, M.a)).normalize(); bone.updateMatrixWorld(true);
+}
+function applySplitRig(M, p, sp, dt) {
+  if (!M) return;
+  const u = clamp(1 - (p.split || 0) / .24, 0, 1);
+  const active = p.split > 0 && !(p.swing > 0) && !p.holdBall && !(p.celebrate > 0);
+  const target = active ? (1 - clamp((sp - .55) / 1.8, 0, 1)) : 0;
+  M.weight += (target - M.weight) * (1 - Math.exp(-dt * 30));
+  const wave = Math.sin(Math.PI * u) * M.weight;
+  if (!(wave > .002)) return;
+  // A small hop during the first half, then compression at landing. Feet are
+  // solved to explicit targets; no root travel and no changing contact/physics.
+  const hop = Math.max(0, Math.sin(2 * Math.PI * u)) * .035 * M.weight;
+  const sink = Math.max(0, -Math.sin(2 * Math.PI * u)) * .075 * M.weight;
+  M.g.updateMatrixWorld(true);
+  M.lateral.set(1, 0, 0).transformDirection(M.g.matrixWorld);
+  for (const L of M.legs) {
+    L.saved[0].copy(L.hip.quaternion); L.saved[1].copy(L.knee.quaternion); L.saved[2].copy(L.foot.quaternion);
+    L.hip.getWorldPosition(L.h); L.knee.getWorldPosition(L.k); L.foot.getWorldPosition(L.f); L.worldFoot.copy(L.foot.matrixWorld);
+  }
+  M.model.position.y = M.baseY + hop - sink; M.g.updateMatrixWorld(true);
+  for (const L of M.legs) {
+    const upper = L.h.distanceTo(L.k), lower = L.k.distanceTo(L.f);
+    // Spread away from the character's centre using the actual foot location,
+    // so retargeted or mirrored skeletons do not cross their feet.
+    const side = Math.sign(M.a.copy(L.f).sub(M.g.position).dot(M.lateral)) || 1;
+    L.hip.getWorldPosition(L.h);
+    M.goal.copy(L.f).addScaledVector(M.lateral, side * .065 * wave); M.goal.y += hop;
+    M.dir.copy(M.goal).sub(L.h);
+    const distance = clamp(M.dir.length(), Math.abs(upper - lower) + .001, upper + lower - .001);
+    M.dir.normalize(); M.goal.copy(L.h).addScaledVector(M.dir, distance);
+    // Keep the knee bending plane from the animation's base pose.
+    M.pole.copy(L.k).sub(L.h); M.pole.addScaledVector(M.dir, -M.pole.dot(M.dir));
+    if (M.pole.lengthSq() < 1e-8) continue;
+    M.pole.normalize();
+    const along = (upper * upper - lower * lower + distance * distance) / (2 * distance);
+    const offset = Math.sqrt(Math.max(0, upper * upper - along * along));
+    M.kneeGoal.copy(L.h).addScaledVector(M.dir, along).addScaledVector(M.pole, offset);
+    rotateJointTo(M, L.hip, L.knee, M.kneeGoal);
+    rotateJointTo(M, L.knee, L.foot, M.goal);
+    // Restore the base foot orientation after bending the leg.
+    M.matrix.copy(L.foot.parent.matrixWorld).invert().multiply(L.worldFoot);
+    M.matrix.decompose(M.a, L.foot.quaternion, M.b); L.foot.quaternion.normalize();
+  }
+  M.applied = true;
+}
+function makeContactRig(g, model, racket) {
+  const bones = {};
+  model.traverse(o => { if (o.isBone) bones[o.name] = o; });
+  const hip = bones.mixamorigRightArm, knee = bones.mixamorigRightForeArm, foot = bones.mixamorigRightHand;
+  if (!hip || !knee || !foot || racket.parent !== foot) return null;
+  return { g, racket, hip, knee, foot, saved: [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()],
+    h: new THREE.Vector3(), k: new THREE.Vector3(), f: new THREE.Vector3(), center: new THREE.Vector3(),
+    correction: new THREE.Vector3(), delta: new THREE.Vector3(), goal: new THREE.Vector3(), kneeGoal: new THREE.Vector3(),
+    dir: new THREE.Vector3(), pole: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(),
+    q: new THREE.Quaternion(), matrix: new THREE.Matrix4(), worldHand: new THREE.Matrix4(), applied: false, remaining: 0 };
+}
+function restoreContactRig(M) {
+  if (!M || !M.applied) return;
+  M.hip.quaternion.copy(M.saved[0]); M.knee.quaternion.copy(M.saved[1]); M.foot.quaternion.copy(M.saved[2]);
+  M.applied = false;
+}
+function solveContactArm(M, contact, dt) {
+  if (!M) return;
+  if (!contact) { M.remaining = Math.max(0, M.remaining - dt); if (!M.remaining) return; }
+  M.g.updateMatrixWorld(true);
+  M.hip.getWorldPosition(M.h); M.knee.getWorldPosition(M.k); M.foot.getWorldPosition(M.f);
+  const upper = M.h.distanceTo(M.k), lower = M.k.distanceTo(M.f);
+  if (contact) {
+    M.racket.localToWorld(M.center.set(0, -.287, 0));
+    M.correction.set(contact.x, contact.y, contact.z).sub(M.center);
+    // Keep correction bounded; the arm cannot stretch and we must not teleport a body
+    // to excuse the physics engine's broad reach envelope.
+    if (M.correction.length() > .55) M.correction.setLength(.55);
+    M.remaining = .16;
+  }
+  M.goal.copy(M.f).addScaledVector(M.correction, Math.pow(M.remaining / .16, 2));
+  M.dir.copy(M.goal).sub(M.h);
+  const d = clamp(M.dir.length(), Math.abs(upper - lower) + .02, (upper + lower) * .985);
+  if (M.dir.lengthSq() < 1e-8) return;
+  M.dir.normalize(); M.goal.copy(M.h).addScaledVector(M.dir, d);
+  M.pole.copy(M.k).sub(M.h); M.pole.addScaledVector(M.dir, -M.pole.dot(M.dir));
+  if (M.pole.lengthSq() < 1e-8) return;
+  M.pole.normalize();
+  const along = (upper * upper - lower * lower + d * d) / (2 * d);
+  M.kneeGoal.copy(M.h).addScaledVector(M.dir, along).addScaledVector(M.pole, Math.sqrt(Math.max(0, upper * upper - along * along)));
+  M.saved[0].copy(M.hip.quaternion); M.saved[1].copy(M.knee.quaternion); M.saved[2].copy(M.foot.quaternion);
+  M.worldHand.copy(M.foot.matrixWorld);
+  rotateJointTo(M, M.hip, M.knee, M.kneeGoal); rotateJointTo(M, M.knee, M.foot, M.goal);
+  M.matrix.copy(M.foot.parent.matrixWorld).invert().multiply(M.worldHand);
+  M.matrix.decompose(M.a, M.foot.quaternion, M.b); M.foot.quaternion.normalize();
+  M.applied = true;
+}
 function animateReal(p, dt) {
   // Strokes at (close to) real speed: as the ball comes the racket goes back with the clip's own backswing, timed
   // so it is loaded about 0.2 s of clip before contact and holds there; the forward swing then runs to the strike
   // frame in the time left (about 1-1.5x real speed) and the follow-through plays at real speed. Before, the whole
   // stroke was squeezed into 0.32 s at 2.2x speed.
   const J = p.mesh.J, sp = Math.hypot(p.vx || 0, p.vz || 0), LOAD = .2, BACK = .55;
+  restoreSplitRig(J.motion);
+  restoreContactRig(J.contactRig);
   const clipFor = t => t === 'over' ? 'smash' : t === 'back' ? 'back' : 'fore';
   if (J.prepping && !(p.prep && !(p.swing > 0))) { const a = J.act[J.cur]; if (a) a.paused = false; J.prepping = false; }
+  const contact = p.visualHit && J.seenHit !== p.visualHit ? p.visualHit : null;
+  if (contact) {
+    J.seenHit = contact;
+    const kind = clipFor(contact.type), at = REAL_STRIKE[kind];
+    // Synchronise to an actual collision, never to a cooldown (AI also uses
+    // cooldown for deliberately missed returns). The new pose is sampled at
+    // contact even if several fixed simulation ticks elapsed before rendering.
+    if (J.cur !== kind) realPlay(J, kind, 0, { restart: true, once: true, at, ts: 1 });
+    const a = J.act[kind];
+    for (const n in J.act) if (n !== kind) J.act[n].stop();
+    a.stopFading(); a.stopWarping(); a.enabled = true; a.paused = false; a.setEffectiveWeight(1);
+    a.time = at; a.timeScale = 1; J.swingFor = .32;
+    J.prevSwing = p.swing; J.mixer.update(0);
+    solveContactArm(J.contactRig, contact, 0);
+    return;
+  }
   if (p.swing > 0) {
-    const kind = p.swingType === 'serve' ? 'fore' : clipFor(p.swingType), S0 = REAL_STRIKE[kind];
+    const kind = p.swingType === 'serve'  ? 'fore' : clipFor(p.swingType), S0 = REAL_STRIKE[kind];
     const fresh = !(J.prevSwing > 0) || p.swing > J.prevSwing + 1e-4 || J.cur !== kind;
     if (fresh) { const gs = typeof S !== 'undefined' && S.lvl && S.lvl.time ? S.lvl.time : 1;                // game time runs at S.lvl.time of real time
       const left = Math.max(.08, (p.swingType === 'serve' ? .2 * gs : (p.prepT != null && p.prepT < .4 ? p.prepT : p.swing - .15)) / gs);
       if (J.cur === kind && J.act[kind] && J.act[kind].isRunning() && J.act[kind].time < S0) { const a = J.act[kind]; a.paused = false; a.timeScale = clamp((S0 - a.time) / left, .8, 3); }
       else { const from = S0 - (p.swingType === 'serve' ? .5 : .32); realPlay(J, kind, .06, { restart: true, once: true, at: Math.max(0, from), ts: clamp((S0 - Math.max(0, from)) / left, .8, 3) }); }
-      J.swingFor = .6; }
+      J.swingFor = .32; }
     const a = J.act[J.cur];
-    if (a && p.swingType !== 'serve') { if (p.cool > 0 && a.time < S0) a.time = S0;          // the ball was struck: racket is at the strike frame
-      else if (!(p.cool > 0) && a.time > S0 - .02) a.time = S0 - .02; }                     // not struck yet: hold just before contact
+    if (a && p.swingType !== 'serve') { if (J.seenHit === p.visualHit && p.visualHit && p.swingType === p.visualHit.type && p.cool > 0) { /* follow-through */ }
+      else if (a.time > S0 - .02) a.time = S0 - .02; }                     // not struck yet: hold just before contact
     if (a && a.time >= S0 - .01) a.timeScale = 1.05;                                         // follow-through at real speed
   } else if (J.swingFor > 0) { J.swingFor -= dt; const a = J.act[J.cur]; if (a && REAL_STRIKE[J.cur] != null && a.time >= REAL_STRIKE[J.cur] - .01) a.timeScale = 1.05;
   } else if (p.prep && p.prepT != null && REAL_STRIKE[clipFor(p.prep)] != null) {       // reading the ball: take the racket back
@@ -298,4 +436,9 @@ function animateReal(p, dt) {
     else realPlay(J, 'jog', .15, { ts: clamp(sp / 3.2, .7, 1.7) });
   } else realPlay(J, 'idle', .25);
   J.prevSwing = p.swing; J.mixer.update(dt);
+  applySplitRig(J.motion, p, sp, dt);
+  if (J.contactRig) {
+    if (J.cur !== 'fore' && J.cur !== 'back' && J.cur !== 'smash') J.contactRig.remaining = 0;
+    solveContactArm(J.contactRig, null, dt);
+  }
 }

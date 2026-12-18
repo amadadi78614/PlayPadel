@@ -22,7 +22,7 @@ for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
 const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1, frame: 0 };
 { const rows = 6, cols = 42, n = rows * cols * 2, dummy = new THREE.Object3D();
   const step = new THREE.MeshStandardMaterial({ color: 0x141c2c, roughness: 1 });
-  for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) { const s = new THREE.Mesh(new THREE.BoxGeometry(.34, .5 + r * .5, 26), step); s.position.set(sx * (7.75 + r * .32), (.5 + r * .5) / 2 - .1, 0); scene.add(s); }
+  for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) { const s = new THREE.Mesh(new THREE.BoxGeometry(.34, .5 + r * .5, 26), step); s.position.set(sx * (RUNOFF_X + .55 + r * .32), (.5 + r * .5) / 2 - .1, 0); scene.add(s); }
   // Fans are flat painted figures (one textured quad each, turned to face the camera) instead of 3D capsules:
   // 1,000 triangles in one draw call instead of 175,000 in two, and they read as people, not bottles.
   const CW = 64, CH = 96, COLS = 16, shirtsHex = ['#c47c46', '#a64250', '#32776d', '#c1a15c', '#7494ae', '#c1cbd8', '#3c659b', '#78638c', '#438d79', '#253348'];
@@ -52,7 +52,7 @@ const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1
   const fans = new THREE.InstancedMesh(geo, fm, n); fans.frustumCulled = false; fans.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const half = shirtsHex.length * skins.length; let i = 0;
   for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const x = sx * (7.75 + r * .32), y = .5 + r * .5 - .1, z = -12.3 + c * .6 + (Math.random() - .5) * .18, base = ((Math.random() * shirtsHex.length) | 0) * skins.length + ((Math.random() * skins.length) | 0);
+    const x = sx * (RUNOFF_X + .55 + r * .32), y = .5 + r * .5 - .1, z = -12.3 + c * .6 + (Math.random() - .5) * .18, base = ((Math.random() * shirtsHex.length) | 0) * skins.length + ((Math.random() * skins.length) | 0);
     CROWD.seeds.push({ x, y, z, ph: Math.random() * 6.3, sp: 2 + Math.random() * 2.5, fan: Math.random() < .35, base, up: 0, tint: .62 + .38 * Math.random() });
     cellAttr.setX(i, base); fans.setColorAt(i, new THREE.Color().setScalar(CROWD.seeds[i].tint)); dummy.position.set(x, y, z); dummy.updateMatrix(); fans.setMatrixAt(i, dummy.matrix); i++; }
   scene.add(fans); Object.assign(CROWD, { fans, cellAttr, half, n, dummy }); }

@@ -53,7 +53,7 @@ function configureAI(ctx) {
 // ------------------------------------------------------------------ ball physics (pure)
 function glassE(b) { return b.spin === 'slice' || b.spin === 'drop' ? .5 : b.spin === 'vibora' ? .55 : b.spin === 'kick' ? .9 : .7; }
 function stepBall(b, dt, evs) {
-  const pz = b.z;
+  const px = b.x, pz = b.z, py = b.y;
   b.vy -= G * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
   if (pz * b.z <= 0 && pz !== b.z && Math.abs(b.x) <= COURT_X + .1) {
     if (b.y < NET_H) { b.z = Math.sign(pz) * .06; b.vz *= -.18; b.vx *= .3; b.vy = Math.min(b.vy, 0); evs && evs.push({ t: 'net' }); }
@@ -68,13 +68,29 @@ function stepBall(b, dt, evs) {
       b.spinUsed = true; }
     b.vy = imp * e; b.vx *= h; b.vz *= h; if (b.vy < .35) b.vy = 0; evs && evs.push({ t: 'floor', imp }); } }
   if (!b.out) {
-    if (Math.abs(b.x) > COURT_X - R && Math.abs(b.z) < COURT_Z) {
-      if (b.y < SIDE_H) { const glass = Math.abs(b.z) > SIDE_GLASS_Z, imp = Math.abs(b.vx); b.x = Math.sign(b.x) * (COURT_X - R);
-        b.vx *= glass ? -glassE(b) : -.3; if (!glass) { b.vz *= .6; b.vy *= .6; b.vz += rand(-.6, .6); } else { b.vz *= .92; }
-        evs && evs.push({ t: 'wall', kind: glass ? 'glass' : 'mesh', axis: 'x', imp, x: b.x, y: b.y, z: b.z });
-      } else if (Math.abs(b.x) > COURT_X + .2) { b.out = true; evs && evs.push({ t: 'out' }); }
+    // Sweep the side-plane crossing, including an outside return.
+    const lim = COURT_X - R, wasOutside = Math.abs(px) > lim, isOutside = Math.abs(b.x) > lim;
+    if (wasOutside !== isOutside && Math.abs(b.z) < COURT_Z) {
+      const xx = Math.sign(isOutside ? b.x : px) * lim;
+      const t = clamp((xx-px)/(b.x-px),0,1), z = pz+(b.z-pz)*t, y = py+(b.y-py)*t;
+      const open = gateBall(z,y) || y >= SIDE_H + R;
+      if (open) {
+        if (isOutside) {
+          if (OUTSIDE_PLAY) evs && evs.push({t:'sideExit',kind:gateBall(z,y)?'door':'side'});
+          else { b.out=true; evs && evs.push({t:'out'}); }
+        }
+      } else if (isOutside) {
+        const glass = Math.abs(z) > SIDE_GLASS_Z, imp = Math.abs(b.vx); b.x = xx;
+        b.vx *= glass ? -glassE(b) : -.3; if (!glass) { b.vz *= .6; b.vy *= .6; b.vz += rand(-.6, .6); } else b.vz *= .92;
+        evs && evs.push({t:'wall',kind:glass?'glass':'mesh',axis:'x',imp,x:b.x,y:b.y,z:b.z});
+      } else {
+        b.out=true; evs && evs.push({t:'out',kind:'exteriorWall'});
+      }
     }
-    if (Math.abs(b.z) > COURT_Z - R && Math.abs(b.x) < COURT_X) {
+    if (Math.abs(b.x) > RUNOFF_X - R || (Math.abs(b.x)>lim && Math.abs(b.z)>COURT_Z)) {
+      b.out=true; evs && evs.push({t:'out',kind:'exteriorLimit'});
+    }
+    if (!b.out && Math.abs(b.z) > COURT_Z - R && Math.abs(b.x) < COURT_X) {
       if (b.y < BACK_H) { const glass = b.y < BACK_GLASS_H, imp = Math.abs(b.vz); b.z = Math.sign(b.z) * (COURT_Z - R);
         b.vz *= glass ? -glassE(b) : -.3; if (!glass) { b.vx += rand(-.6, .6); b.vy *= .5; }
         evs && evs.push({ t: 'wall', kind: glass ? 'glass' : 'mesh', axis: 'z', imp, x: b.x, y: b.y, z: b.z });
@@ -101,7 +117,11 @@ function launchTo(tx, tz, T, netErr) {
     const vx = (tx - from.x) / T, vz = (tz - from.z) / T, vy = (R - from.y + .5 * G * T * T) / T;
     const tn = vz !== 0 ? -from.z / vz : -1;
     const yn = tn > 0 && tn < T ? from.y + vy * tn - .5 * G * tn * tn : 9;
-    if (yn > NET_H + .22 || i === 7) { ball.vx = vx; ball.vy = vy; ball.vz = vz; break; }
+    const sideT = Math.abs(from.x) > COURT_X && vx !== 0 ? (Math.sign(from.x)*(COURT_X-R)-from.x)/vx : -1;
+    const sideY = sideT>0 && sideT<T ? from.y+vy*sideT-.5*G*sideT*sideT : 9;
+    const sideZ = sideT>0 && sideT<T ? from.z+vz*sideT : 0;
+    const clearSide = sideT<0 || sideY>SIDE_H+.15 || gateBall(sideZ,sideY);
+    if ((yn > NET_H + .22 && clearSide) || i === 7) { ball.vx = vx; ball.vy = vy; ball.vz = vz; break; }
     T *= 1.12;
   }
   if (netErr) ball.vy *= .45;
@@ -121,6 +141,7 @@ function swingTypeFor(p) {
 const isSuperKind = k => k === 'superdrive' || k === 'supersmash';
 function shot(who, aim) {
   const p = players[who], team = p.team, dir = team === 'P' ? -1 : 1;
+  if (OUTSIDE_PLAY && Math.abs(ball.x)>COURT_X) prompt('');
   S.prevShot = { who: S.rally.hitter, kind: S.lastKind };          // the shot before this one (forced errors)
   if (who === 'Partner') S.stats.partnerShots++; if (who === 'Player') S.rally.youHit = true;
   S.rally.hits = S.rally.hits || {}; S.rally.hits[who] = (S.rally.hits[who] || 0) + 1;
@@ -270,7 +291,7 @@ const pointLast = reason => endRally(S.rally.lastHit, reason);
 const serveAware = (fr, pr) => (S.rally.serveState > 0 ? endRally(null, fr, true) : pointOther(pr));
 function inBox(b) { return b.x * S.serveX < 0 && Math.abs(b.z) <= SVC_Z + .02 && Math.abs(b.x) <= COURT_X; }
 function rules(evs) {
-  if (S.mode === 'drill') return drillRules(evs);
+  if (S.mode === 'drill') return drillRules(evs.map(e=>e.t==='sideExit'?{t:'out'}:e));
   const r = S.rally;
   for (const e of evs) {
     if (e.t === 'floor') sfx('bounce', clamp(e.imp / 8, .2, 1));
@@ -282,6 +303,11 @@ function rules(evs) {
       if (r.bounces > 0) pointLast(S.lastKind === 'kick' ? 'Smash por cuatro!' : 'It bounced back over the net');
       else if (e.t === 'net') serveAware('Fault · serve in the net', 'Into the net');
     } else if (e.t === 'floor') {
+      if (Math.abs(ball.x)>COURT_X || Math.abs(ball.z)>COURT_Z) {
+        if (r.bounces>=1 && side!==r.lastHit) pointLast('Out of court · double bounce');
+        else serveAware('Fault · serve out','Out · first bounce outside');
+        continue;
+      }
       if (side === r.lastHit) serveAware('Fault · serve did not clear the net', r.netTouch ? 'Into the net' : 'Didn\'t reach the net');
       else { r.bounces++; r.bounceT = S.simT;
         if (r.serveState === 1) { if (inBox(ball)) r.serveState = 2; else { endRally(null, 'Fault · outside the service box', true); continue; } }
@@ -289,6 +315,10 @@ function rules(evs) {
     } else if (e.t === 'wall') {
       if (r.bounces === 0 && side !== r.lastHit) serveAware('Fault · serve hit the ' + (e.kind === 'glass' ? 'glass' : 'fence') + ' first', 'Out · hit the ' + (e.kind === 'glass' ? 'glass' : 'fence') + ' before bouncing');
       else if (r.serveState === 2 && e.kind === 'mesh') endRally(null, 'Fault · serve hit the fence', true);
+    } else if (e.t === 'sideExit') {
+      if (r.bounces>=1 && side!==r.lastHit) {
+        if (side==='P') prompt('Run through the side entrance to save it!');
+      } else serveAware('Fault · serve out','Out · left the enclosure before bouncing');
     } else if (e.t === 'out') {
       if (r.bounces >= 1 && side !== r.lastHit) pointLast(r.serveState === 2 ? 'Ace! Out of the court' : /kick|smash/.test(S.lastKind) ? 'Smash por tres!' : 'Out of the court · winner');
       else serveAware('Fault · serve out', 'Out');
@@ -782,10 +812,12 @@ function interceptFor(p, pts, fallback) {
   if (!pts) return fallback; const sp = p.human ? me().move : p.ai.speed, side = p.team === 'P' ? 1 : -1; let best = null, bestLate = 9, r = S.rally;
   for (let i = 0; i < pts.length; i += 2) { const q = pts[i]; if (sideOf(q.z) !== p.team || q.bounced > 1) continue;
     const okVolley = q.bounced === 0 && Math.abs(q.z) < (p.human ? 7 : 5.2) && q.y < 2.3 && q.y > .5 && r.serveState !== 1;
-    const okBounce = q.bounced === 1 && q.y < 1.6 && q.y > .3;
+    const outside=OUTSIDE_PLAY && S.mode!=='drill' && Math.abs(q.x)>COURT_X;
+    const okBounce = (outside ? r.bounces+q.bounced===1 : q.bounced===1) && q.y < 1.6 && q.y > .3;
+    if (outside && r.bounces+q.bounced!==1) continue;
     if (!okVolley && !okBounce) continue;
     if (overPast(p, q.z, q.y) || q.y > maxContactY(q.z)) continue;
-    const T = strokeTarget(p, q.x, q.y, q.z), late = Math.hypot(T[0] - p.x, T[1] - p.z) / sp + .15 + (p.react > 0 ? p.react : 0) - q.t;
+    const T = strokeTarget(p, q.x, q.y, q.z), late = (outside ? gateDistance(p,T[0],T[1]) : Math.hypot(T[0] - p.x, T[1] - p.z)) / sp + .15 + (p.react > 0 ? p.react : 0) - q.t;
     if (late <= 0) return q; if (late < bestLate) { bestLate = late; best = q; } }
   return best || fallback;
 }
@@ -798,6 +830,7 @@ function plan() {
       const okVolley = q.bounced === 0 && Math.abs(q.z) < 5.2 && q.y < 2.3 && q.y > .6 && r.serveState !== 1;
       const okBounce = q.bounced === 1 && q.y < 1.35 && q.y > .12;
       if (okVolley || okBounce) { contact = q; break; } }
+    if (OUTSIDE_PLAY && r.bounces===1 && Math.abs(ball.x)>COURT_X) contact=pr.pts.find(q=>sideOf(q.z)===incoming && Math.abs(q.x)>COURT_X && q.bounced===0 && q.y>.3 && q.y<1.6)||contact;
     if (!contact) contact = pr.pts.find(q => sideOf(q.z) === incoming && q.bounced === 1) || null;
   }
   for (const [k, p] of Object.entries(players)) {
@@ -809,7 +842,9 @@ function plan() {
     if (incoming === p.team && contact) {
       const mine = S.mode === 'drill' ? true : isServeReturn() ? k === receiverName() : p.team === 'P' ? contact.x * p.sideSign > (p.human ? -.3 : (S.lvl.auto ? 0 : -.3)) : (contact.x >= 0) === (p.zone[0] >= 0);
       if (mine) { const q = interceptFor(p, PLAN_PTS, contact), T = strokeTarget(p, q.x, q.y, q.z);   // the contact this player can actually get to in time
-        p.target = [clamp(T[0], -4.6, 4.6), clamp(T[1], s > 0 ? 1.2 : -9.6, s > 0 ? 9.6 : -1.2)]; continue; }   // stand so the racket, not the body, meets the ball
+        const chase=OUTSIDE_PLAY && S.mode!=='drill' && Math.abs(q.x)>COURT_X && r.bounces+q.bounced===1;
+        const limit=chase?RUNOFF_X-BODY_RADIUS:4.6, zMin=chase?.5:1.2;
+        p.target = [clamp(T[0],-limit,limit), clamp(T[1],s>0?zMin:-9.6,s>0?9.6:-zMin)]; continue; }   // stand so the racket, not the body, meets the ball
       const mate = teammate(k);                                  // partner of the player taking it: stay level, cover the middle
       p.target = [clamp(p.home[0] * .75 + shadeFor(p), -4, 4), S.lastKind === 'lob' ? s * 8.2 : clamp(Math.abs(mate.z), 4, 8.4) * s]; continue;
     }
@@ -854,6 +889,33 @@ function computeHumanContact() {
 }
 const MOVE_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'], WASD = ['a', 'd', 'w', 's'], TIMERS = ['split', 'lunge', 'celebrate', 'react'];
 function anyKey(list) { for (let i = 0; i < list.length; i++) if (input.keys.has(list[i])) return true; return false; }
+// Each team has its own opening to either side of the net. A finite wall
+// band prevents players passing through solid glass or mesh.
+function gateWaypoint(p,tx,tz) {
+  const ax=Math.abs(p.x), at=Math.abs(tx), sign=Math.sign(ax>COURT_X? p.x : tx)||1;
+  if ((ax<=COURT_X-BODY_RADIUS && at>COURT_X+BODY_RADIUS) ||
+      (ax>=COURT_X+BODY_RADIUS && at<COURT_X-BODY_RADIUS) ||
+      (ax>COURT_X-BODY_RADIUS && ax<COURT_X+BODY_RADIUS)) {
+    const toOutside=at>COURT_X; return [sign*(COURT_X+(toOutside?.48:-.48)), (p.team==='P'?1:-1)*.62];
+  }
+  return [tx,tz];
+}
+function gateDistance(p,tx,tz) {
+  const w=gateWaypoint(p,tx,tz);
+  return Math.hypot(w[0]-p.x,w[1]-p.z)+Math.hypot(tx-w[0],tz-w[1]);
+}
+function moveThroughGate(p,nx,nz) {
+  const inside=COURT_X-BODY_RADIUS, outside=COURT_X+BODY_RADIUS, ax=Math.abs(p.x);
+  nx=clamp(nx,-RUNOFF_X+BODY_RADIUS,RUNOFF_X-BODY_RADIUS);
+  nz=p.team==='P'?clamp(nz,.5,COURT_Z-BODY_RADIUS):clamp(nz,-COURT_Z+BODY_RADIUS,-.5);
+  if (ax<=inside && Math.abs(nx)>inside && !gateBody(nz)) nx=Math.sign(nx)*inside;
+  if (ax>=outside && Math.abs(nx)<outside && !gateBody(nz)) nx=Math.sign(p.x)*outside;
+  if ((Math.abs(nx)>inside && Math.abs(nx)<outside) || (ax>inside && ax<outside)) {
+    const side=p.team==='P'?1:-1;
+    nz=side*clamp(nz*side,Math.max(.5,GATE_LO+BODY_RADIUS),GATE_HI-BODY_RADIUS);
+  }
+  p.x=nx;p.z=nz;
+}
 function movePlayers(dt) {
   const M = me();
   for (let pi = 0; pi < PLIST.length; pi++) { const p = PLIST[pi];
@@ -872,12 +934,14 @@ function movePlayers(dt) {
         if (d > .12) { const pull = Math.min(speed * .7, (d - .12) / Math.max(.12, S.hc.ttc)); p.vx += (dx / d * pull - p.vx) * .25; p.vz += (dz / d * pull - p.vz) * .25; } }
       if (Math.hypot(ovx - p.vx, ovz - p.vz) > 6 && (p.squeak = (p.squeak || 0) - 1) < 0) { sfx('squeak', .8); p.squeak = 25; }
     } else if (p.target) {
-      const dx = p.target[0] - p.x, dz = p.target[1] - p.z, d = Math.hypot(dx, dz), back = dz * (p.team === 'P' ? 1 : -1) > 0 ? BACKPEDAL + (1 - BACKPEDAL) * Math.abs(dx) / Math.max(d, 1e-3) : 1, sp = (S.phase === 'rally' ? speed : 7) * back;
+      const route=OUTSIDE_PLAY && S.mode!=='drill' ? gateWaypoint(p,p.target[0],p.target[1]):p.target;
+      const dx = route[0] - p.x, dz = route[1] - p.z, d = Math.hypot(dx, dz), back = dz * (p.team === 'P' ? 1 : -1) > 0 ? BACKPEDAL + (1 - BACKPEDAL) * Math.abs(dx) / Math.max(d, 1e-3) : 1, sp = (S.phase === 'rally' ? speed : 7) * back;
       const a = Math.min(1, dt * (p.human ? 20 : 11));                     // accelerate and brake instead of snapping
       if (d > .05) { p.vx += (dx / d * Math.min(sp, d * 5) - p.vx) * a; p.vz += (dz / d * Math.min(sp, d * 5) - p.vz) * a; } else { p.vx *= 1 - a; p.vz *= 1 - a; }
     } else { p.vx *= .8; p.vz *= .8; }
-    p.x = clamp(p.x + p.vx * dt, -COURT_X + .3, COURT_X - .3);
-    p.z = p.team === 'P' ? clamp(p.z + p.vz * dt, .5, COURT_Z - .3) : clamp(p.z + p.vz * dt, -COURT_Z + .3, -.5);
+    if (OUTSIDE_PLAY && S.mode!=='drill') moveThroughGate(p,p.x+p.vx*dt,p.z+p.vz*dt);
+    else { p.x = clamp(p.x + p.vx * dt, -COURT_X + .3, COURT_X - .3);
+      p.z = p.team === 'P' ? clamp(p.z + p.vz * dt, .5, COURT_Z - .3) : clamp(p.z + p.vz * dt, -COURT_Z + .3, -.5); }
     if (p.human && (pro() || stick() || S.server === 'Player') && (S.phase === 'serveWait' || S.phase === 'aiServe')) {          // free to take position before the serve
       if (S.server === 'Player') { const sx = S.serveX; p.x = sx > 0 ? clamp(p.x, .3, COURT_X - .3) : clamp(p.x, -COURT_X + .3, -.3); p.z = clamp(p.z, 7.1, COURT_Z - .4); }
       if (input.steer || deskWalk) p.target = [p.x, p.z]; }
@@ -977,7 +1041,7 @@ function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0)
   // eight-metre-high box (which would unnecessarily shrink every player).
   const dy = h - outLook.y, dz = clamp(ballZ, -10.25, 10.25) - outLook.z;
   const depth = dy * CAM_BACK.y + dz * CAM_BACK.z, up = dy * CAM_UP.y + dz * CAM_UP.z;
-  distance = Math.max(distance, depth + Math.abs(clamp(ballX, -5.25, 5.25)) / (tanH * .88), depth + Math.abs(up) / (tanV * .76));
+  distance = Math.max(distance, depth + Math.abs(clamp(ballX, OUTSIDE_PLAY?-RUNOFF_X:-5.25, OUTSIDE_PLAY?RUNOFF_X:5.25)) / (tanH * .88), depth + Math.abs(up) / (tanV * .76));
   outPos.copy(outLook).addScaledVector(CAM_BACK, distance + .3);
   return fov;
 }
@@ -1098,7 +1162,7 @@ function draw(dt) {
   const bx = sampled ? hit.x : ball.x, by = sampled ? hit.y : ball.y, bz = sampled ? hit.z : ball.z;
   ballMesh.position.set(bx, by, bz);
   blob.position.set(bx, .007, bz); blob.material.opacity = clamp(.5 - by * .08, .12, .5); blob.scale.setScalar(1 + by * .15);
-  const showBall = inMatch(); ballMesh.visible = showBall; blob.visible = showBall && Math.abs(ball.x) < COURT_X + 1.4 && Math.abs(ball.z) < COURT_Z + 1.4;
+  const showBall = inMatch(); ballMesh.visible = showBall; blob.visible = showBall && Math.abs(ball.x) < (OUTSIDE_PLAY?RUNOFF_X:COURT_X+1.4) && Math.abs(ball.z) < COURT_Z + 1.4;
   fxTick(dt);
   if ((S.phase === 'rally' || S.phase === 'after') && showBall) { trailPush(bx, by, bz, dt); trailDraw(camera.position, S.superT > 0); } else if (RIB.n) trailReset();
   for (const p of Object.values(players)) {

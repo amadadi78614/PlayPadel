@@ -52,6 +52,9 @@ Tracker across sessions for briefs v3.0 and v4.0. Branch for v4 work: `v4-engine
 | 47 | Human playtest plan | Not started | |
 | 48 | Scorecards | Not produced | not enough evidence yet |
 
+## v5 cycle (branch `v5-agency`)
+See REMEDIATION_REGISTER.md and GAMEPLAY_BALANCE_REPORT.md. Done: per-point telemetry, audit reproduction, opponent cross-court/gap mix, loose-ball punishment, controls naming. Open: Club too easy for precise play; V5-06/07; partner personalities; opponent archetypes; tutorial; HUD; visuals; sharing; commercial.
+
 ## Next unfinished requirements (in order)
 1. Owner approval to deploy `v4-engineering`.
 2. §9 button-spam balance: narrow clean-buffer window / tie to Beginner assist, re-run agents.

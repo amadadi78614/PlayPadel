@@ -115,10 +115,13 @@ function shot(who, aim) {
   const p = players[who], team = p.team, dir = team === 'P' ? -1 : 1;
   S.prevShot = { who: S.rally.hitter, kind: S.lastKind };          // the shot before this one (forced errors)
   if (who === 'Partner') S.stats.partnerShots++; if (who === 'Player') S.rally.youHit = true;
+  S.rally.hits = S.rally.hits || {}; S.rally.hits[who] = (S.rally.hits[who] || 0) + 1;
+  if (p.human) (S.rally.q = S.rally.q || []).push(aim && aim.quality || 'good');
   const r = S.rally; r.lastHit = team; r.hitter = who; r.bounces = 0; r.serveState = 0; r.shots++; r.netTouch = false; p.cy = ball.y;   // contact height drives the arm pose
   if (!(p.swing > 0) || p.swing > .17) { if (!(p.swing > 0)) p.swingType = swingTypeFor(p); p.swing = .17; }   // racket meets the ball at the moment of contact
   p.cool = .35; p.prep = null;
   const Q = p.human ? (aim.quality || 'good') : 'good';
+  if (p.human) S.lastHumanQ = Q;
   { const dx = ball.x - p.x, dz = ball.z - p.z, reach = p.human ? reachNow() : p.ai.reach; if (Math.hypot(dx, dz) > reach * .72) { p.lunge = .35; p.lungeDir = Math.sign(p.team === 'P' ? -dx : dx) || 1; } }
   for (const q of Object.values(players)) if (q.team !== team) { q.split = .24; if (!q.human) q.react = q.ai.react || .15; }
   const az = Math.abs(ball.z), overhead = ball.y > 1.6, nearNet = az < 5.2, M = me(), A = p.ai;
@@ -139,6 +142,7 @@ function shot(who, aim) {
     else if (overhead) kind = aim.power > .45 && az < 7.8 ? 'smash' : Math.abs(aim.x) > .55 ? 'vibora' : 'bandeja';
     else kind = aim.power > .55 ? 'power' : 'drive';
   } else {
+    var loose = S.prevShot && S.prevShot.who === 'Player' && /early|late/.test(S.lastHumanQ || '');
     const oppAtNet = opp.some(q => Math.abs(q.z) < 5.5), oppDeep = opp.every(q => Math.abs(q.z) > 7);
     const atk = A.style === 'attacker' ? 1.35 : A.style === 'defender' ? .6 : 1, def = A.style === 'defender' ? 1.5 : 1;
     if (overhead) { const r = grand();
@@ -147,6 +151,8 @@ function shot(who, aim) {
     else if (oppAtNet && Math.abs(p.z) > 6 && grand() < .22 * def) kind = 'chiquita';
     else if (grand() < (oppAtNet ? .3 : .08) * def) kind = 'lob';
     else kind = grand() < .2 * atk ? 'power' : 'drive';
+    // A loose ball (your early or late shot just came over) gets attacked: driven hard into the gap.
+    if (loose && !overhead && kind === 'drive' && grand() < .6) kind = 'power';
   }
   let tx;
   const gapL = Math.min(...opp.map(q => Math.abs(q.x + 3))), gapR = Math.min(...opp.map(q => Math.abs(q.x - 3)));
@@ -157,7 +163,12 @@ function shot(who, aim) {
     else tx = settings.assist === '1' && Math.abs(aim.x) < .2 ? (gapL > gapR ? -1 : 1) * rand(1.8, 3.6) : aim.x * 4.2;   // aim assist picks the open side
     tx += rand(-M.scatter, M.scatter) * sc; }
   else { const gapL = Math.min(...opp.map(q => Math.abs(q.x + 3))), gapR = Math.min(...opp.map(q => Math.abs(q.x - 3)));
-         tx = (gapL > gapR ? -1 : 1) * rand(1.5, 4.2) + rand(-.6, .6); }
+         // Padel is played mostly cross-court: the diagonal is the safest, longest shot. Opponents
+         // mix it with going for the open gap (attackers look for gaps more). Before, every shot
+         // went to the bigger gap, so whoever stood still in position (often you) was never played.
+         const cross = !loose && grand() < (A.style === 'attacker' ? .45 : .6);
+         tx = cross ? -Math.sign(p.x || (grand() < .5 ? -1 : 1)) * rand(1.6, 4.0) : (gapL > gapR ? -1 : 1) * rand(1.5, 4.2);
+         tx += rand(-.6, .6); }
   let tz, T, speed, spin = null, netErr = false, tagKind = kind;
   const power = p.human ? aim.power : rand(.5, 1), pw = p.human ? 1 : A.power;
   switch (kind) {
@@ -179,7 +190,7 @@ function shot(who, aim) {
     default: tz = dir * (p.human ? 5 + power * 3.6 + rand(-M.scatter, M.scatter) : rand(5, 9)); speed = p.human ? M.drive + power * 2 : rand(11.5, 14) * pw;
   }
   if (!p.human) {
-    let err = A.err * (1 + Math.max(0, r.shots - 10) * .08 + Math.max(0, r.shots - 20) ** 2 * .015);   // tiring legs: marathon AI rallies end before ~35 shots
+    let err = A.err * (1 + Math.max(0, r.shots - 10) * .08 + Math.max(0, r.shots - 20) ** 2 * .015) * (loose ? .7 : 1);   // tiring legs: marathon AI rallies end before ~35 shots
     if (kind === 'smash' || kind === 'power') err *= 1.4; if (kind === 'bandeja') err *= .7;
     if (grand() < err) { const e = grand();
       if (e < .25) tz = dir * rand(10.6, 12); else if (e < .55) tx = Math.sign(tx || 1) * rand(5.4, 6.2); else netErr = true; }
@@ -198,6 +209,7 @@ function shot(who, aim) {
   if (!T) T = Math.hypot(tx - ball.x, tz - ball.z) / speed;
   launchTo(tx, tz, T, netErr);
   ball.spin = spin; ball.spinUsed = false;
+  if (team === 'C' && tx != null) { const toYou = tx * players.Player.sideSign > 0; S.rally.toYou = (S.rally.toYou || 0) + (toYou ? 1 : 0); S.rally.toMate = (S.rally.toMate || 0) + (toYou ? 0 : 1); }
   S.lastKind = tagKind; shotTag(tagKind, team, p.human ? Q : null);
   if (kind === 'smash' && !isSuper) { S.hitstop = p.human ? .07 : .04; S.shake = p.human ? .35 : .18; }
   sfx(kind === 'smash' ? 'smash' : 'hit', kind === 'drop' ? .55 : 1);
@@ -313,7 +325,7 @@ function prompt(t) { const el = $('prompt'); if (!t) { el.hidden = true; return;
 const input = { mx: 0, mz: 0, swingT: 0, aim: { x: 0, power: 0, kind: 'auto' }, tap: false, keys: new Set(), joyId: null, joy0: null, swId: null, sw0: null };
 const inMatch = () => !['menu', 'done'].includes(S.phase);
 function swingStart() {
-  input.tap = true; $('swing').classList.add('hot');
+  input.tap = true; $('swing').classList.add('hot'); if (S.phase === 'rally') { S.rally.swings = (S.rally.swings || 0) + 1; S.rally.lastInput = S.simT; }
   if (S.phase !== 'rally') { input.swingT = .45; return; }
   const P = players.Player; if (input.swingT > 0 || P.swing > .2) return;      // already mid-swing
   const c = S.hc; let q = 'good', win = .3;
@@ -533,7 +545,7 @@ function moveServeAim(dt) {
 function newPoint() {
   S.hitstop = 0; S.slowmo = 0;
   setupServer(); renderBoard(); placeForServe();
-  S.phase = 'serveWait'; S.rally.active = false; S.rally.serveState = 0; S.rally.youHit = false; input.tap = false; S.autoServe = 2.2; S.serveStart = performance.now(); PRO.id = null; $('pwr').classList.remove('on'); document.querySelectorAll('.pb.hot').forEach(b => b.classList.remove('hot'));
+  S.phase = 'serveWait'; S.rally.active = false; S.rally.serveState = 0; S.rally.youHit = false; S.rally.hits = {}; S.rally.swings = 0; S.rally.q = []; S.rally.toYou = 0; S.rally.toMate = 0; input.tap = false; S.autoServe = 2.2; S.serveStart = performance.now(); PRO.id = null; $('pwr').classList.remove('on'); document.querySelectorAll('.pb.hot').forEach(b => b.classList.remove('hot'));
   prompt(S.server === 'Player' ? (mobile ? (pro() ? 'Your serve · move with the stick · hold SERVE, steer the target, release' : stick() ? 'Your serve · tap to bounce, then swipe up' : 'Left thumb places your serve · tap swing') : 'WASD move · arrows aim · space serve') : (mobile ? (pro() || stick() ? (S.server === 'Partner' ? PART[career.partner].short + ' serves' : 'Opponents serve') : 'Tap swing when ready') : 'Press space when ready'));
 }
 function secondServe() { placeForServe(); S.phase = 'serveWait'; input.tap = false; S.serveStart = performance.now();
@@ -564,6 +576,13 @@ function afterRally() {
     if (o.winner === 'P' && r.hitter === 'Partner' && r.lastHit === 'P') st.partnerWinners++;
     if (o.winner === 'C' && r.hitter === 'Partner' && r.lastHit === 'P') st.partnerErrors++;
     if (o.winner === 'P' && r.lastHit === 'C') st.oppErrors++; }
+  // Telemetry: one record per completed point (bounded; read by tests and the debug overlay only).
+  { const h = r.hits || {}, team = k => (players[k] ? players[k].team : null);
+    const ending = o.fault ? 'double fault' : r.shots === 0 ? 'serve not returned' : (r.lastHit === o.winner ? 'winner by ' : 'error by ') + (r.hitter || '?');
+    const rec = { n: S.pointLog.length + 1, server: S.server, receiver: receiverName(), winner: o.winner, reason: o.reason || '?', ending, shots: r.shots,
+      you: h.Player || 0, partner: h.Partner || 0, opp: (h['CPU Left'] || 0) + (h['CPU Right'] || 0), swings: r.swings || 0, oppToYou: r.toYou || 0, oppToPartner: r.toMate || 0, quality: (r.q || []).join(','),
+      lastHitter: r.hitter || null, lastTeam: r.lastHit, score: S.pP + '-' + S.pC + ' g' + S.gP + '-' + S.gC };
+    if (S.pointLog.length < 300) S.pointLog.push(rec); }
   const srvTeam = players[S.server].team, servedBy = S.server, gBefore = [S.gP, S.gC];
   const msg = awardPoint(o.winner);
   if (S.ctx && S.ctx.mode === 'challenge') challengeAfterPoint(o, r, srvTeam, servedBy, gBefore);
@@ -579,7 +598,7 @@ function startMatch(ctx) {
   S.ctx = ctx; S.games = ctx.games; S.mode = 'match'; drillReset();
   S.seed = (ctx.seed != null ? ctx.seed : (Math.random() * 4294967296)) >>> 0; RNG.seed(S.seed);   // replayable: same seed + same inputs = same match
   S.lvl = { time: .88, ring: settings.ring === '1', auto: settings.auto === '1' || pro() };
-  Object.assign(S, { pP: 0, pC: 0, gP: 0, gC: 0, tie: false, serverIdx: 0, matchWinner: null, paused: false, stats: newStats(), energy: 0, stamina: 1, superT: 0, hitstop: 0, slowmo: 0, settled: false, matchId: Date.now().toString(36) + grand().toString(36).slice(2, 6) });
+  Object.assign(S, { pP: 0, pC: 0, gP: 0, gC: 0, tie: false, serverIdx: 0, matchWinner: null, paused: false, stats: newStats(), energy: 0, stamina: 1, superT: 0, hitstop: 0, slowmo: 0, settled: false, pointLog: [], matchId: Date.now().toString(36) + grand().toString(36).slice(2, 6) });
   applySides(); buildModels(ctx); configureAI(ctx);
   const ours = settings.first === 'partner' ? ['Partner', 'Player'] : ['Player', 'Partner'];
   const cpu = grand() < .5 ? ['CPU Left', 'CPU Right'] : ['CPU Right', 'CPU Left'];

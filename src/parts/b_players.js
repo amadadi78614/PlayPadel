@@ -339,6 +339,26 @@ function applySplitRig(M, p, sp, dt) {
   }
   M.applied = true;
 }
+// Contact stance (shared contact model): knees bend to lower the whole body for a low ball (feet stay planted,
+// solved like the split-step) or the body rises for a high ball. Amount comes from contactFit's `lift`.
+const STRIKE_Y = { fore: 1.217, back: 1.151, smash: 1.948 };
+function applyStance(M, lift) {
+  if (!M || M.applied || Math.abs(lift) < .01) return;
+  if (lift > 0) { M.model.position.y = M.baseY + lift; M.applied = true; for (const L of M.legs) { L.saved[0].copy(L.hip.quaternion); L.saved[1].copy(L.knee.quaternion); L.saved[2].copy(L.foot.quaternion); } return; }
+  M.g.updateMatrixWorld(true);
+  for (const L of M.legs) { L.saved[0].copy(L.hip.quaternion); L.saved[1].copy(L.knee.quaternion); L.saved[2].copy(L.foot.quaternion);
+    L.hip.getWorldPosition(L.h); L.knee.getWorldPosition(L.k); L.foot.getWorldPosition(L.f); L.worldFoot.copy(L.foot.matrixWorld); }
+  M.model.position.y = M.baseY + lift; M.g.updateMatrixWorld(true);
+  for (const L of M.legs) { const upper = L.h.distanceTo(L.k), lower = L.k.distanceTo(L.f);
+    L.hip.getWorldPosition(L.h); M.goal.copy(L.f); M.dir.copy(M.goal).sub(L.h);
+    const distance = clamp(M.dir.length(), Math.abs(upper - lower) + .001, upper + lower - .001); M.dir.normalize(); M.goal.copy(L.h).addScaledVector(M.dir, distance);
+    M.pole.copy(L.k).sub(L.h); M.pole.addScaledVector(M.dir, -M.pole.dot(M.dir)); if (M.pole.lengthSq() < 1e-8) continue; M.pole.normalize();
+    const along = (upper * upper - lower * lower + distance * distance) / (2 * distance), off = Math.sqrt(Math.max(0, upper * upper - along * along));
+    M.kneeGoal.copy(L.h).addScaledVector(M.dir, along).addScaledVector(M.pole, off);
+    rotateJointTo(M, L.hip, L.knee, M.kneeGoal); rotateJointTo(M, L.knee, L.foot, M.goal);
+    M.matrix.copy(L.foot.parent.matrixWorld).invert().multiply(L.worldFoot); M.matrix.decompose(M.a, L.foot.quaternion, M.b); L.foot.quaternion.normalize(); }
+  M.applied = true;
+}
 function makeContactRig(g, model, racket) {
   const bones = {};
   model.traverse(o => { if (o.isBone) bones[o.name] = o; });
@@ -403,12 +423,15 @@ function animateReal(p, dt) {
     // Synchronise to an actual collision, never to a cooldown (AI also uses
     // cooldown for deliberately missed returns). The new pose is sampled at
     // contact even if several fixed simulation ticks elapsed before rendering.
-    if (J.cur !== kind) realPlay(J, kind, 0, { restart: true, once: true, at, ts: 1 });
+    const atT = at + (contact.t || 0);                                                 // the point on the swing arc the model chose
+    J.yawFx = contact.dyaw || 0; p.mesh.g.rotation.y = (p.yaw != null ? p.yaw : p.mesh.g.rotation.y) + J.yawFx; p.mesh.g.updateMatrixWorld(true); J.lift = contact.lift || 0; J.liftT = .35;   // absolute facing: the model's facing plus its extra turn
+    if (J.cur !== kind) realPlay(J, kind, 0, { restart: true, once: true, at: atT, ts: 1 });
     const a = J.act[kind];
     for (const n in J.act) if (n !== kind) J.act[n].stop();
     a.stopFading(); a.stopWarping(); a.enabled = true; a.paused = false; a.setEffectiveWeight(1);
-    a.time = at; a.timeScale = 1; J.swingFor = .32;
+    a.time = atT; a.timeScale = 1; J.swingFor = .32;
     J.prevSwing = p.swing; J.mixer.update(0);
+    applyStance(J.motion, J.lift);
     solveContactArm(J.contactRig, contact, 0);
     return;
   }
@@ -437,6 +460,10 @@ function animateReal(p, dt) {
   } else realPlay(J, 'idle', .25);
   J.prevSwing = p.swing; J.mixer.update(dt);
   applySplitRig(J.motion, p, sp, dt);
+  { const k = p.prep ? (p.prep === 'over' ? 'smash' : p.prep) : null;                // ease the stance: towards the predicted contact height while preparing, back to standing after
+    if (J.liftT > 0) J.liftT -= dt; else J.lift = (J.lift || 0) + ((k && p.cy ? clamp(p.cy - STRIKE_Y[k], -CROUCH_MAX, k === 'smash' ? .35 : .05) : 0) - (J.lift || 0)) * Math.min(1, dt * 6);
+    J.yawFx = (J.yawFx || 0) * Math.max(0, 1 - dt * 4);
+    applyStance(J.motion, J.lift || 0); }
   if (J.contactRig) {
     if (J.cur !== 'fore' && J.cur !== 'back' && J.cur !== 'smash') J.contactRig.remaining = 0;
     solveContactArm(J.contactRig, null, dt);

@@ -29,7 +29,7 @@ function applySides() {
 applySides();
 // your attributes → physical numbers
 function me() { const a = career.attrs; return {
-  move: 5.1 + a.speed * .27, reach: 1.06 + a.reach * .055, drive: 11 + a.power * .35, powerDrive: 14 + a.power * .45,
+  move: 6.3 + a.speed * .3, reach: 1.06 + a.reach * .055, drive: 11 + a.power * .35, powerDrive: 14 + a.power * .45,
   scatter: .95 - a.control * .07, serveSpeed: 9 + a.serve * .45, serveScatter: .8 - a.serve * .06, smash: 17 + a.smash * .8, kick: a.smash >= 4 }; }
 function buildModels(ctx) {
   const looks = { Player: { look: career.look, num: career.num, marker: 0xff8a3d }, Partner: { look: PART[ctx.partner].look, num: PART[ctx.partner].look.num },
@@ -131,21 +131,22 @@ function shot(who, aim) {
     if (aim.kind === 'pro' && aim.shot === 'super') kind = overhead ? 'supersmash' : 'superdrive';
     else if (aim.kind === 'pro') kind = aim.shot === 'lob' ? 'lob'
       : aim.shot === 'drop' ? (overhead ? 'bandeja' : Math.abs(p.z) < 5.5 ? 'drop' : 'chiquita')
-      : aim.shot === 'smash' ? (overhead ? (az < 7.8 ? 'smash' : 'vibora') : 'power')
+      : aim.shot === 'smash' ? (overhead ? (az < SMASH_Z ? 'smash' : 'vibora') : 'power')
       : overhead ? (Math.abs(aim.x) > .6 ? 'vibora' : 'bandeja') : aim.power > .6 ? 'power' : 'drive';
     else if (aim.kind === 'lob') kind = 'lob';
     else if (aim.kind === 'tap') kind = overhead ? 'bandeja' : 'drive';
-    else if (aim.kind === 'flick') kind = overhead ? (Math.abs(aim.x) > .5 ? 'vibora' : aim.power >= .72 && az < 7.8 ? 'smash' : 'bandeja')   // high ball: angled = víbora, straight hard = smash, straight = bandeja
+    else if (aim.kind === 'flick') kind = overhead ? (Math.abs(aim.x) > .5 ? 'vibora' : aim.power >= .72 && az < SMASH_Z ? 'smash' : 'bandeja')   // high ball: angled = víbora, straight hard = smash, straight = bandeja
       : aim.touch ? (Math.abs(p.z) < 5.5 ? 'drop' : 'chiquita') : aim.power >= .72 ? 'power' : 'drive';
     else if (aim.kind === 'side') kind = overhead ? 'vibora' : Math.abs(p.z) < 5.5 ? 'drop' : 'chiquita';
     else if (aim.kind === 'drop') kind = Math.abs(p.z) > 5.5 && !overhead ? 'chiquita' : 'drop';   // from the back a soft ball is a chiquita
-    else if (overhead) kind = aim.power > .45 && az < 7.8 ? 'smash' : Math.abs(aim.x) > .55 ? 'vibora' : 'bandeja';
+    else if (overhead) kind = aim.power > .45 && az < SMASH_Z ? 'smash' : Math.abs(aim.x) > .55 ? 'vibora' : 'bandeja';
     else kind = aim.power > .55 ? 'power' : 'drive';
   } else {
     var loose = S.prevShot && S.prevShot.who === 'Player' && /early|late/.test(S.lastHumanQ || '');
     const oppAtNet = opp.some(q => Math.abs(q.z) < 5.5), oppDeep = opp.every(q => Math.abs(q.z) > 7);
     const atk = A.style === 'attacker' ? 1.35 : A.style === 'defender' ? .6 : 1, def = A.style === 'defender' ? 1.5 : 1;
-    if (overhead) { const r = grand();
+    if (S.forceKind) { kind = S.forceKind; S.forceKind = null; }   // tests only
+    else if (overhead) { const r = grand();
       kind = nearNet && ball.y > 2 && r < .5 * atk ? 'smash' : r < .5 + .2 * atk ? (grand() < .35 * atk ? 'vibora' : 'bandeja') : r < .9 ? 'bandeja' : 'lob'; }
     else if (oppDeep && nearNet && grand() < .28 * atk) kind = 'drop';
     else if (oppAtNet && Math.abs(p.z) > 6 && grand() < .22 * def) kind = 'chiquita';
@@ -172,7 +173,7 @@ function shot(who, aim) {
   let tz, T, speed, spin = null, netErr = false, tagKind = kind;
   const power = p.human ? aim.power : rand(.5, 1), pw = p.human ? 1 : A.power;
   switch (kind) {
-    case 'lob': tz = dir * rand(8.2, 9.3); T = rand(1.9, 2.3); break;
+    case 'lob': tz = dir * rand(8.6, 9.5); T = rand(2.05, 2.4); break;   // high and deep: drops below smash height behind the service line
     case 'drop': tz = dir * rand(1.1, 2.6); T = clamp(.55 + az * .07, .7, 1.3); spin = 'drop'; tx *= .6;
       if (az > 6.5 && grand() < (p.human ? .45 - career.attrs.control * .03 : .25)) netErr = true;
       if (p.human) S.stats.drops++; break;
@@ -196,14 +197,14 @@ function shot(who, aim) {
       if (e < .25) tz = dir * rand(10.6, 12); else if (e < .55) tx = Math.sign(tx || 1) * rand(5.4, 6.2); else netErr = true; }
   } else {
     S.stats.yourShots++;
-    if (Q === 'perfect') { if (speed) speed *= 1.12; S.slowmo = /lob|drop|chiquita/.test(kind) ? 0 : .22; }   // soft-touch shots are slow already: slow-mo read as the ball freezing in the air
+    if (Q === 'perfect') { if (speed) speed *= 1.12; }   // no slow-motion mid-rally: it read as the game freezing   // soft-touch shots are slow already: slow-mo read as the ball freezing in the air
     if (Q === 'early') { tx -= Math.sign(p.x || 1) * (settings.controls !== 'classic' ? .7 : 1.3); if (speed) speed *= .86; if (grand() < .1) tx = Math.sign(tx || 1) * rand(5.4, 6); }   // pulled across the court, slower: easier for them to attack
     if (Q === 'late') { tx += Math.sign(tx || p.x || 1) * (settings.controls !== 'classic' ? .7 : 1.3); if (speed) speed *= .9;                                                      // pushed wide and weak
       if (grand() < .14) { if (grand() < .5) netErr = true; else tz = dir * rand(10.4, 11.5); } }
     S.humanAims.push(Math.sign(tx) || 0); if (S.humanAims.length > 6) S.humanAims.shift();
   }
   const isSuper = kind === 'superdrive' || kind === 'supersmash';
-  if (isSuper) { netErr = false; S.energy = 0; if (pro()) S.stamina = Math.max(0, S.stamina - .3); S.slowmo = .7; S.hitstop = .12; S.shake = .5; S.superT = 1.2;
+  if (isSuper) { netErr = false; S.energy = 0; if (pro()) S.stamina = Math.max(0, S.stamina - .3);  S.shake = .5; S.superT = 1.2;
     call('SUPER SHOT!', kind === 'supersmash' ? 'Smash por cuatro' : 'Rocket into the corner', 1.6); if (settings.voice === '1') speak('Super shot!'); sfx('cheer', 1); }
   else if (p.human && S.energy !== undefined) S.energy = Math.min(1, S.energy + (Q === 'perfect' ? .2 : Q === 'good' ? .09 : .03) * (S.stamina < .25 ? .5 : 1));
   if (!T) T = Math.hypot(tx - ball.x, tz - ball.z) / speed;
@@ -211,7 +212,7 @@ function shot(who, aim) {
   ball.spin = spin; ball.spinUsed = false;
   if (team === 'C' && tx != null) { const toYou = tx * players.Player.sideSign > 0; S.rally.toYou = (S.rally.toYou || 0) + (toYou ? 1 : 0); S.rally.toMate = (S.rally.toMate || 0) + (toYou ? 0 : 1); }
   S.lastKind = tagKind; shotTag(tagKind, team, p.human ? Q : null);
-  if (kind === 'smash' && !isSuper) { S.hitstop = p.human ? .07 : .04; S.shake = p.human ? .35 : .18; }
+  if (kind === 'smash' && !isSuper) { S.shake = p.human ? .3 : .15; }
   sfx(kind === 'smash' ? 'smash' : 'hit', kind === 'drop' ? .55 : 1);
   if (p.human) buzz(kind === 'smash' ? [20, 30, 40] : kind === 'drop' ? 14 : 28);
   replan();
@@ -222,7 +223,7 @@ function endRally(winner, reason, isFault) {
   const r = S.rally; if (!r.active) return; r.active = false;
   if (GS.mode === 'move') { stopSteer(); GS.mode = 'done'; }
   if (++DIAG.rallies === 3 || DIAG.rallies === 10) diagSend('auto after ' + DIAG.rallies + ' points');
-  S.outcome = { winner, reason, fault: !!isFault }; S.phase = 'after'; S.wait = 1.2; ring.visible = false; boxHL.visible = false;
+  S.outcome = { winner, reason, fault: !!isFault }; S.phase = 'after'; S.wait = .9; ring.visible = false; boxHL.visible = false;
 }
 const pointOther = reason => endRally(other(S.rally.lastHit), reason);
 const pointLast = reason => endRally(S.rally.lastHit, reason);
@@ -591,8 +592,17 @@ function afterRally() {
   call(o.reason, msg, 2.4); renderBoard(); speak(msg);
   if (S.stats.ptsWon + S.stats.ptsLost >= 3) $('legend').classList.add('gone');
   if (S.matchWinner) { S.phase = 'over'; S.wait = 2.6; return; }
-  S.phase = 'between'; S.wait = 1.4;
+  S.phase = 'between'; S.wait = 1.1;
 }
+// Build every shader before play: a shader built the first time an effect shows stalls the screen for up to 2 s.
+// See-through two-sided materials (glass, flashes, rings) are otherwise drawn twice a frame with a
+// back/front flip that marks them changed each time: 28 material rebuilds a frame and ~13 MB/s of
+// garbage, which showed up as stutters. One pass looks the same for these thin planes.
+function singlePassTransparents() { scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { if (m.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true; }); }); }
+function warmShaders() { try { singlePassTransparents(); const hidden = []; scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } }); renderer.compile(scene, camera);
+  // one hidden draw into a tiny offscreen target also builds the shadow-pass shaders (compile() does not)
+  const rt = warmShaders.rt || (warmShaders.rt = new THREE.WebGLRenderTarget(16, 16)); renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
+  hidden.forEach(o => o.visible = false); } catch (e) { renderer.setRenderTarget(null); } }
 function startMatch(ctx) {
   $('legend').classList.remove('gone');
   S.ctx = ctx; S.games = ctx.games; S.mode = 'match'; drillReset();
@@ -614,7 +624,7 @@ function startMatch(ctx) {
   $('chipP').style.background = career.look.shirt; $('chipC').style.background = ctx.opp.kit;
   $('round').hidden = !ctx.label; $('round').textContent = ctx.label || '';
   showScreen(null); $('hud').hidden = false; crowd(true);
-  newPoint(); setCamera(true); call(ctx.label || 'Quick match', (ctx.opp.full ? 'vs ' + ctx.opp.full.join(' & ') + ' · ' + ctx.opp.team + ' · ' : '') + 'First to ' + ctx.games + ' games', 2.6);
+  newPoint(); setCamera(true); warmShaders(); call(ctx.label || 'Quick match', (ctx.opp.full ? 'vs ' + ctx.opp.full.join(' & ') + ' · ' + ctx.opp.team + ' · ' : '') + 'First to ' + ctx.games + ' games', 2.6);
 }
 function togglePause() { if (!inMatch() || dialogOpen()) return; S.paused = !S.paused; $('pause').hidden = !S.paused;
   $('pauseNote').textContent = S.ctx && S.ctx.mode === 'career' ? 'Quitting a championship match counts as a loss.' : ''; }
@@ -660,7 +670,9 @@ function plan() {
 function teammate(k) { return players[{ Player: 'Partner', Partner: 'Player', 'CPU Left': 'CPU Right', 'CPU Right': 'CPU Left' }[k]]; }
 function shadeFor(p) { if (p.team !== 'C' || !S.humanAims.length) return 0; return S.humanAims.reduce((a, b) => a + b, 0) / S.humanAims.length * .5; }  // CPUs lean towards your favourite side
 function reachNow() { return me().reach + (settings.assist === '1' ? .1 : 0); }
-const LEAD = .1;      // press this long before the ball reaches you for a perfect hit
+const LEAD = .1;
+const BACKPEDAL = .6;
+const SMASH_Z = 6.6;   // a full smash only from in front of the service line; further back it is a bandeja or víbora   // share of full speed when running back towards your own glass      // press this long before the ball reaches you for a perfect hit
 function computeHumanContact() {
   const r = S.rally, P = players.Player;
   if (!(r.active && r.lastHit === 'C' && S.phase === 'rally') || (isServeReturn() && receiverName() !== 'Player')) { S.hc = null; return; }
@@ -680,18 +692,19 @@ function movePlayers(dt) {
     const speed = p.human ? M.move * (S.mode === 'match' && pro() ? .78 + .22 * Math.min(1, (S.stamina ?? 1) / .35) : 1) : p.ai.speed;
     const keysMove = p.human && ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'].some(k => input.keys.has(k));
     const deskWalk = p.human && !mobile && S.phase === 'serveWait' && S.server === 'Player' && ['a', 'd', 'w', 's'].some(k => input.keys.has(k));
-    const preServe = ((pro() || stick()) && (S.phase === 'serveWait' || S.phase === 'aiServe') && !(S.server === 'Player' && PRO.id !== null)) || deskWalk;
-    if (p.human && ((!S.lvl.auto && !returnAssist()) || input.steer || (stick() && keysMove) || deskWalk) && (S.phase === 'rally' || (preServe && (input.steer || keysMove)))) {
+    const preServe = ((S.phase === 'serveWait' || S.phase === 'aiServe') && !S.toss && !(S.server === 'Player' && PRO.id !== null)) || deskWalk;   // every control scheme can move before the point
+    if (p.human && ((!S.lvl.auto && !returnAssist()) || input.steer || (stick() && keysMove) || deskWalk) && (S.phase === 'rally' || (preServe && (input.steer || keysMove || input.mx || input.mz)))) {
       const k2 = input.keys, ar = !deskWalk; const kx = (ar && k2.has('arrowright') || k2.has('d') ? 1 : 0) - (ar && k2.has('arrowleft') || k2.has('a') ? 1 : 0);
       const kz = (ar && k2.has('arrowdown') || k2.has('s') ? 1 : 0) - (ar && k2.has('arrowup') || k2.has('w') ? 1 : 0);
       let ax = kx + input.mx, az = kz + input.mz; const m = Math.hypot(ax, az); if (m > 1) { ax /= m; az /= m; }
-      const ovx = p.vx, ovz = p.vz, a = Math.min(1, dt * ((ax || az) ? 18 : 24)); p.vx += (ax * speed - p.vx) * a; p.vz += (az * speed - p.vz) * a;
-      if (settings.assist === '1' && S.hc && S.hc.ttc < .55 && legal('P') && !(isServeReturn() && receiverName() !== 'Player')) { const dx = S.hc.x - p.x, dz = S.hc.z - p.z, d = Math.hypot(dx, dz), want = reachNow() * .55;   // step into the ball
+      if (az * (p.team === 'P' ? 1 : -1) > 0) az *= BACKPEDAL;   // running backwards is slower than running forwards
+      const ovx = p.vx, ovz = p.vz, a = Math.min(1, dt * ((ax || az) ? 28 : 34)); p.vx += (ax * speed - p.vx) * a; p.vz += (az * speed - p.vz) * a;
+      if (settings.assist === '1' && S.hc && S.hc.ttc < .55 && legal('P') && !(isServeReturn() && receiverName() !== 'Player') && !(S.hc.type === 'over' && (S.hc.z - p.z) * (p.team === 'P' ? 1 : -1) > .3)) { const dx = S.hc.x - p.x, dz = S.hc.z - p.z, d = Math.hypot(dx, dz), want = reachNow() * .55;   // step into the ball
         if (d > want) { const pull = Math.min(speed * .7, (d - want) / Math.max(.12, S.hc.ttc)); p.vx += (dx / d * pull - p.vx) * .25; p.vz += (dz / d * pull - p.vz) * .25; } }
       if (Math.hypot(ovx - p.vx, ovz - p.vz) > 6 && (p.squeak = (p.squeak || 0) - 1) < 0) { sfx('squeak', .8); p.squeak = 25; }
     } else if (p.target) {
-      const dx = p.target[0] - p.x, dz = p.target[1] - p.z, d = Math.hypot(dx, dz), sp = S.phase === 'rally' ? speed : 7;
-      const a = Math.min(1, dt * (p.human ? 12 : 9));                     // accelerate and brake instead of snapping
+      const dx = p.target[0] - p.x, dz = p.target[1] - p.z, d = Math.hypot(dx, dz), back = dz * (p.team === 'P' ? 1 : -1) > 0 ? BACKPEDAL + (1 - BACKPEDAL) * Math.abs(dx) / Math.max(d, 1e-3) : 1, sp = (S.phase === 'rally' ? speed : 7) * back;
+      const a = Math.min(1, dt * (p.human ? 20 : 11));                     // accelerate and brake instead of snapping
       if (d > .05) { p.vx += (dx / d * Math.min(sp, d * 5) - p.vx) * a; p.vz += (dz / d * Math.min(sp, d * 5) - p.vz) * a; } else { p.vx *= 1 - a; p.vz *= 1 - a; }
     } else { p.vx *= .8; p.vz *= .8; }
     p.x = clamp(p.x + p.vx * dt, -COURT_X + .3, COURT_X - .3);
@@ -785,9 +798,26 @@ const STEP = 1 / 120;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(MAX_CATCHUP, (now - last) / 1000); last = now;
+  if (PROF) { const t0 = performance.now(), pr0 = renderer.info.programs ? renderer.info.programs.length : 0; stepFrame(dt); const t1 = performance.now(); draw(dt); const t2 = performance.now(); renderer.render(scene, camera); const t3 = performance.now(); drawPreview(dt);
+    const gap = now - PROF.prev; PROF.prev = now; const pr1 = renderer.info.programs ? renderer.info.programs.length : 0, i = PROF.n++ % PROF.N, vis = document.visibilityState === 'visible';
+    PROF.gap[i] = gap; PROF.sim[i] = t1 - t0; PROF.anim[i] = t2 - t1; PROF.sub[i] = t3 - t2; PROF.vis[i] = vis ? 1 : 0; PROF.play[i] = inMatch() ? 1 : 0;
+    if (pr1 !== pr0) PROF.mark.push([Math.round(now), 'shaders+' + (pr1 - pr0)]); if (S.slowmo > 0 || S.hitstop > 0) PROF.mark.push([Math.round(now), 'timescale']);
+    if (gap > 60 || t3 - t0 > 30) PROF.slow.push({ at: Math.round(now), gap: Math.round(gap), logic: Math.round(t1 - t0), draw: Math.round(t2 - t1), render: Math.round(t3 - t2), newShaders: pr1 - pr0, phase: S.phase, vis });
+    if (PROF.slow.length > 400) PROF.slow.shift(); if (PROF.mark.length > 400) PROF.mark.shift(); return; }
   stepFrame(dt);
   draw(dt); renderer.render(scene, camera); drawPreview(dt);
 }
+// ?prof in the address: record slow frames and what they spent time on (testing only, off by default)
+const PROF = /[?&]prof\b/.test(location.search) ? (window.__prof = { prev: performance.now(), slow: [], mark: [], n: 0, N: 7200,
+  gap: new Float32Array(7200), sim: new Float32Array(7200), anim: new Float32Array(7200), sub: new Float32Array(7200), vis: new Uint8Array(7200), play: new Uint8Array(7200),
+  reset() { this.n = 0; this.slow.length = 0; this.mark.length = 0; this.prev = performance.now(); },
+  // frame-interval report for visible in-match frames; hidden-tab gaps reported separately
+  report() { const n = Math.min(this.n, this.N), g = [], seg = { sim: [], anim: [], sub: [] }; let hidden = 0, ms = 0;
+    for (let k = 0; k < n; k++) { if (!this.play[k]) continue; if (!this.vis[k]) { hidden = Math.max(hidden, this.gap[k]); continue; } g.push(this.gap[k]); ms += this.gap[k]; seg.sim.push(this.sim[k]); seg.anim.push(this.anim[k]); seg.sub.push(this.sub[k]); }
+    const q = (a, p) => { if (!a.length) return 0; const b = Float32Array.from(a).sort(); return +b[Math.min(b.length - 1, Math.floor(p * b.length))].toFixed(1); }, mins = ms / 60000 || 1;
+    return { frames: g.length, activeMinutes: +mins.toFixed(2), p50: q(g, .5), p95: q(g, .95), p99: q(g, .99), max: q(g, 1), over50PerMin: +(g.filter(x => x > 50).length / mins).toFixed(1), over100PerMin: +(g.filter(x => x > 100).length / mins).toFixed(1), over400PerMin: +(g.filter(x => x > 400).length / mins).toFixed(1),
+      longestHiddenGap: Math.round(hidden), simP95: q(seg.sim, .95), animP95: q(seg.anim, .95), submitP95: q(seg.sub, .95), markers: this.mark.slice(-20) }; } }) : null;
+if (PROF) document.addEventListener('visibilitychange', () => PROF.mark.push([Math.round(performance.now()), 'visibility:' + document.visibilityState]));
 // One frame of game time. Hitstop and slow-motion are short effects measured in real
 // seconds: they tick down exactly once per frame, only while a match is running, and
 // can never go negative or NaN (a commented-out decrement once left the game at 4% speed).
@@ -865,7 +895,9 @@ function draw(dt) {
     if (!p.mesh) continue;
     const g = p.mesh.g; g.position.set(p.x, 0, p.z); if (p.mesh.J.youArrow) { p.mesh.J.youArrow.position.y = 2.35 + Math.sin(performance.now() / 220) * .08; p.mesh.J.youArrow.visible = S.mode === 'match' && inMatch(); }
     const face = p.team === 'P' ? Math.PI : 0, look = Math.atan2(ball.x - p.x, ball.z - p.z);
-    const want = face + clamp(((look - face + Math.PI * 3) % (Math.PI * 2)) - Math.PI, -.7, .7);
+    // Before the point everyone squares up to the net (the server only turns side-on once the toss starts).
+    const waiting = !(S.phase === 'rally' || S.phase === 'after') && !(S.toss && p === players[S.server]);
+    const want = waiting ? face : face + clamp(((look - face + Math.PI * 3) % (Math.PI * 2)) - Math.PI, -.7, .7);
     g.rotation.y += (want - g.rotation.y) * Math.min(1, dt * 8);
     if (!inMatch()) { p.vx = p.vz = 0; }
     animatePlayer(p, dt);
@@ -882,13 +914,14 @@ const approach = new THREE.Mesh(new THREE.RingGeometry(.92, 1, 40), new THREE.Me
 approach.rotation.x = -Math.PI / 2; approach.visible = false; scene.add(approach);
 // rendering quality: auto steps down on slow phones
 const QUAL = { high: { pr: Math.min(devicePixelRatio || 1, mobile ? 1.75 : 2), sh: mobile ? 1024 : 2048, shadows: true },
-  medium: { pr: Math.min(devicePixelRatio || 1, 1.25), sh: 1024, shadows: true }, low: { pr: 1, sh: 512, shadows: false } };
+  medium: { pr: Math.min(devicePixelRatio || 1, 1.25), sh: 1024, shadows: true }, low: { pr: 1, sh: 512, shadows: true } };
 let qLevel = null, qFrames = 0, qTime = 0;
 function applyQuality(l) { if (qLevel === l || !QUAL[l]) return; qLevel = l; const q = QUAL[l];
   if (l === 'low' && settings.players !== 'classic' && typeof REAL !== 'undefined' && REAL.ready && store.get('classicNote', '') !== '1') { store.set('classicNote', '1');
     setTimeout(() => call('Classic players for smoother play', 'From the next match · change in Settings → Players', 3.5), 400); }
   renderer.setPixelRatio(q.pr); renderer.setSize(innerWidth, innerHeight, false); sun.castShadow = q.shadows;
-  if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } sun.shadow.mapSize.set(q.sh, q.sh); }
+  if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; if (typeof PROF !== "undefined" && PROF) PROF.mark.push([Math.round(performance.now()), "shadow-realloc " + l]); } sun.shadow.mapSize.set(q.sh, q.sh); }
 function autoQuality(dt) { if (settings.quality !== 'auto') return; qFrames++; qTime += dt;
-  if (qTime > 3) { const fps = qFrames / qTime; qFrames = 0; qTime = 0; if (fps < 38) applyQuality(qLevel === 'high' ? 'medium' : 'low'); } }
-applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality);
+  if (qTime > 3) { const fps = qFrames / qTime; qFrames = 0; qTime = 0; if (fps < 38 && S.phase === 'menu') applyQuality(qLevel === 'high' ? 'medium' : 'low'); } }   // settle quality on the menu; a change mid-match rebuilds the shadows (about 1 s on a laptop)
+const weakGPU = (() => { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return /intel|hd graphics|uhd|mali|adreno|powervr|swiftshader/i.test(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch (x) { return false; } })();
+applyQuality(settings.quality === 'auto' ? (mobile || weakGPU ? 'medium' : 'high') : settings.quality);

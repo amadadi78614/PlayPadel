@@ -5,12 +5,11 @@ const envTex = (() => { try {
   const sky = canvasTex(256, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#22345a'); gr.addColorStop(.5, '#0a1222'); gr.addColorStop(1, '#173670');
     g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = '#fff6dc'; for (const x of [.12, .38, .62, .88]) g.fillRect(x * w - 7, h * .2, 14, 6); });
   sky.mapping = THREE.EquirectangularReflectionMapping; const pm = new THREE.PMREMGenerator(renderer); const t = pm.fromEquirectangular(sky).texture; pm.dispose(); return t; } catch (e) { return null; } })();
-if (envTex) { Object.assign(glassMat, { envMap: envTex, envMapIntensity: 1.8, metalness: .55, roughness: .04, opacity: .17 }); frameMat.envMap = envTex; frameMat.envMapIntensity = .8; glassMat.needsUpdate = frameMat.needsUpdate = true; }
+if (envTex) { Object.assign(glassMat, { envMap: envTex, envMapIntensity: .7, metalness: .55, roughness: .04, opacity: .09 }); frameMat.envMap = envTex; frameMat.envMapIntensity = .8; glassMat.needsUpdate = frameMat.needsUpdate = true; }
 // glass hardware: top rails and steel clips at the panel joints
 { const rail = new THREE.MeshStandardMaterial({ color: 0x9aa6b8, roughness: .3, metalness: .9, envMap: envTex || null });
   const box = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), rail); m.position.set(x, y, z); scene.add(m); };
-  for (const s of [-1, 1]) { for (const x of [-2.5, 0, 2.5]) for (const y of [.35, 2.65]) box(.07, .14, .06, x, y, s * (COURT_Z - .01));
-    for (const sx of [-1, 1]) for (const k of [0, 2]) for (const y of [.35, 2.65]) box(.06, .14, .07, sx * (COURT_X - .01), y, s * (SIDE_GLASS_Z + k + 1)); } }
+  void box; }   // panel-joint clips removed: with near-invisible glass they looked like black blocks on the court
 // floodlight glow + soft light beams through the haze
 const glowTex = canvasTex(128, 128, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
   r.addColorStop(0, 'rgba(255,250,230,1)'); r.addColorStop(.18, 'rgba(255,240,200,.55)'); r.addColorStop(1, 'rgba(255,230,180,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); });
@@ -30,7 +29,7 @@ for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     for (const y of [.36, .64]) { spot(.3, y, .18, .06); spot(.7, y, .18, .06); }
     for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(255,250,235,${Math.random() * .22})`; g.fillRect(Math.random() * w, Math.random() * h, 1, 1); } });   // sand sparkle
   const m = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X * 2, COURT_Z * 2), new THREE.MeshBasicMaterial({ map: wear, transparent: true, depthWrite: false }));
-  m.rotation.x = -Math.PI / 2; m.position.y = .002; scene.add(m); }
+  m.rotation.x = -Math.PI / 2; m.position.y = .002; void m; }   // court wear overlay off: the court should look fresh
 // crowd: tiered stands with fans that bounce, and stand up when a point is won
 const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1, frame: 0 };
 { const rows = 6, cols = 42, n = rows * cols * 2, dummy = new THREE.Object3D();
@@ -54,7 +53,7 @@ for (let k = 0; k < 4; k++) { const f = new THREE.Mesh(new THREE.RingGeometry(.0
 function glassFlash(x, y, z, alongZ) { const f = FX.flashes.find(q => q.t <= 0) || FX.flashes[0]; f.t = .32; f.m.visible = true; f.m.position.set(x, y, z); f.m.rotation.set(0, alongZ ? 0 : Math.PI / 2, 0); }
 function fxTick(dt) {
   const low = typeof qLevel !== 'undefined' && qLevel === 'low', t = performance.now() / 1000;
-  beams.forEach(b => { b.visible = !low; });
+  beams.forEach(b => { b.visible = false; });   // haze beams washed the court out
   // ball effects
   ballGlow.visible = ballMesh.visible && !low; ballGlow.position.copy(ballMesh.position); ballGlow.material.color.setHex(S.superT > 0 ? 0xff7a2f : 0xe6ff6a);
   if (typeof ball !== 'undefined' && ballMesh.visible) {

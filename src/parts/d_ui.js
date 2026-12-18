@@ -266,7 +266,7 @@ $('btnStart').addEventListener('click', () => { audio(); if (pendingCtx) startMa
 // menu scene: your team and a sparring pair on court behind the menus
 function rebuildMenuScene() { drillReset(); S.mode = 'match'; buildModels({ partner: career.partner, opp: menuOpp }); for (const p of Object.values(players)) { p.x = p.home[0]; p.z = p.home[1]; } }
 const menuOpp = makeOpp([.3, .5]);
-function realArrived() { if (S.phase === 'menu') rebuildMenuScene(); if (!$('player').hidden) { renderLook(); rebuildPreview(); } }
+function realArrived() { if (S.phase === 'menu') { rebuildMenuScene(); setTimeout(warmShaders, 0); } if (!$('player').hidden) { renderLook(); rebuildPreview(); } }
 setTimeout(() => loadRealPlayers(realArrived), 1200);
 
 // ------------------------------------------------------------------ wiring
@@ -312,7 +312,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && inM
 initPreview(); goHome(); requestAnimationFrame(frame); initCloud(); renderOnlineBits(); onlineInit();
 
 // test hook (state + fast-forward for automated checks)
-window.__padel = { camera, startDrill, D: () => D, S, ball, players, get career() { return career; }, settings, input, awardPoint, scoreText, makeOpp, showToss, startMatch, enterTier,
+window.__padel = { forceShot: (k, kind) => { S.forceKind = kind; shot(k, null); }, camera, startDrill, D: () => D, S, ball, players, get career() { return career; }, settings, input, awardPoint, scoreText, makeOpp, showToss, startMatch, enterTier,
   advance(sec, cb) { for (let t = 0; t < sec; t += 1 / 60) { if (cb) cb(); update(1 / 60, 1 / 60); } },
   // drives the real per-frame path (stepFrame), unlike advance(), at a chosen frame rate
   frames(sec, fps, cb) { const d = 1 / (fps || 60); for (let t = 0; t < sec; t += d) { if (cb && cb() === false) break; stepFrame(d); } },

@@ -267,9 +267,23 @@ function animateReal(p, dt) {
     const kind = p.swingType === 'over' ? 'smash' : p.swingType === 'back' ? 'back' : 'fore';   // serve uses the forehand clip, low and slow
     const W = p.swingType === 'serve' ? .55 : .7, ts = W / .32;
     const fresh = !(J.prevSwing > 0) || p.swing > J.prevSwing + 1e-4 || J.cur !== kind;        // a new swing started (or jumped straight to contact)
-    if (fresh) { const done = clamp((.32 - p.swing) / .32, 0, 1);                            // part of the swing already gone (e.g. joined at contact)
-      realPlay(J, kind, .06, { restart: true, once: true, at: Math.max(0, REAL_STRIKE[kind] - W * .47 + W * done), ts }); J.swingFor = .55; }
-  } else if (J.swingFor > 0) { J.swingFor -= dt;                       // let the follow-through finish
+    // The game clock can skip the wind-up. Sample the clip at the
+    // current swing phase without advancing it a second time in mixer.update.
+    if (fresh) {
+      if (J.act[J.cur]) J.act[J.cur].paused = false;
+      realPlay(J, kind, Math.min(.06, Math.max(0, p.swing - .17)), { restart: true, once: true, ts });
+    }
+    const stroke = J.act[kind];
+    if (stroke) {
+      stroke.paused = true;
+      stroke.time = clamp(REAL_STRIKE[kind] + (.17 - p.swing) * ts, 0, stroke.getClip().duration);
+      J.swingFor = kind === 'smash' ? .16 : .09;
+    }
+  } else if (J.swingFor > 0) {
+    // Resume the finish, recovering sooner when chasing the next ball.
+    const stroke = J.act[J.cur];
+    if (stroke) stroke.paused = false;
+    J.swingFor = Math.max(0, J.swingFor - dt * (1 + Math.min(sp / 4, 1)));
   } else if (p.celebrate > 0) realPlay(J, p.celeType === 'win' ? 'cheer' : 'idle', .2);
   else if (sp > .6) {
     const gy = p.mesh.g.rotation.y, fwd = p.vx * Math.sin(gy) + p.vz * Math.cos(gy), lat = p.vx * Math.cos(gy) - p.vz * Math.sin(gy);

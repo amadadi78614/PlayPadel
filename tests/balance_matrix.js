@@ -31,17 +31,20 @@ const BANDS = { club: [.12, .38], regional: [.30, .58], pro: [.70, .95] };
       for (let m = 0; m < N; m++) {
         const opp = P.makeOpp(band); opp.ratings = [band[0] + (band[1] - band[0]) * ((m * .37) % 1), band[0] + (band[1] - band[0]) * ((m * .61 + .3) % 1)];   // spread evenly over the band, same in every cell
         P.startMatch({ mode: 'quick', partner: P.career.partner, games: 3, opp, label: '', seed: 2000 + m }); P.setAuto(move === 'auto');
-        let shotKey = '', pressAt = -1, contactAt = -1, seenAt = -1, aimX = 0, aimZ = 0;
+        let shotKey = '', pressAt = -1, seenAt = -1, aimX = 0, aimZ = 0, errT = 0, lastDist = null, lastTtc = null, counted = false;
         const me = P.players.Player, reach = () => P.me().reach + (assist === '1' ? .1 : 0);
         P.setStepHook(() => {
           if (S.phase === 'serveWait' && S.server === 'Player') inp.tap = true;
-          if (S.phase !== 'rally') { inp.mx = inp.mz = 0; return; }
+          const settle = () => { if (pressAt >= 0 && !counted && lastDist != null) { counted = true; if (lastDist <= reach()) A.reached++; } };   // last live estimate before the ball was hit or passed
+          if (S.phase !== 'rally') { settle(); inp.mx = inp.mz = 0; return; }
           const c = S.hc, key = S.rally.shots + ':' + S.rally.lastHit;
-          if (key !== shotKey) { shotKey = key; seenAt = S.simT; pressAt = contactAt = -1; aimX = gauss() * .35; aimZ = gauss() * .35; }
-          // timing: one decision per incoming ball, after a 0.2 s reaction, with Normal(0, sigma) error on the true contact time
-          if (c && S.rally.lastHit === 'C' && pressAt < 0 && S.simT - seenAt > .2 && c.ttc < .9) { contactAt = S.simT + c.ttc; pressAt = contactAt - .1 + gauss() * sigma; A.chances++; }
-          if (pressAt > 0 && S.simT >= pressAt) { pressAt = 1e9; P.swing({ x: 0, power: .45, kind: 'auto' }); A.presses++; if (A.q[inp.quality] != null) A.q[inp.quality]++; }
-          if (contactAt > 0 && S.simT >= contactAt) { contactAt = -1; const dx = P.ball.x - me.x, dz = P.ball.z - me.z; if (dx * dx + dz * dz <= reach() * reach()) A.reached++; }
+          if (key !== shotKey) { settle(); shotKey = key; seenAt = S.simT; pressAt = -1; counted = false; lastTtc = null; aimX = gauss() * .35; aimZ = gauss() * .35; }
+          // timing: the press lands when the ball is LEAD (0.1 s) from contact plus a per-ball error e ~ Normal(0, sigma),
+          // judged on the live estimate (as a person tracks the ball), after a 0.2 s reaction to the new shot
+          if (c && S.rally.lastHit === 'C' && pressAt < 0 && S.simT - seenAt > .2) { pressAt = 0; errT = gauss() * sigma; A.chances++; lastDist = null; }
+          if (c && S.rally.lastHit === 'C') { lastDist = c.dist; lastTtc = c.ttc; }
+          if (pressAt === 0 && c && c.ttc <= .1 + errT) { pressAt = 1e9; P.swing({ x: 0, power: .45, kind: 'auto' }); A.presses++; if (A.q[inp.quality] != null) A.q[inp.quality]++; }
+          // movement result: was the ball within your reach at the predicted contact moment (last live estimate before it arrived)
           // movement: a human with the stick, 0.25 s reaction, aiming beside the predicted contact with position error
           if (move === 'human') { let tx, tz;
             if (c && S.rally.lastHit === 'C' && S.simT - seenAt > .25) { tx = c.x - .35 + aimX; tz = c.z + .25 + aimZ; }
@@ -62,7 +65,7 @@ const BANDS = { club: [.12, .38], regional: [.30, .58], pro: [.70, .95] };
       reachedPct: pc(r.reached, r.chances), cleanPressPct: pc(r.q.perfect + r.q.good, r.presses), perfectPct: pc(r.q.perfect, r.presses), earlyPct: pc(r.q.early, r.presses), latePct: pc(r.q.late, r.presses),
       yourShotsPerMatch: +(r.yourShots / Math.max(1, r.matches)).toFixed(1), yourErrorsPerMatch: +(r.errors / Math.max(1, r.matches)).toFixed(1), stalled: r.stalled };
     rows.push(row);
-    console.log(`${lvl.padEnd(8)} move=${move.padEnd(5)} assist=${assist} timing±${String(row.sigmaMs).padStart(3)}ms | won ${String(row.winPct).padStart(3)}%  points ${String(row.ptPct).padStart(3)}% | in reach at contact ${String(row.reachedPct).padStart(3)}% | presses clean ${String(row.cleanPressPct).padStart(3)}% (perfect ${row.perfectPct}%, early ${row.earlyPct}%, late ${row.latePct}%) | your shots ${row.yourShotsPerMatch}, errors ${row.yourErrorsPerMatch}${row.stalled ? ' STALLED ' + row.stalled : ''}`);
+    console.log(`${lvl.padEnd(8)} move=${move.padEnd(5)} assist=${assist} timing±${String(row.sigmaMs).padStart(3)}ms | won ${String(row.winPct).padStart(3)}%  points ${String(row.ptPct).padStart(3)}% | balls near you that were in reach ${String(row.reachedPct).padStart(3)}% | presses clean ${String(row.cleanPressPct).padStart(3)}% (perfect ${row.perfectPct}%, early ${row.earlyPct}%, late ${row.latePct}%) | your shots ${row.yourShotsPerMatch}, errors ${row.yourErrorsPerMatch}${row.stalled ? ' STALLED ' + row.stalled : ''}`);
   }
   require('fs').writeFileSync(process.env.OUT || __dirname + '/balance_matrix.json', JSON.stringify({ N, rows, errors: errs.slice(0, 3) }, null, 1));
   if (errs.length) console.log('page errors:', errs.slice(0, 2));

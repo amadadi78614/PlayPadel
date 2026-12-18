@@ -1,6 +1,8 @@
 
 // ------------------------------------------------------------------ training drills (ball machine)
 const DRILLS = [
+  { id: 'basics', name: 'Beginner tutorial', start: [-.6, 6.2], zone: 6.5,
+    desc: 'Learn by doing: run, hit, aim, lob and play off the back glass. Each step moves on only when you have done it.' },
   { id: 'serve', name: 'Serve placement', start: null, zone: 0,
     desc: 'Ten serves, alternating right and left box. Land on the orange target: T, body or wide. 3 points on target, 2 close, 1 in the box.' },
   { id: 'glass', name: 'Back-glass defence', start: [-.6, 6.6], zone: 6.5,
@@ -12,6 +14,32 @@ const DRILLS = [
 ];
 const DRILL = Object.fromEntries(DRILLS.map(d => [d.id, d]));
 const BALLS = 10;
+// beginner tutorial: each step waits until you have actually done it
+const TUT = [
+  { id: 'move', need: 3, title: 'Run to the orange spot',
+    how: () => mobile ? 'Put your left thumb down and drag towards the spot' : 'Use W A S D or the arrow keys' },
+  { id: 'hit', need: 3, title: 'Hit the ball back over the net',
+    how: () => mobile ? (stick() ? 'Tap the right side of the screen as the ball reaches you' : 'Tap as the ball reaches you') : 'Press Space as the ball reaches you' },
+  { id: 'aim', need: 2, title: 'Aim into the orange half',
+    how: () => mobile ? 'Swipe towards the orange half as the ball arrives' : 'Hold the arrow towards the orange half and press Space' },
+  { id: 'lob', need: 2, title: 'Lob it deep, into the orange zone',
+    how: () => mobile ? 'Swipe down (towards yourself) to lob' : 'Hold Shift and press Space to lob' },
+  { id: 'glass', need: 2, title: 'Let it come off the back glass, then return it',
+    how: () => mobile ? 'Stay in front of the glass, wait for the rebound, then hit' : 'Wait for the rebound off the glass, then press Space' },
+];
+function tutStep() { return TUT[D.step]; }
+function tutPrompt(extra) { const t = tutStep(); prompt(t.title + ' · ' + t.how() + (extra ? ' · ' + extra : '')); $('pP').textContent = (D.step + 1) + '/' + TUT.length; $('pC').textContent = D.done + '/' + t.need; }
+function tutResult(ok, msg) {
+  S.rally.active = false; D.results.push(ok ? 3 : 0); if (ok) { D.done++; D.score += 3; D.miss = 0; } else D.miss++;
+  ring.visible = boxHL.visible = reticle.visible = false;
+  const t = tutStep(), stepDone = D.done >= t.need;
+  call(ok ? (stepDone ? 'Step done!' : 'Good') : msg, ok ? D.done + ' of ' + t.need : D.miss >= 3 ? 'Footwork help switched on' : 'Try again', 1.5);
+  if (ok) { sfx(stepDone ? 'cheer' : 'hit', .5); buzz(stepDone ? [20, 30, 20] : 15); } else sfx('groan', .3);
+  if (!ok && D.miss >= 3) S.lvl.auto = true;                     // struggling: the player runs for you, you only time the hit
+  if (stepDone) { D.step++; D.done = 0; D.miss = 0; S.lvl.auto = D.auto0; }
+  S.phase = 'drillWait'; S.wait = stepDone ? 1.8 : 1.1;
+}
+
 let D = null;
 // machine, scoring zone and serve target
 const machine = new THREE.Group();
@@ -35,40 +63,60 @@ function startDrill(id) {
   Object.assign(S, { pP: 0, pC: 0, gP: 0, gC: 0, tie: false, matchWinner: null, paused: false, stats: newStats() });
   applySides(); buildModels(S.ctx); if (typeof warmShaders === 'function') setTimeout(warmShaders, 0);
   for (const [k, p] of Object.entries(players)) if (k !== 'Player') { p.mesh.g.visible = false; p.x = 0; p.z = -30; }
-  D = { id, ball: 0, score: 0, results: [], glassHit: false, zone: d.zone };
+  D = { id, ball: 0, score: 0, results: [], glassHit: false, zone: d.zone, step: 0, done: 0, miss: 0, auto0: S.lvl.auto };
   machine.visible = id !== 'serve';
-  if (d.zone) { zoneMesh.scale.y = COURT_Z - d.zone; zoneMesh.position.set(0, .005, -(d.zone + COURT_Z) / 2); zoneMesh.visible = true; } else zoneMesh.visible = false;
+  if (d.zone) { zoneMesh.scale.set(1, COURT_Z - d.zone, 1); zoneMesh.position.set(0, .005, -(d.zone + COURT_Z) / 2); zoneMesh.visible = true; } else zoneMesh.visible = false;
   $('nameP').textContent = 'Ball'; $('nameC').textContent = 'Score'; $('gP').textContent = ''; $('gC').textContent = '';
   $('chipP').style.background = 'var(--ball)'; $('chipC').style.background = 'var(--you)'; $('srvP').classList.remove('on'); $('srvC').classList.remove('on'); $('tbtag').hidden = true;
   $('round').hidden = false; $('round').textContent = 'Training · ' + d.name;
   showScreen(null); $('hud').hidden = false;
   if (d.start) { players.Player.x = d.start[0]; players.Player.z = d.start[1]; }
-  nextBall(); setCamera(true); call(d.name, BALLS + ' balls · watch the zone', 2.4);
+  nextBall(); setCamera(true); call(d.name, id === 'basics' ? TUT.length + ' steps · learn by doing' : BALLS + ' balls · watch the zone', 2.4);
 }
 function drillBoard() { $('pP').textContent = Math.min(D.ball, BALLS) + '/' + BALLS; $('pC').textContent = D.score; }
 function nextBall() {
   resetBallFX();
+  if (D.id === 'basics') return tutNext();
   if (D.ball >= BALLS) { S.phase = 'over'; S.wait = 1.2; prompt(''); target.visible = false; return; }
   D.ball++; D.glassHit = false; drillBoard(); input.tap = false;
   if (D.id === 'serve') {
     S.server = 'Player'; S.serveX = D.ball % 2 ? 1 : -1; S.faults = 0;
     const kind = ['T', 'body', 'wide'][(D.ball - 1) % 3], ax = { T: .55, body: 2.5, wide: 4.3 }[kind];
-    D.target = { x: -S.serveX * ax, z: -5.9, kind }; target.position.set(D.target.x, .01, D.target.z); target.visible = true;
+    D.target = { x: -S.serveX * ax, z: -5.9, kind }; target.scale.setScalar(1); target.position.set(D.target.x, .01, D.target.z); target.visible = true;
     placeForServe(); S.phase = 'serveWait';
     prompt('Aim at the ' + kind + ' target · ' + (mobile ? (stick() ? 'tap to bounce, swipe up (left/right aims)' : pro() ? 'steer the target, hold and release SERVE' : 'tap swing') : 'space'));
   } else {
     players.Player.target = DRILL[D.id].start.slice(); S.phase = 'feed'; S.wait = 1.0; prompt('');
   }
 }
+function tutNext() {
+  D.park = false; target.visible = zoneMesh.visible = false; machine.visible = true;
+  if (D.step >= TUT.length) { S.phase = 'over'; S.wait = 1.2; prompt(''); return; }
+  const t = tutStep(); D.ball++; D.glassHit = false; input.tap = false;
+  if (t.id === 'move') {                                   // ball parked; you run to a spot on the floor
+    const spots = [[-2.4, 7.4], [2.2, 5.2], [-.6, 8.4]], sp = spots[D.done % spots.length];
+    D.spot = sp; target.position.set(sp[0], .01, sp[1]); target.scale.setScalar(.75); target.visible = true;
+    D.park = true; S.lvl.auto = false; Object.assign(ball, { x: 0, y: .2, z: -30, vx: 0, vy: 0, vz: 0 }); S.rally.active = false; S.phase = 'rally';
+  } else {
+    if (t.id === 'aim') { D.side = D.done % 2 ? 1 : -1; zoneMesh.scale.set(.5, COURT_Z, 1); zoneMesh.position.set(D.side * COURT_X / 2, .005, -COURT_Z / 2); zoneMesh.visible = true; }
+    else if (t.id === 'lob') { zoneMesh.scale.set(1, COURT_Z - D.zone, 1); zoneMesh.position.set(0, .005, -(D.zone + COURT_Z) / 2); zoneMesh.visible = true; }
+    players.Player.target = t.id === 'glass' ? [-.6, 7.2] : [-.6, 6.2]; S.phase = 'feed'; S.wait = 1.1;
+  }
+  tutPrompt();
+}
 function launchFeed() {
   Object.assign(ball, { x: rand(-1.5, 1.5), y: 1.0, z: -8.3, out: false, spin: null, spinUsed: true });
   Object.assign(S.rally, { active: true, lastHit: 'C', hitter: 'Machine', bounces: 0, serveState: 0, shots: 0 });
-  if (D.id === 'glass') launchTo(rand(-3.2, 3.2), rand(7.5, 8.6), rand(.95, 1.12));
+  if (D.id === 'basics') { const t = tutStep().id;                     // gentle, predictable balls to the forehand side
+    if (t === 'glass') launchTo(rand(-2.2, -.4), rand(7.6, 8.4), 1.0); else launchTo(rand(-1.6, -.2), rand(5.6, 6.6), 1.25); }
+  else if (D.id === 'glass') launchTo(rand(-3.2, 3.2), rand(7.5, 8.6), rand(.95, 1.12));
   else if (D.id === 'bandeja') launchTo(rand(-3, 3), rand(7.2, 8.3), rand(1.7, 1.95));
   else launchTo(rand(-2.5, 2.5), rand(4.4, 5.4), rand(1.45, 1.65));
   S.lastKind = 'feed'; sfx('hit', .5); S.phase = 'rally'; trailPts.length = 0; players.Player.target = null; replan();
 }
 function drillTick(dt, realDt) {
+  if (D && D.park && S.phase === 'rally') { const P = players.Player;        // tutorial: run to the spot
+    if (Math.hypot(P.x - D.spot[0], P.z - D.spot[1]) < .55) { D.park = false; tutResult(true); } return; }
   if (S.phase === 'feed') { S.wait -= dt; if (S.wait <= 0) launchFeed(); }
   else if (S.phase === 'drillWait') { S.wait -= realDt; if (S.wait <= 0) nextBall(); }
 }
@@ -93,10 +141,22 @@ function drillRules(evs) {
       } else if (e.t === 'net' || (e.t === 'floor' && side === 'P') || e.t === 'out' || (e.t === 'wall' && side === 'C')) endBall(0, 'Fault');
       continue;
     }
+    const done = D.id === 'basics' ? (ok, m) => tutResult(ok, m) : null;
     if (r.lastHit === 'C') {                         // ball from the machine, on its way to you
       if (e.t === 'wall' && side === 'P' && r.bounces > 0) D.glassHit = true;
-      if (e.t === 'floor' && side === 'P') { r.bounces++; if (r.bounces >= 2) endBall(0, 'Missed it'); }
-      if (e.t === 'out') endBall(0, 'Missed it');
+      if (e.t === 'floor' && side === 'P') { r.bounces++; if (r.bounces >= 2) done ? done(false, 'Missed it · get closer to the ball') : endBall(0, 'Missed it'); }
+      if (e.t === 'out') done ? done(false, 'Missed it') : endBall(0, 'Missed it');
+      continue;
+    }
+    if (done) {                                      // tutorial: your return
+      if (e.t === 'net' || (e.t === 'floor' && side === 'P')) { done(false, 'Into the net'); continue; }
+      if (e.t === 'wall' && side === 'C') { done(false, 'Out · it hit the ' + (e.kind === 'glass' ? 'glass' : 'fence') + ' first'); continue; }
+      if (e.t === 'out') { done(false, 'Out'); continue; }
+      if (e.t === 'floor' && side === 'C') { const t = tutStep().id, deep = Math.abs(ball.z) >= D.zone;
+        if (t === 'hit') done(true);
+        else if (t === 'aim') done(ball.x * D.side > 0, 'In, but the wrong half');
+        else if (t === 'lob') done(S.lastKind === 'lob' && deep, S.lastKind === 'lob' ? 'Lob too short' : 'That was not a lob');
+        else done(D.glassHit, 'In · but let it reach the glass first'); }
       continue;
     }
     // your return
@@ -119,7 +179,8 @@ function finishDrill() {
   $('resTitle').innerHTML = D.score > prev ? 'New <em>best</em>' : 'Drill done';
   $('resSub').textContent = `${D.score} points from ${BALLS} balls` + (prev ? ` (previous best ${prev}).` : '.');
   $('resLevel').hidden = !ups; $('resLevel').textContent = 'Level ' + career.level + ' reached · +' + ups * 2 + ' skill points';
-  const rows = [['Score', D.score + '/' + BALLS * 3, 'lime'], ['XP', '+' + xp, 'lime'], ['Best', best], ['3-point shots', D.results.filter(x => x >= 3).length], ['Balls in', D.results.filter(x => x > 0).length + '/' + BALLS]];
+  if (d.id === 'basics') { $('resTitle').innerHTML = 'Tutorial <em>done</em>'; $('resSub').textContent = 'You can run, hit, aim, lob and play off the glass. Try a match, or the drills for each shot.'; }
+  const rows = d.id === 'basics' ? [['Steps', TUT.length + '/' + TUT.length, 'lime'], ['XP', '+' + xp, 'lime'], ['Balls played', D.ball], ['Good shots', D.results.filter(x => x >= 3).length]] : [['Score', D.score + '/' + BALLS * 3, 'lime'], ['XP', '+' + xp, 'lime'], ['Best', best], ['3-point shots', D.results.filter(x => x >= 3).length], ['Balls in', D.results.filter(x => x > 0).length + '/' + BALLS]];
   $('resStats').innerHTML = rows.map(([k, v, c]) => `<div class="stat ${c || ''}"><b>${v}</b><span>${k}</span></div>`).join('');
   $('btnResNext').textContent = 'Go again'; const id = d.id; $('btnResNext').onclick = () => startDrill(id);
   showScreen('result');

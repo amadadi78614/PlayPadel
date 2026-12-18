@@ -1899,7 +1899,7 @@ function shot(who, aim) {
     p.swingType = f.res < .5 ? f.type : swingTypeFor(p);
     // Snapshot the actual simulation pose at impact, before movePlayers advances it.
     // Refine the presentation with the measured arc of this actual body. Never alter the accepted hit.
-    const yaw = p.yaw != null ? p.yaw : (team === 'P' ? Math.PI : 0), turn = cf ? Math.PI : 0, legalRes = f.res;
+    const yaw = p.yaw != null ? p.yaw : (team === 'P' ? Math.PI : 0), turn = cf ? (team === 'P' ? Math.PI : 0) + Math.PI - yaw : 0, legalRes = f.res;   // contrapared: from wherever the body has turned to, round to face the glass
     const arcs = p.mesh && p.mesh.J && VISUAL_CONTACT_ARCS[p.mesh.J.body];
     if (arcs && f.res < .5) { const originalYaw = p.yaw; p.yaw = yaw + turn;
       const v = contactFit(p, cx, cy, cz, { res: 9 }, arcs, p.swingType);
@@ -2123,7 +2123,7 @@ const VISUAL_CONTACT_ARCS = {
     over: [[-0.04,-0.33976,1.97673,0.05717,-0.37223,1.85357,0.37531,-0.05705,1.50813,0.2125,0.5065],[-0.02,-0.34652,1.97492,0.18684,-0.32781,1.81384,0.48873,-0.04619,1.49912,0.22944,0.5065],[0,-0.33668,1.96113,0.32755,-0.27483,1.7519,0.5918,-0.03789,1.48971,0.24141,0.5065],[0.02,-0.31208,1.9229,0.47385,-0.21969,1.66278,0.67692,-0.03357,1.48028,0.24892,0.5065],[0.04,-0.26867,1.85345,0.65123,-0.15593,1.54223,0.7399,-0.02731,1.46736,0.25729,0.5065]]
   }
 };
-const CONTACT_TOL = .13, CROUCH_MAX = .45, TURN_MAX = .5;
+const CONTACT_TOL = .13, CROUCH_MAX = .6, TURN_MAX = .5;
 const FIT = { res: 9, r: 9, type: 'fore', t: 0, dyaw: 0, lift: 0 }, FIT_B = { res: 9, r: 9, type: 'fore', t: 0, dyaw: 0, lift: 0 };
 let OWN_CHECK = false;   // ownership questions ignore the assist setting: assist helps you hit, it does not make more balls yours
 const armReach = p => p.human ? .3 + (settings.assist === '1' && !OWN_CHECK ? .05 : 0) + (career.attrs.reach - 3) * .02 : .3 + clamp((p.ai ? p.ai.reach : .95) - .9, 0, .25) * .6;
@@ -2152,7 +2152,7 @@ function contactFit(p, bx, by, bz, out, arcs = CONTACT_ARC, onlyType = null) {
 function contraFit(p, out) {
   const s = p.team === 'P' ? 1 : -1;
   if (!(ball.vz * s > 0 && (ball.z - p.z) * s > .2 && Math.abs(ball.z) > 7.4 && ball.y > .35 && ball.y < 2.1 && sideOf(ball.z) === p.team)) return null;
-  const y0 = p.yaw; p.yaw = (y0 != null ? y0 : (s > 0 ? Math.PI : 0)) + Math.PI; const f = contactFit(p, ball.x, ball.y, ball.z, out || FIT_B); p.yaw = y0;
+  const y0 = p.yaw; p.yaw = (s > 0 ? Math.PI : 0) + Math.PI; const f = contactFit(p, ball.x, ball.y, ball.z, out || FIT_B); p.yaw = y0;   // facing the own glass
   return f.type !== 'over' && f.res <= CONTACT_TOL ? f : null;
 }
 // Where the body should stand for the racket (stroke `type`, no extra turn) to meet a ball at (cx, cy, cz).
@@ -2456,15 +2456,28 @@ function newPoint() {
 }
 function secondServe() { placeForServe(); S.phase = 'serveWait'; input.tap = false; S.serveStart = performance.now();
   if (S.server === 'Player') prompt(mobile ? (pro() ? 'Second serve · hold SERVE and release' : stick() ? 'Second serve · tap to bounce the ball' : 'Second serve · tap swing') : 'Second serve · space'); else { prompt(''); S.phase = 'aiServe'; S.wait = .9; } }
+function serveTmin(tx, tz) {          // shortest flight to (tx, tz) that clears the net with the ball's radius to spare
+  for (let T = .3; T < 2; T += .01) { const vz = (tz - ball.z) / T, vy = (R - ball.y + .5 * G * T * T) / T, tn = -ball.z / vz;
+    if (tn <= 0 || tn >= T) continue; const yn = ball.y + vy * tn - .5 * G * tn * tn; if (yn >= NET_H + .04 + R) return T; }
+  return 1;
+}
 function doServe() {
   const srv = players[S.server], team = srv.team, oppSide = team === 'P' ? -1 : 1, s = team === 'P' ? 1 : -1, M = me();
   if (!srv.human) { srv.x = S.serveX * 2.4; srv.z = s * 7.6; }
   Object.assign(ball, { x: srv.x + (team === 'P' ? .38 : -.38) * (srv.mesh && srv.mesh.lefty ? -1 : 1), y: S.tossY || .75, z: srv.z + (team === 'P' ? -.5 : .5), out: false }); S.tossY = 0; S.toss = null; srv.holdBall = false;
   Object.assign(S.rally, { active: true, lastHit: team, hitter: S.server, bounces: 0, serveState: 1, shots: 0, netTouch: false });
-  let tx = -S.serveX * rand(1.2, 4), tz = oppSide * rand(2.2, 6.2), speed = rand(9.5, 12);
-  if (srv.human) { tx = S.serveAim.x + rand(-M.serveScatter, M.serveScatter); tz = S.serveAim.z + rand(-M.serveScatter, M.serveScatter); speed = M.serveSpeed + (input.aim.power || 0) * 3; }
-  else if (grand() < .04 + srv.ai.err * .4) tz = oppSide * rand(7.2, 8);
-  launchTo(tx, tz, Math.hypot(tx - ball.x, tz - ball.z) / speed);
+  // Serve physics (underarm, contact at or below the waist, no spin modelled): for the chosen landing point there is
+  // a fastest flight that still clears the net. A server picks a pace between a safe looping serve and that limit;
+  // execution error scatters the flight time and the landing point, so pushing the pace brings net and long faults.
+  let tx = -S.serveX * rand(1.2, 4), tz = oppSide * rand(3.0, 6.3), pace, err;   // deeper serves when pushing the pace (set below)
+  if (srv.human) { tx = S.serveAim.x + rand(-M.serveScatter, M.serveScatter) * .6; tz = S.serveAim.z + rand(-M.serveScatter, M.serveScatter) * .6;
+    pace = clamp((M.serveSpeed - 9) / 4 + (input.aim.power || 0) * .5, .15, 1); err = .02 + M.serveScatter * .03 + Math.max(0, pace - .8) * .12; }
+  else { const sk = clamp((.22 - srv.ai.err) / .17, 0, 1); pace = clamp(.2 + sk * .35 + (grand() - .5) * .25, .1, .85); err = .12 - sk * .07 + Math.max(0, pace - .7) * .12; }
+  tz = oppSide * Math.min(6.8, Math.abs(tz) + pace * .6);                                // a faster serve is aimed deeper, closer to the line
+  const gn = () => (grand() + grand() + grand() - 1.5) * 1.41;                           // roughly normal, from the seeded RNG
+  const Tmin = serveTmin(tx, tz), Tplan = Tmin * (1 + (1 - pace) * .55);
+  const T = Tplan * (1 + gn() * err * 1.5), tzE = tz + gn() * err * 12, txE = tx + gn() * err * 8;
+  ball.vx = (txE - ball.x) / T; ball.vz = (tzE - ball.z) / T; ball.vy = (R - ball.y + .5 * G * T * T) / T;
   ball.spin = null; ball.spinUsed = true; reticle.visible = false; S.lastKind = 'serve';
   if (!(srv.swing > .04)) srv.swing = .32; srv.swingType = 'serve'; sfx('hit'); if (srv.human) buzz(22);
   S.phase = 'rally'; prompt(''); $('legend').classList.add('gone'); trailPts.length = 0; players.Player.target = null; replan();
@@ -2541,7 +2554,7 @@ let planT = 0;
 function replan() { planT = 0; }
 // Interception: of the playable points on the ball's path, the one this player can get to first with time to set
 // (run time at their speed plus 0.15 s to set the stance); if none can be reached in time, the one they will be least late for.
-let PLAN_PTS = null;
+let PLAN_PTS = null; const PLAN_OWNER = { team: null, k: null };
 function interceptFor(p, pts, fallback) {
   if (!pts) return fallback; const sp = p.human ? me().move : p.ai.speed, side = p.team === 'P' ? 1 : -1; let best = null, bestLate = 9, r = S.rally;
   for (let i = 0; i < pts.length; i += 2) { const q = pts[i]; if (sideOf(q.z) !== p.team || q.bounced > 1) continue;
@@ -2550,14 +2563,29 @@ function interceptFor(p, pts, fallback) {
     if (!okVolley && !okBounce) continue;
     if (overPast(p, q.z, q.y) || q.y > maxContactY(q.z)) continue;
     const T = strokeTarget(p, q.x, q.y, q.z), late = Math.hypot(T[0] - p.x, T[1] - p.z) / sp + .15 + (p.react > 0 ? p.react : 0) - q.t;
-    if (late <= 0) return q; if (late < bestLate) { bestLate = late; best = q; } }
-  return best || fallback;
+    if (late <= 0) { INTERCEPT.late = late; return q; } if (late < bestLate) { bestLate = late; best = q; } }
+  INTERCEPT.late = best ? bestLate : 9; return best || fallback;
+}
+const INTERCEPT = { late: 9 };
+// Who takes it: the partner who can get to a good contact first. In the middle band, if both arrive within 0.12 s of
+// each other (0.08 s), the player whose forehand faces the middle takes it (the usual padel call). Out wide, the player on that
+// side keeps it unless the partner is clearly earlier (0.35 s). Both partners compute the same answer, so nobody
+// leaves the ball and nobody collides.
+function ownerOf(team, contact) {
+  const ks = TEAM_KEYS[team]; if (!contact || ks.length < 2) return null;
+  const L = ks.map(k => { interceptFor(players[k], PLAN_PTS, contact); return INTERCEPT.late; });
+  const mid = Math.abs(contact.x) < 1.1, side = k => (contact.x >= 0) === (players[k].home[0] >= 0);
+  const fhMiddle = k => { const q = players[k], fwd = q.team === 'P' ? -1 : 1, fh = (q.mesh && q.mesh.lefty ? -1 : 1) * -fwd;   // forehand side in world x for a player facing the net
+    return Math.sign(fh) === Math.sign(-q.home[0]); };
+  if ((L[0] <= 0) !== (L[1] <= 0)) return L[0] <= 0 ? ks[0] : ks[1];                 // only one can get there in time
+  if (mid) { if (Math.abs(L[0] - L[1]) < .08) return fhMiddle(ks[0]) ? ks[0] : fhMiddle(ks[1]) ? ks[1] : (L[0] <= L[1] ? ks[0] : ks[1]); return L[0] <= L[1] ? ks[0] : ks[1]; }
+  const z = side(ks[0]) ? 0 : 1, o = 1 - z; return L[o] + .35 < L[z] ? ks[o] : ks[z];
 }
 function plan() {
   const r = S.rally; const incoming = r.active ? other(r.lastHit) : null;
   let contact = null, bounceP = null;
   if (incoming) {
-    const pr = predict(); bounceP = pr.firstBounce; PLAN_PTS = pr.pts;
+    const pr = predict(); bounceP = pr.firstBounce; PLAN_PTS = pr.pts; PLAN_OWNER.team = null;
     for (const q of pr.pts) { if (sideOf(q.z) !== incoming) continue;
       const okVolley = q.bounced === 0 && Math.abs(q.z) < 5.2 && q.y < 2.3 && q.y > .6 && r.serveState !== 1;
       const okBounce = q.bounced === 1 && q.y < 1.35 && q.y > .12;
@@ -2571,7 +2599,9 @@ function plan() {
     if (!p.human && p.react > 0) continue;                       // still reacting to the last shot
     const s = p.team === 'P' ? 1 : -1;
     if (incoming === p.team && contact) {
-      const mine = S.mode === 'drill' ? true : isServeReturn() ? k === receiverName() : p.team === 'P' ? contact.x * p.sideSign > (p.human ? -.3 : (S.lvl.auto ? 0 : -.3)) : (contact.x >= 0) === (p.zone[0] >= 0);
+      if (p.team === 'C' && PLAN_OWNER.team !== 'C') { PLAN_OWNER.team = 'C'; PLAN_OWNER.k = ownerOf('C', contact); }
+      if (p.team === 'P' && S.lvl.auto && PLAN_OWNER.team !== 'P') { PLAN_OWNER.team = 'P'; PLAN_OWNER.k = ownerOf('P', contact); }
+      const mine = S.mode === 'drill' ? true : isServeReturn() ? k === receiverName() : p.team === 'P' ? (S.lvl.auto && PLAN_OWNER.team === 'P' && PLAN_OWNER.k ? PLAN_OWNER.k === k : contact.x * p.sideSign > (p.human ? -.3 : -.3)) : PLAN_OWNER.k ? PLAN_OWNER.k === k : (contact.x >= 0) === (p.zone[0] >= 0);
       if (mine) { const q = interceptFor(p, PLAN_PTS, contact), T = strokeTarget(p, q.x, q.y, q.z);   // the contact this player can actually get to in time
         p.target = [clamp(T[0], -4.6, 4.6), clamp(T[1], s > 0 ? 1.2 : -9.6, s > 0 ? 9.6 : -1.2)]; continue; }   // stand so the racket, not the body, meets the ball
       const mate = teammate(k);                                  // partner of the player taking it: stay level, cover the middle
@@ -2653,6 +2683,8 @@ function movePlayers(dt) {
       const waiting = !(S.phase === 'rally' || S.phase === 'after') && !(S.toss && p === players[S.server]);
       let want = waiting ? face : face + clamp(((look - face + Math.PI * 3) % (Math.PI * 2)) - Math.PI, -.7, .7);
       if (p.prep && p.prepYaw) want = p.yaw + p.prepYaw * .5;                          // shoulders already turning into the stroke
+      const s2 = p.team === 'P' ? 1 : -1;                                               // a ball past you heading for your glass: turn round to play it off the glass / contrapared
+      if (S.phase === 'rally' && sideOf(ball.z) === p.team && ball.vz * s2 > 0 && (ball.z - p.z) * s2 > .2 && Math.abs(ball.z) > 7 && Math.abs(ball.x - p.x) < 2.2 && S.rally.lastHit !== p.team) want = face + Math.PI * (ball.x - p.x >= 0 === (s2 > 0) ? 1 : -1);
       if (p.yaw == null) p.yaw = face; p.yaw += (want - p.yaw) * Math.min(1, dt * 8); }
     p.swing = Math.max(0, p.swing - dt); p.cool = Math.max(0, p.cool - dt);
     for (let ti = 0; ti < 4; ti++) { const k = TIMERS[ti]; if (p[k] > 0) p[k] -= dt; }
@@ -2825,7 +2857,7 @@ function update(dt, realDt) {
   } else if (S.phase === 'humanServe') { S.wait -= realDt; if (!(S.toss && S.toss.auto) && (input.swId === null || S.wait <= 0)) doServe();
   } else if (S.phase === 'aiServe') { S.wait -= dt; if (S.wait <= 0 && !S.toss) S.toss = { t: 0, auto: true }; }
   if (S.mode === 'drill') drillTick(dt, realDt);
-  if (['rally', 'after', 'between', 'over', 'drillWait'].includes(S.phase)) {
+  if (['rally', 'after', 'between', 'over', 'drillWait'].includes(S.phase) && !(S.mode === 'drill' && D && D.park)) {   // tutorial run-to-spot: ball parked
     acc += dt; while (acc >= STEP) { acc -= STEP; const evs = []; ball.px = ball.x; ball.py = ball.y; ball.pz = ball.z; stepBall(ball, STEP, evs); if (evs.length) { if (S.phase === 'rally' || S.phase === 'after') ballImpactEvents(evs); rules(evs); if (evs.some(e => e.t !== 'cross')) replan(); }
       if (S.phase === 'rally') tryHits(); }
   } else acc = 0;
@@ -2905,6 +2937,8 @@ applyQuality(settings.quality === 'auto' ? (mobile || weakGPU ? 'medium' : 'high
 
 // ------------------------------------------------------------------ training drills (ball machine)
 const DRILLS = [
+  { id: 'basics', name: 'Beginner tutorial', start: [-.6, 6.2], zone: 6.5,
+    desc: 'Learn by doing: run, hit, aim, lob and play off the back glass. Each step moves on only when you have done it.' },
   { id: 'serve', name: 'Serve placement', start: null, zone: 0,
     desc: 'Ten serves, alternating right and left box. Land on the orange target: T, body or wide. 3 points on target, 2 close, 1 in the box.' },
   { id: 'glass', name: 'Back-glass defence', start: [-.6, 6.6], zone: 6.5,
@@ -2916,6 +2950,32 @@ const DRILLS = [
 ];
 const DRILL = Object.fromEntries(DRILLS.map(d => [d.id, d]));
 const BALLS = 10;
+// beginner tutorial: each step waits until you have actually done it
+const TUT = [
+  { id: 'move', need: 3, title: 'Run to the orange spot',
+    how: () => mobile ? 'Put your left thumb down and drag towards the spot' : 'Use W A S D or the arrow keys' },
+  { id: 'hit', need: 3, title: 'Hit the ball back over the net',
+    how: () => mobile ? (stick() ? 'Tap the right side of the screen as the ball reaches you' : 'Tap as the ball reaches you') : 'Press Space as the ball reaches you' },
+  { id: 'aim', need: 2, title: 'Aim into the orange half',
+    how: () => mobile ? 'Swipe towards the orange half as the ball arrives' : 'Hold the arrow towards the orange half and press Space' },
+  { id: 'lob', need: 2, title: 'Lob it deep, into the orange zone',
+    how: () => mobile ? 'Swipe down (towards yourself) to lob' : 'Hold Shift and press Space to lob' },
+  { id: 'glass', need: 2, title: 'Let it come off the back glass, then return it',
+    how: () => mobile ? 'Stay in front of the glass, wait for the rebound, then hit' : 'Wait for the rebound off the glass, then press Space' },
+];
+function tutStep() { return TUT[D.step]; }
+function tutPrompt(extra) { const t = tutStep(); prompt(t.title + ' · ' + t.how() + (extra ? ' · ' + extra : '')); $('pP').textContent = (D.step + 1) + '/' + TUT.length; $('pC').textContent = D.done + '/' + t.need; }
+function tutResult(ok, msg) {
+  S.rally.active = false; D.results.push(ok ? 3 : 0); if (ok) { D.done++; D.score += 3; D.miss = 0; } else D.miss++;
+  ring.visible = boxHL.visible = reticle.visible = false;
+  const t = tutStep(), stepDone = D.done >= t.need;
+  call(ok ? (stepDone ? 'Step done!' : 'Good') : msg, ok ? D.done + ' of ' + t.need : D.miss >= 3 ? 'Footwork help switched on' : 'Try again', 1.5);
+  if (ok) { sfx(stepDone ? 'cheer' : 'hit', .5); buzz(stepDone ? [20, 30, 20] : 15); } else sfx('groan', .3);
+  if (!ok && D.miss >= 3) S.lvl.auto = true;                     // struggling: the player runs for you, you only time the hit
+  if (stepDone) { D.step++; D.done = 0; D.miss = 0; S.lvl.auto = D.auto0; }
+  S.phase = 'drillWait'; S.wait = stepDone ? 1.8 : 1.1;
+}
+
 let D = null;
 // machine, scoring zone and serve target
 const machine = new THREE.Group();
@@ -2939,40 +2999,60 @@ function startDrill(id) {
   Object.assign(S, { pP: 0, pC: 0, gP: 0, gC: 0, tie: false, matchWinner: null, paused: false, stats: newStats() });
   applySides(); buildModels(S.ctx); if (typeof warmShaders === 'function') setTimeout(warmShaders, 0);
   for (const [k, p] of Object.entries(players)) if (k !== 'Player') { p.mesh.g.visible = false; p.x = 0; p.z = -30; }
-  D = { id, ball: 0, score: 0, results: [], glassHit: false, zone: d.zone };
+  D = { id, ball: 0, score: 0, results: [], glassHit: false, zone: d.zone, step: 0, done: 0, miss: 0, auto0: S.lvl.auto };
   machine.visible = id !== 'serve';
-  if (d.zone) { zoneMesh.scale.y = COURT_Z - d.zone; zoneMesh.position.set(0, .005, -(d.zone + COURT_Z) / 2); zoneMesh.visible = true; } else zoneMesh.visible = false;
+  if (d.zone) { zoneMesh.scale.set(1, COURT_Z - d.zone, 1); zoneMesh.position.set(0, .005, -(d.zone + COURT_Z) / 2); zoneMesh.visible = true; } else zoneMesh.visible = false;
   $('nameP').textContent = 'Ball'; $('nameC').textContent = 'Score'; $('gP').textContent = ''; $('gC').textContent = '';
   $('chipP').style.background = 'var(--ball)'; $('chipC').style.background = 'var(--you)'; $('srvP').classList.remove('on'); $('srvC').classList.remove('on'); $('tbtag').hidden = true;
   $('round').hidden = false; $('round').textContent = 'Training · ' + d.name;
   showScreen(null); $('hud').hidden = false;
   if (d.start) { players.Player.x = d.start[0]; players.Player.z = d.start[1]; }
-  nextBall(); setCamera(true); call(d.name, BALLS + ' balls · watch the zone', 2.4);
+  nextBall(); setCamera(true); call(d.name, id === 'basics' ? TUT.length + ' steps · learn by doing' : BALLS + ' balls · watch the zone', 2.4);
 }
 function drillBoard() { $('pP').textContent = Math.min(D.ball, BALLS) + '/' + BALLS; $('pC').textContent = D.score; }
 function nextBall() {
   resetBallFX();
+  if (D.id === 'basics') return tutNext();
   if (D.ball >= BALLS) { S.phase = 'over'; S.wait = 1.2; prompt(''); target.visible = false; return; }
   D.ball++; D.glassHit = false; drillBoard(); input.tap = false;
   if (D.id === 'serve') {
     S.server = 'Player'; S.serveX = D.ball % 2 ? 1 : -1; S.faults = 0;
     const kind = ['T', 'body', 'wide'][(D.ball - 1) % 3], ax = { T: .55, body: 2.5, wide: 4.3 }[kind];
-    D.target = { x: -S.serveX * ax, z: -5.9, kind }; target.position.set(D.target.x, .01, D.target.z); target.visible = true;
+    D.target = { x: -S.serveX * ax, z: -5.9, kind }; target.scale.setScalar(1); target.position.set(D.target.x, .01, D.target.z); target.visible = true;
     placeForServe(); S.phase = 'serveWait';
     prompt('Aim at the ' + kind + ' target · ' + (mobile ? (stick() ? 'tap to bounce, swipe up (left/right aims)' : pro() ? 'steer the target, hold and release SERVE' : 'tap swing') : 'space'));
   } else {
     players.Player.target = DRILL[D.id].start.slice(); S.phase = 'feed'; S.wait = 1.0; prompt('');
   }
 }
+function tutNext() {
+  D.park = false; target.visible = zoneMesh.visible = false; machine.visible = true;
+  if (D.step >= TUT.length) { S.phase = 'over'; S.wait = 1.2; prompt(''); return; }
+  const t = tutStep(); D.ball++; D.glassHit = false; input.tap = false;
+  if (t.id === 'move') {                                   // ball parked; you run to a spot on the floor
+    const spots = [[-2.4, 7.4], [2.2, 5.2], [-.6, 8.4]], sp = spots[D.done % spots.length];
+    D.spot = sp; target.position.set(sp[0], .01, sp[1]); target.scale.setScalar(.75); target.visible = true;
+    D.park = true; S.lvl.auto = false; Object.assign(ball, { x: 0, y: .2, z: -30, vx: 0, vy: 0, vz: 0 }); S.rally.active = false; S.phase = 'rally';
+  } else {
+    if (t.id === 'aim') { D.side = D.done % 2 ? 1 : -1; zoneMesh.scale.set(.5, COURT_Z, 1); zoneMesh.position.set(D.side * COURT_X / 2, .005, -COURT_Z / 2); zoneMesh.visible = true; }
+    else if (t.id === 'lob') { zoneMesh.scale.set(1, COURT_Z - D.zone, 1); zoneMesh.position.set(0, .005, -(D.zone + COURT_Z) / 2); zoneMesh.visible = true; }
+    players.Player.target = t.id === 'glass' ? [-.6, 7.2] : [-.6, 6.2]; S.phase = 'feed'; S.wait = 1.1;
+  }
+  tutPrompt();
+}
 function launchFeed() {
   Object.assign(ball, { x: rand(-1.5, 1.5), y: 1.0, z: -8.3, out: false, spin: null, spinUsed: true });
   Object.assign(S.rally, { active: true, lastHit: 'C', hitter: 'Machine', bounces: 0, serveState: 0, shots: 0 });
-  if (D.id === 'glass') launchTo(rand(-3.2, 3.2), rand(7.5, 8.6), rand(.95, 1.12));
+  if (D.id === 'basics') { const t = tutStep().id;                     // gentle, predictable balls to the forehand side
+    if (t === 'glass') launchTo(rand(-2.2, -.4), rand(7.6, 8.4), 1.0); else launchTo(rand(-1.6, -.2), rand(5.6, 6.6), 1.25); }
+  else if (D.id === 'glass') launchTo(rand(-3.2, 3.2), rand(7.5, 8.6), rand(.95, 1.12));
   else if (D.id === 'bandeja') launchTo(rand(-3, 3), rand(7.2, 8.3), rand(1.7, 1.95));
   else launchTo(rand(-2.5, 2.5), rand(4.4, 5.4), rand(1.45, 1.65));
   S.lastKind = 'feed'; sfx('hit', .5); S.phase = 'rally'; trailPts.length = 0; players.Player.target = null; replan();
 }
 function drillTick(dt, realDt) {
+  if (D && D.park && S.phase === 'rally') { const P = players.Player;        // tutorial: run to the spot
+    if (Math.hypot(P.x - D.spot[0], P.z - D.spot[1]) < .55) { D.park = false; tutResult(true); } return; }
   if (S.phase === 'feed') { S.wait -= dt; if (S.wait <= 0) launchFeed(); }
   else if (S.phase === 'drillWait') { S.wait -= realDt; if (S.wait <= 0) nextBall(); }
 }
@@ -2997,10 +3077,22 @@ function drillRules(evs) {
       } else if (e.t === 'net' || (e.t === 'floor' && side === 'P') || e.t === 'out' || (e.t === 'wall' && side === 'C')) endBall(0, 'Fault');
       continue;
     }
+    const done = D.id === 'basics' ? (ok, m) => tutResult(ok, m) : null;
     if (r.lastHit === 'C') {                         // ball from the machine, on its way to you
       if (e.t === 'wall' && side === 'P' && r.bounces > 0) D.glassHit = true;
-      if (e.t === 'floor' && side === 'P') { r.bounces++; if (r.bounces >= 2) endBall(0, 'Missed it'); }
-      if (e.t === 'out') endBall(0, 'Missed it');
+      if (e.t === 'floor' && side === 'P') { r.bounces++; if (r.bounces >= 2) done ? done(false, 'Missed it · get closer to the ball') : endBall(0, 'Missed it'); }
+      if (e.t === 'out') done ? done(false, 'Missed it') : endBall(0, 'Missed it');
+      continue;
+    }
+    if (done) {                                      // tutorial: your return
+      if (e.t === 'net' || (e.t === 'floor' && side === 'P')) { done(false, 'Into the net'); continue; }
+      if (e.t === 'wall' && side === 'C') { done(false, 'Out · it hit the ' + (e.kind === 'glass' ? 'glass' : 'fence') + ' first'); continue; }
+      if (e.t === 'out') { done(false, 'Out'); continue; }
+      if (e.t === 'floor' && side === 'C') { const t = tutStep().id, deep = Math.abs(ball.z) >= D.zone;
+        if (t === 'hit') done(true);
+        else if (t === 'aim') done(ball.x * D.side > 0, 'In, but the wrong half');
+        else if (t === 'lob') done(S.lastKind === 'lob' && deep, S.lastKind === 'lob' ? 'Lob too short' : 'That was not a lob');
+        else done(D.glassHit, 'In · but let it reach the glass first'); }
       continue;
     }
     // your return
@@ -3023,7 +3115,8 @@ function finishDrill() {
   $('resTitle').innerHTML = D.score > prev ? 'New <em>best</em>' : 'Drill done';
   $('resSub').textContent = `${D.score} points from ${BALLS} balls` + (prev ? ` (previous best ${prev}).` : '.');
   $('resLevel').hidden = !ups; $('resLevel').textContent = 'Level ' + career.level + ' reached · +' + ups * 2 + ' skill points';
-  const rows = [['Score', D.score + '/' + BALLS * 3, 'lime'], ['XP', '+' + xp, 'lime'], ['Best', best], ['3-point shots', D.results.filter(x => x >= 3).length], ['Balls in', D.results.filter(x => x > 0).length + '/' + BALLS]];
+  if (d.id === 'basics') { $('resTitle').innerHTML = 'Tutorial <em>done</em>'; $('resSub').textContent = 'You can run, hit, aim, lob and play off the glass. Try a match, or the drills for each shot.'; }
+  const rows = d.id === 'basics' ? [['Steps', TUT.length + '/' + TUT.length, 'lime'], ['XP', '+' + xp, 'lime'], ['Balls played', D.ball], ['Good shots', D.results.filter(x => x >= 3).length]] : [['Score', D.score + '/' + BALLS * 3, 'lime'], ['XP', '+' + xp, 'lime'], ['Best', best], ['3-point shots', D.results.filter(x => x >= 3).length], ['Balls in', D.results.filter(x => x > 0).length + '/' + BALLS]];
   $('resStats').innerHTML = rows.map(([k, v, c]) => `<div class="stat ${c || ''}"><b>${v}</b><span>${k}</span></div>`).join('');
   $('btnResNext').textContent = 'Go again'; const id = d.id; $('btnResNext').onclick = () => startDrill(id);
   showScreen('result');
@@ -3071,7 +3164,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = 'c1c2b65', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = 'bd19e1a', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -3522,7 +3615,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && inM
 initPreview(); goHome(); requestAnimationFrame(frame); initCloud(); renderOnlineBits(); onlineInit();
 
 // test hook (state + fast-forward for automated checks)
-window.__padel = { contactFit: (p, x, y, z) => ({ ...contactFit(p, x, y, z, {}) }), CONTACT_TOL, forceShot: (k, kind) => { S.forceKind = kind; shot(k, null); }, camera, startDrill, D: () => D, S, ball, players, get career() { return career; }, settings, input, awardPoint, scoreText, makeOpp, showToss, startMatch, enterTier,
+window.__padel = { ownerOf: t => { const r = ownerOf(t, PLAN_PTS && PLAN_PTS[0]); return r; }, planOwner: () => ({ ...PLAN_OWNER }), contactFit: (p, x, y, z) => ({ ...contactFit(p, x, y, z, {}) }), CONTACT_TOL, forceShot: (k, kind) => { S.forceKind = kind; shot(k, null); }, camera, startDrill, D: () => D, S, ball, players, get career() { return career; }, settings, input, awardPoint, scoreText, makeOpp, showToss, startMatch, enterTier,
   advance(sec, cb) { for (let t = 0; t < sec; t += 1 / 60) { if (cb) cb(); update(1 / 60, 1 / 60); } },
   // drives the real per-frame path (stepFrame), unlike advance(), at a chosen frame rate
   frames(sec, fps, cb) { const d = 1 / (fps || 60); for (let t = 0; t < sec; t += d) { if (cb && cb() === false) break; stepFrame(d); } },

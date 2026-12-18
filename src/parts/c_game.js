@@ -135,7 +135,7 @@ function shot(who, aim) {
     p.swingType = f.res < .5 ? f.type : swingTypeFor(p);
     // Snapshot the actual simulation pose at impact, before movePlayers advances it.
     // Refine the presentation with the measured arc of this actual body. Never alter the accepted hit.
-    const yaw = p.yaw != null ? p.yaw : (team === 'P' ? Math.PI : 0), turn = cf ? Math.PI : 0, legalRes = f.res;
+    const yaw = p.yaw != null ? p.yaw : (team === 'P' ? Math.PI : 0), turn = cf ? (team === 'P' ? Math.PI : 0) + Math.PI - yaw : 0, legalRes = f.res;   // contrapared: from wherever the body has turned to, round to face the glass
     const arcs = p.mesh && p.mesh.J && VISUAL_CONTACT_ARCS[p.mesh.J.body];
     if (arcs && f.res < .5) { const originalYaw = p.yaw; p.yaw = yaw + turn;
       const v = contactFit(p, cx, cy, cz, { res: 9 }, arcs, p.swingType);
@@ -359,7 +359,7 @@ const VISUAL_CONTACT_ARCS = {
     over: [[-0.04,-0.33976,1.97673,0.05717,-0.37223,1.85357,0.37531,-0.05705,1.50813,0.2125,0.5065],[-0.02,-0.34652,1.97492,0.18684,-0.32781,1.81384,0.48873,-0.04619,1.49912,0.22944,0.5065],[0,-0.33668,1.96113,0.32755,-0.27483,1.7519,0.5918,-0.03789,1.48971,0.24141,0.5065],[0.02,-0.31208,1.9229,0.47385,-0.21969,1.66278,0.67692,-0.03357,1.48028,0.24892,0.5065],[0.04,-0.26867,1.85345,0.65123,-0.15593,1.54223,0.7399,-0.02731,1.46736,0.25729,0.5065]]
   }
 };
-const CONTACT_TOL = .13, CROUCH_MAX = .45, TURN_MAX = .5;
+const CONTACT_TOL = .13, CROUCH_MAX = .6, TURN_MAX = .5;
 const FIT = { res: 9, r: 9, type: 'fore', t: 0, dyaw: 0, lift: 0 }, FIT_B = { res: 9, r: 9, type: 'fore', t: 0, dyaw: 0, lift: 0 };
 let OWN_CHECK = false;   // ownership questions ignore the assist setting: assist helps you hit, it does not make more balls yours
 const armReach = p => p.human ? .3 + (settings.assist === '1' && !OWN_CHECK ? .05 : 0) + (career.attrs.reach - 3) * .02 : .3 + clamp((p.ai ? p.ai.reach : .95) - .9, 0, .25) * .6;
@@ -388,7 +388,7 @@ function contactFit(p, bx, by, bz, out, arcs = CONTACT_ARC, onlyType = null) {
 function contraFit(p, out) {
   const s = p.team === 'P' ? 1 : -1;
   if (!(ball.vz * s > 0 && (ball.z - p.z) * s > .2 && Math.abs(ball.z) > 7.4 && ball.y > .35 && ball.y < 2.1 && sideOf(ball.z) === p.team)) return null;
-  const y0 = p.yaw; p.yaw = (y0 != null ? y0 : (s > 0 ? Math.PI : 0)) + Math.PI; const f = contactFit(p, ball.x, ball.y, ball.z, out || FIT_B); p.yaw = y0;
+  const y0 = p.yaw; p.yaw = (s > 0 ? Math.PI : 0) + Math.PI; const f = contactFit(p, ball.x, ball.y, ball.z, out || FIT_B); p.yaw = y0;   // facing the own glass
   return f.type !== 'over' && f.res <= CONTACT_TOL ? f : null;
 }
 // Where the body should stand for the racket (stroke `type`, no extra turn) to meet a ball at (cx, cy, cz).
@@ -692,15 +692,28 @@ function newPoint() {
 }
 function secondServe() { placeForServe(); S.phase = 'serveWait'; input.tap = false; S.serveStart = performance.now();
   if (S.server === 'Player') prompt(mobile ? (pro() ? 'Second serve · hold SERVE and release' : stick() ? 'Second serve · tap to bounce the ball' : 'Second serve · tap swing') : 'Second serve · space'); else { prompt(''); S.phase = 'aiServe'; S.wait = .9; } }
+function serveTmin(tx, tz) {          // shortest flight to (tx, tz) that clears the net with the ball's radius to spare
+  for (let T = .3; T < 2; T += .01) { const vz = (tz - ball.z) / T, vy = (R - ball.y + .5 * G * T * T) / T, tn = -ball.z / vz;
+    if (tn <= 0 || tn >= T) continue; const yn = ball.y + vy * tn - .5 * G * tn * tn; if (yn >= NET_H + .04 + R) return T; }
+  return 1;
+}
 function doServe() {
   const srv = players[S.server], team = srv.team, oppSide = team === 'P' ? -1 : 1, s = team === 'P' ? 1 : -1, M = me();
   if (!srv.human) { srv.x = S.serveX * 2.4; srv.z = s * 7.6; }
   Object.assign(ball, { x: srv.x + (team === 'P' ? .38 : -.38) * (srv.mesh && srv.mesh.lefty ? -1 : 1), y: S.tossY || .75, z: srv.z + (team === 'P' ? -.5 : .5), out: false }); S.tossY = 0; S.toss = null; srv.holdBall = false;
   Object.assign(S.rally, { active: true, lastHit: team, hitter: S.server, bounces: 0, serveState: 1, shots: 0, netTouch: false });
-  let tx = -S.serveX * rand(1.2, 4), tz = oppSide * rand(2.2, 6.2), speed = rand(9.5, 12);
-  if (srv.human) { tx = S.serveAim.x + rand(-M.serveScatter, M.serveScatter); tz = S.serveAim.z + rand(-M.serveScatter, M.serveScatter); speed = M.serveSpeed + (input.aim.power || 0) * 3; }
-  else if (grand() < .04 + srv.ai.err * .4) tz = oppSide * rand(7.2, 8);
-  launchTo(tx, tz, Math.hypot(tx - ball.x, tz - ball.z) / speed);
+  // Serve physics (underarm, contact at or below the waist, no spin modelled): for the chosen landing point there is
+  // a fastest flight that still clears the net. A server picks a pace between a safe looping serve and that limit;
+  // execution error scatters the flight time and the landing point, so pushing the pace brings net and long faults.
+  let tx = -S.serveX * rand(1.2, 4), tz = oppSide * rand(3.0, 6.3), pace, err;   // deeper serves when pushing the pace (set below)
+  if (srv.human) { tx = S.serveAim.x + rand(-M.serveScatter, M.serveScatter) * .6; tz = S.serveAim.z + rand(-M.serveScatter, M.serveScatter) * .6;
+    pace = clamp((M.serveSpeed - 9) / 4 + (input.aim.power || 0) * .5, .15, 1); err = .02 + M.serveScatter * .03 + Math.max(0, pace - .8) * .12; }
+  else { const sk = clamp((.22 - srv.ai.err) / .17, 0, 1); pace = clamp(.2 + sk * .35 + (grand() - .5) * .25, .1, .85); err = .12 - sk * .07 + Math.max(0, pace - .7) * .12; }
+  tz = oppSide * Math.min(6.8, Math.abs(tz) + pace * .6);                                // a faster serve is aimed deeper, closer to the line
+  const gn = () => (grand() + grand() + grand() - 1.5) * 1.41;                           // roughly normal, from the seeded RNG
+  const Tmin = serveTmin(tx, tz), Tplan = Tmin * (1 + (1 - pace) * .55);
+  const T = Tplan * (1 + gn() * err * 1.5), tzE = tz + gn() * err * 12, txE = tx + gn() * err * 8;
+  ball.vx = (txE - ball.x) / T; ball.vz = (tzE - ball.z) / T; ball.vy = (R - ball.y + .5 * G * T * T) / T;
   ball.spin = null; ball.spinUsed = true; reticle.visible = false; S.lastKind = 'serve';
   if (!(srv.swing > .04)) srv.swing = .32; srv.swingType = 'serve'; sfx('hit'); if (srv.human) buzz(22);
   S.phase = 'rally'; prompt(''); $('legend').classList.add('gone'); trailPts.length = 0; players.Player.target = null; replan();
@@ -777,7 +790,7 @@ let planT = 0;
 function replan() { planT = 0; }
 // Interception: of the playable points on the ball's path, the one this player can get to first with time to set
 // (run time at their speed plus 0.15 s to set the stance); if none can be reached in time, the one they will be least late for.
-let PLAN_PTS = null;
+let PLAN_PTS = null; const PLAN_OWNER = { team: null, k: null };
 function interceptFor(p, pts, fallback) {
   if (!pts) return fallback; const sp = p.human ? me().move : p.ai.speed, side = p.team === 'P' ? 1 : -1; let best = null, bestLate = 9, r = S.rally;
   for (let i = 0; i < pts.length; i += 2) { const q = pts[i]; if (sideOf(q.z) !== p.team || q.bounced > 1) continue;
@@ -786,14 +799,29 @@ function interceptFor(p, pts, fallback) {
     if (!okVolley && !okBounce) continue;
     if (overPast(p, q.z, q.y) || q.y > maxContactY(q.z)) continue;
     const T = strokeTarget(p, q.x, q.y, q.z), late = Math.hypot(T[0] - p.x, T[1] - p.z) / sp + .15 + (p.react > 0 ? p.react : 0) - q.t;
-    if (late <= 0) return q; if (late < bestLate) { bestLate = late; best = q; } }
-  return best || fallback;
+    if (late <= 0) { INTERCEPT.late = late; return q; } if (late < bestLate) { bestLate = late; best = q; } }
+  INTERCEPT.late = best ? bestLate : 9; return best || fallback;
+}
+const INTERCEPT = { late: 9 };
+// Who takes it: the partner who can get to a good contact first. In the middle band, if both arrive within 0.12 s of
+// each other (0.08 s), the player whose forehand faces the middle takes it (the usual padel call). Out wide, the player on that
+// side keeps it unless the partner is clearly earlier (0.35 s). Both partners compute the same answer, so nobody
+// leaves the ball and nobody collides.
+function ownerOf(team, contact) {
+  const ks = TEAM_KEYS[team]; if (!contact || ks.length < 2) return null;
+  const L = ks.map(k => { interceptFor(players[k], PLAN_PTS, contact); return INTERCEPT.late; });
+  const mid = Math.abs(contact.x) < 1.1, side = k => (contact.x >= 0) === (players[k].home[0] >= 0);
+  const fhMiddle = k => { const q = players[k], fwd = q.team === 'P' ? -1 : 1, fh = (q.mesh && q.mesh.lefty ? -1 : 1) * -fwd;   // forehand side in world x for a player facing the net
+    return Math.sign(fh) === Math.sign(-q.home[0]); };
+  if ((L[0] <= 0) !== (L[1] <= 0)) return L[0] <= 0 ? ks[0] : ks[1];                 // only one can get there in time
+  if (mid) { if (Math.abs(L[0] - L[1]) < .08) return fhMiddle(ks[0]) ? ks[0] : fhMiddle(ks[1]) ? ks[1] : (L[0] <= L[1] ? ks[0] : ks[1]); return L[0] <= L[1] ? ks[0] : ks[1]; }
+  const z = side(ks[0]) ? 0 : 1, o = 1 - z; return L[o] + .35 < L[z] ? ks[o] : ks[z];
 }
 function plan() {
   const r = S.rally; const incoming = r.active ? other(r.lastHit) : null;
   let contact = null, bounceP = null;
   if (incoming) {
-    const pr = predict(); bounceP = pr.firstBounce; PLAN_PTS = pr.pts;
+    const pr = predict(); bounceP = pr.firstBounce; PLAN_PTS = pr.pts; PLAN_OWNER.team = null;
     for (const q of pr.pts) { if (sideOf(q.z) !== incoming) continue;
       const okVolley = q.bounced === 0 && Math.abs(q.z) < 5.2 && q.y < 2.3 && q.y > .6 && r.serveState !== 1;
       const okBounce = q.bounced === 1 && q.y < 1.35 && q.y > .12;
@@ -807,7 +835,9 @@ function plan() {
     if (!p.human && p.react > 0) continue;                       // still reacting to the last shot
     const s = p.team === 'P' ? 1 : -1;
     if (incoming === p.team && contact) {
-      const mine = S.mode === 'drill' ? true : isServeReturn() ? k === receiverName() : p.team === 'P' ? contact.x * p.sideSign > (p.human ? -.3 : (S.lvl.auto ? 0 : -.3)) : (contact.x >= 0) === (p.zone[0] >= 0);
+      if (p.team === 'C' && PLAN_OWNER.team !== 'C') { PLAN_OWNER.team = 'C'; PLAN_OWNER.k = ownerOf('C', contact); }
+      if (p.team === 'P' && S.lvl.auto && PLAN_OWNER.team !== 'P') { PLAN_OWNER.team = 'P'; PLAN_OWNER.k = ownerOf('P', contact); }
+      const mine = S.mode === 'drill' ? true : isServeReturn() ? k === receiverName() : p.team === 'P' ? (S.lvl.auto && PLAN_OWNER.team === 'P' && PLAN_OWNER.k ? PLAN_OWNER.k === k : contact.x * p.sideSign > (p.human ? -.3 : -.3)) : PLAN_OWNER.k ? PLAN_OWNER.k === k : (contact.x >= 0) === (p.zone[0] >= 0);
       if (mine) { const q = interceptFor(p, PLAN_PTS, contact), T = strokeTarget(p, q.x, q.y, q.z);   // the contact this player can actually get to in time
         p.target = [clamp(T[0], -4.6, 4.6), clamp(T[1], s > 0 ? 1.2 : -9.6, s > 0 ? 9.6 : -1.2)]; continue; }   // stand so the racket, not the body, meets the ball
       const mate = teammate(k);                                  // partner of the player taking it: stay level, cover the middle
@@ -889,6 +919,8 @@ function movePlayers(dt) {
       const waiting = !(S.phase === 'rally' || S.phase === 'after') && !(S.toss && p === players[S.server]);
       let want = waiting ? face : face + clamp(((look - face + Math.PI * 3) % (Math.PI * 2)) - Math.PI, -.7, .7);
       if (p.prep && p.prepYaw) want = p.yaw + p.prepYaw * .5;                          // shoulders already turning into the stroke
+      const s2 = p.team === 'P' ? 1 : -1;                                               // a ball past you heading for your glass: turn round to play it off the glass / contrapared
+      if (S.phase === 'rally' && sideOf(ball.z) === p.team && ball.vz * s2 > 0 && (ball.z - p.z) * s2 > .2 && Math.abs(ball.z) > 7 && Math.abs(ball.x - p.x) < 2.2 && S.rally.lastHit !== p.team) want = face + Math.PI * (ball.x - p.x >= 0 === (s2 > 0) ? 1 : -1);
       if (p.yaw == null) p.yaw = face; p.yaw += (want - p.yaw) * Math.min(1, dt * 8); }
     p.swing = Math.max(0, p.swing - dt); p.cool = Math.max(0, p.cool - dt);
     for (let ti = 0; ti < 4; ti++) { const k = TIMERS[ti]; if (p[k] > 0) p[k] -= dt; }
@@ -1061,7 +1093,7 @@ function update(dt, realDt) {
   } else if (S.phase === 'humanServe') { S.wait -= realDt; if (!(S.toss && S.toss.auto) && (input.swId === null || S.wait <= 0)) doServe();
   } else if (S.phase === 'aiServe') { S.wait -= dt; if (S.wait <= 0 && !S.toss) S.toss = { t: 0, auto: true }; }
   if (S.mode === 'drill') drillTick(dt, realDt);
-  if (['rally', 'after', 'between', 'over', 'drillWait'].includes(S.phase)) {
+  if (['rally', 'after', 'between', 'over', 'drillWait'].includes(S.phase) && !(S.mode === 'drill' && D && D.park)) {   // tutorial run-to-spot: ball parked
     acc += dt; while (acc >= STEP) { acc -= STEP; const evs = []; ball.px = ball.x; ball.py = ball.y; ball.pz = ball.z; stepBall(ball, STEP, evs); if (evs.length) { if (S.phase === 'rally' || S.phase === 'after') ballImpactEvents(evs); rules(evs); if (evs.some(e => e.t !== 'cross')) replan(); }
       if (S.phase === 'rally') tryHits(); }
   } else acc = 0;

@@ -11,7 +11,7 @@ const BANDS = { club: [.12, .38], regional: [.30, .58], pro: [.70, .95] };
   const ctx = await b.newContext({ viewport: { width: 844, height: 390 } }); await ctx.route(u => !/127\.0\.0\.1/.test(u.host), r => r.abort());
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.addInitScript((OWN) => { try { localStorage.clear(); localStorage.setItem('padel3d.players', 'classic'); localStorage.setItem('padel3d.quality', 'low'); localStorage.setItem('padel3d.partnerOwn', OWN); } catch (e) {} }, process.env.PARTNER_OWN || '1');
-  await p.goto('http://127.0.0.1:8765/index.html'); await p.waitForFunction(() => window.__padel, null, { timeout: 30000 });
+  await p.goto(process.env.BASE || 'http://127.0.0.1:8765/index.html'); await p.waitForFunction(() => window.__padel, null, { timeout: 30000 });
   const out = [];
   for (const lvl of LEVELS) for (const agent of AGENTS) {
     const r = await p.evaluate(async ([agent, band, N]) => {
@@ -38,7 +38,11 @@ const BANDS = { club: [.12, .38], regional: [.30, .58], pro: [.70, .95] };
                 aim = atNet ? { x: gapX * .6, power: .5, kind: 'lob' } : { x: gapX, power: .6, kind: 'auto' }; }
               P.swing(aim); } }
         });
-        let sim = 0; while (!['done', 'menu'].includes(S.phase) && sim < 1500) { P.stepFrame(1 / 30); sim += 1 / 30; }
+        let sim = 0, lastK = -1, since = 0, maxSince = 0;
+        while (!['done', 'menu'].includes(S.phase) && sim < 3000) { P.stepFrame(1 / 30); sim += 1 / 30;
+          const k = S.pP + S.pC + 10 * (S.gP + S.gC); if (k !== lastK) { lastK = k; since = 0; } else { since += 1 / 30; maxSince = Math.max(maxSince, since); } }
+        agg.maxNoPointSec = Math.max(agg.maxNoPointSec || 0, Math.round(maxSince)); agg.maxMatchSec = Math.max(agg.maxMatchSec || 0, Math.round(sim));
+        if (!['done', 'menu'].includes(S.phase)) (agg.stallInfo = agg.stallInfo || []).push({ m, phase: S.phase, score: S.pP + '-' + S.pC + ' ' + S.gP + '-' + S.gC, sim: Math.round(sim), noPointFor: Math.round(since), ball: [P.ball.x, P.ball.y, P.ball.z].map(v => +v.toFixed(2)), rally: S.rally.shots, toss: !!S.toss });
         P.setStepHook(null);
         if (!['done', 'menu'].includes(S.phase)) { agg.stalled++; S.phase = 'done'; continue; }
         agg.matches++; if (S.gP > S.gC) agg.won++; if (!P.isValidMatchScore(S.gP, S.gC, 3)) agg.invalid++;
@@ -49,7 +53,7 @@ const BANDS = { club: [.12, .38], regional: [.30, .58], pro: [.70, .95] };
     }, [agent, BANDS[lvl], N]);
     const row = { level: lvl, agent, ...r, winPct: Math.round(100 * r.won / Math.max(1, r.matches)), ptPct: Math.round(100 * r.ptsWon / Math.max(1, r.ptsWon + r.ptsLost)),
       youShare: Math.round(100 * r.yourShots / Math.max(1, r.yourShots + r.partnerShots)), noYouRallies: Math.round(100 * r.ralliesNoYou / Math.max(1, r.ralliesPlayed)), avgRally: +(r.rallyShots / Math.max(1, r.ralliesPlayed)).toFixed(1) };
-    out.push(row); console.log(`${lvl.padEnd(9)} ${agent.padEnd(9)} won ${row.won}/${row.matches} (${row.winPct}%)  points ${row.ptPct}%  your share of team shots ${row.youShare}%  rallies without you ${row.noYouRallies}%  avg rally ${row.avgRally}  your winners ${r.winners} / errors ${r.errors}  partner winners ${r.partnerWinners}  stalled ${r.stalled} invalid ${r.invalid}`);
+    out.push(row); console.log(`${lvl.padEnd(9)} ${agent.padEnd(9)} won ${row.won}/${row.matches} (${row.winPct}%)  points ${row.ptPct}%  your share of team shots ${row.youShare}%  rallies without you ${row.noYouRallies}%  avg rally ${row.avgRally}  your winners ${r.winners} / errors ${r.errors}  partner winners ${r.partnerWinners}  stalled ${r.stalled} invalid ${r.invalid} longest-no-point ${r.maxNoPointSec}s longest-match ${r.maxMatchSec}s${r.stallInfo ? ' STALL ' + JSON.stringify(r.stallInfo) : ''}`);
   }
   require('fs').writeFileSync(__dirname + '/agents_results.json', JSON.stringify(out, null, 1));
   if (errs.length) console.log('page errors:', errs.slice(0, 2));

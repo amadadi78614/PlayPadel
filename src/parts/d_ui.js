@@ -291,7 +291,7 @@ if (/[?&]debug/.test(location.search)) $('dbg').hidden = false;
 // settles or changes the match.
 $('pauseFeedback').addEventListener('click', () => { if (!inMatch()) { showFeedback(); return; } showFeedback(true); });
 function applyControlsClass() { document.body.classList.toggle('stick', settings.controls === 'stick'); document.body.classList.toggle('pro', settings.controls === 'pro'); }
-function renderSettingsHint() { $('settingsHint').textContent = [({ pro: 'Console controls', stick: 'Simple swipe controls' })[settings.controls] || 'Classic controls', settings.assist === '1' ? 'aim assist on' : 'aim assist off', 'graphics ' + settings.quality].join(' · '); }
+function renderSettingsHint() { $('settingsHint').textContent = [({ pro: 'Console controls', stick: 'Simple controls' })[settings.controls] || 'Classic controls', settings.assist === '1' ? 'aim assist on' : 'aim assist off', 'graphics ' + settings.quality].join(' · '); }
 applyControlsClass();
 renderSettingsHint();
 $('goLeaders').addEventListener('click', () => { audio(); showLeaders(); });

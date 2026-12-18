@@ -207,7 +207,7 @@ function animatePlayer(p, dt) {
 const REAL = { ready: false, failed: false, chars: {}, clips: {}, tried: false };
 const REAL_BODIES = ['remy', 'josh', 'sophie'];
 const REAL_SHIRT = /^(Tops|Ch23_Suit|Ch22_Shirt)$/;          // the garment that carries the team colour
-const REAL_STRIKE = { fore: .98, back: 1.03, smash: .83 };     // seconds into each clip where the racket arm is fastest
+const REAL_STRIKE = { fore: .98, back: 1.0, smash: .83 };     // seconds into each clip where the racket arm is fastest
 // Rig clean-up at load: some exports prefix bones "mixamorig2:" / "mixamorig2Hips" (Sophie). The clips and the
 // racket hand look for "mixamorigHips" etc., so the prefix is normalised or the body never animates and holds no racket.
 // (Merging each body's parts onto one skeleton was tried and rejected: the parts were bound with different bind

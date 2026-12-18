@@ -1476,7 +1476,7 @@ function animatePlayer(p, dt) {
 const REAL = { ready: false, failed: false, chars: {}, clips: {}, tried: false };
 const REAL_BODIES = ['remy', 'josh', 'sophie'];
 const REAL_SHIRT = /^(Tops|Ch23_Suit|Ch22_Shirt)$/;          // the garment that carries the team colour
-const REAL_STRIKE = { fore: .98, back: 1.03, smash: .83 };     // seconds into each clip where the racket arm is fastest
+const REAL_STRIKE = { fore: .98, back: 1.0, smash: .83 };     // seconds into each clip where the racket arm is fastest
 // Rig clean-up at load: some exports prefix bones "mixamorig2:" / "mixamorig2Hips" (Sophie). The clips and the
 // racket hand look for "mixamorigHips" etc., so the prefix is normalised or the body never animates and holds no racket.
 // (Merging each body's parts onto one skeleton was tried and rejected: the parts were bound with different bind
@@ -2666,7 +2666,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = 'ab408cd', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '855a4ee', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

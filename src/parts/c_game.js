@@ -785,9 +785,15 @@ const STEP = 1 / 120;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(MAX_CATCHUP, (now - last) / 1000); last = now;
+  if (PROF) { const t0 = performance.now(), pr0 = renderer.info.programs ? renderer.info.programs.length : 0; stepFrame(dt); const t1 = performance.now(); draw(dt); const t2 = performance.now(); renderer.render(scene, camera); const t3 = performance.now(); drawPreview(dt); const t4 = performance.now();
+    const gap = now - PROF.prev; PROF.prev = now; const pr1 = renderer.info.programs ? renderer.info.programs.length : 0;
+    if (gap > 60 || t4 - t0 > 30) PROF.slow.push({ at: Math.round(now), gap: Math.round(gap), logic: Math.round(t1 - t0), draw: Math.round(t2 - t1), render: Math.round(t3 - t2), preview: Math.round(t4 - t3), newShaders: pr1 - pr0, phase: S.phase, calls: renderer.info.render.calls });
+    if (PROF.slow.length > 400) PROF.slow.shift(); return; }
   stepFrame(dt);
   draw(dt); renderer.render(scene, camera); drawPreview(dt);
 }
+// ?prof in the address: record slow frames and what they spent time on (testing only, off by default)
+const PROF = /[?&]prof\b/.test(location.search) ? (window.__prof = { prev: performance.now(), slow: [] }) : null;
 // One frame of game time. Hitstop and slow-motion are short effects measured in real
 // seconds: they tick down exactly once per frame, only while a match is running, and
 // can never go negative or NaN (a commented-out decrement once left the game at 4% speed).

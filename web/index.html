@@ -2147,8 +2147,8 @@ function movePlayers(dt) {
     const speed = p.human ? M.move * (S.mode === 'match' && pro() ? .78 + .22 * Math.min(1, (S.stamina ?? 1) / .35) : 1) : p.ai.speed;
     const keysMove = p.human && ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'].some(k => input.keys.has(k));
     const deskWalk = p.human && !mobile && S.phase === 'serveWait' && S.server === 'Player' && ['a', 'd', 'w', 's'].some(k => input.keys.has(k));
-    const preServe = ((pro() || stick()) && (S.phase === 'serveWait' || S.phase === 'aiServe') && !(S.server === 'Player' && PRO.id !== null)) || deskWalk;
-    if (p.human && ((!S.lvl.auto && !returnAssist()) || input.steer || (stick() && keysMove) || deskWalk) && (S.phase === 'rally' || (preServe && (input.steer || keysMove)))) {
+    const preServe = ((S.phase === 'serveWait' || S.phase === 'aiServe') && !S.toss && !(S.server === 'Player' && PRO.id !== null)) || deskWalk;   // every control scheme can move before the point
+    if (p.human && ((!S.lvl.auto && !returnAssist()) || input.steer || (stick() && keysMove) || deskWalk) && (S.phase === 'rally' || (preServe && (input.steer || keysMove || input.mx || input.mz)))) {
       const k2 = input.keys, ar = !deskWalk; const kx = (ar && k2.has('arrowright') || k2.has('d') ? 1 : 0) - (ar && k2.has('arrowleft') || k2.has('a') ? 1 : 0);
       const kz = (ar && k2.has('arrowdown') || k2.has('s') ? 1 : 0) - (ar && k2.has('arrowup') || k2.has('w') ? 1 : 0);
       let ax = kx + input.mx, az = kz + input.mz; const m = Math.hypot(ax, az); if (m > 1) { ax /= m; az /= m; }
@@ -2332,7 +2332,9 @@ function draw(dt) {
     if (!p.mesh) continue;
     const g = p.mesh.g; g.position.set(p.x, 0, p.z); if (p.mesh.J.youArrow) { p.mesh.J.youArrow.position.y = 2.35 + Math.sin(performance.now() / 220) * .08; p.mesh.J.youArrow.visible = S.mode === 'match' && inMatch(); }
     const face = p.team === 'P' ? Math.PI : 0, look = Math.atan2(ball.x - p.x, ball.z - p.z);
-    const want = face + clamp(((look - face + Math.PI * 3) % (Math.PI * 2)) - Math.PI, -.7, .7);
+    // Before the point everyone squares up to the net (the server only turns side-on once the toss starts).
+    const waiting = !(S.phase === 'rally' || S.phase === 'after') && !(S.toss && p === players[S.server]);
+    const want = waiting ? face : face + clamp(((look - face + Math.PI * 3) % (Math.PI * 2)) - Math.PI, -.7, .7);
     g.rotation.y += (want - g.rotation.y) * Math.min(1, dt * 8);
     if (!inMatch()) { p.vx = p.vz = 0; }
     animatePlayer(p, dt);
@@ -2528,7 +2530,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = 'ca3a459', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = 'df846c1', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

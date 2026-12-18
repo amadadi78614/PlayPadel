@@ -37,3 +37,18 @@ CPU per frame, SwiftShader sandbox (GPU not measured; "mobile" = Chrome emulatio
 5. Tutorial is only the in-match legend; no step-by-step tutorial yet.
 6. Contrapared has no dedicated turn animation: the body turns to the glass at contact and back over 0.25 s.
 7. Classic (procedural) players use the realistic players' swing geometry for the contact model.
+
+## Round 2 (commit 2696299, on top of ChatGPT c50ef10)
+
+| Area | Change | Measured (automated, simulated input) |
+|---|---|---|
+| Middle-ball ownership | `ownerOf()` from shared contact model; forehand takes the middle on near-ties | middle_ball: 25/30 returned, both swung 2, forehand player took 23 |
+| Difficulty / rallies | ownership + serve model | agents (10 matches/cell): timing bot wins club 100%, regional 100%, pro 50%; basic 50/20/0%; passive 0% everywhere; avg rally 7.5–9.6 for good play |
+| Serve | flight time from shortest legal trajectory; skill-based pace and execution error | ~90 serves/level: speed p50 49–51 km/h, faults 10% / 17% / 2%, aces 6% / 4% / 16% (small samples, noisy) |
+| Contrapared | body turns to the glass as the ball passes; contact uses the turned body | 12/12 played, over the net, in |
+| Tutorial | Training > Beginner tutorial: run, hit, aim, lob, glass; advances only on success; footwork help after 3 misses | idle player stays on step 1; scripted player using real inputs finishes all 5 steps in ~55 s |
+| Contact (ChatGPT tests) | CROUCH_MAX .45 → .6 | candidate-contact 120/121; contact-frame 36/36; sightlines 0/5265 occluded |
+
+Windows hardware (Mohamed's laptop, Chrome 159, Intel HD Graphics 620, 1366×641, foreground, 70 s auto-played match): frame p50 16.7 ms, p95 16.9 ms, p99 17.9 ms, 13 hitches of 120–540 ms; game sim/anim p95 1.5/0.5 ms, so hitches are outside game logic (cause not isolated; a second run was invalidated when the window went to the background and Chrome throttled it to ~2 fps).
+
+Not tested: physical phones (needs a person with a device). candidate-integration-regression fails by design (it asserts identical match outcomes; this round changes gameplay on purpose).

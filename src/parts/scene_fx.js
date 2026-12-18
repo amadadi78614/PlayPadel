@@ -49,9 +49,9 @@ const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1
   scene.add(bodies, heads); Object.assign(CROWD, { bodies, heads, n, dummy }); }
 // ball: squash on the bounce, stretch at speed, a flash where it hits the glass
 const FX = { pvx: 0, pvy: 0, pvz: 0, squash: 0, flashes: [] };
-for (let k = 0; k < 4; k++) { const f = new THREE.Mesh(new THREE.RingGeometry(.08, .3, 28), new THREE.MeshBasicMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+for (let k = 0; k < 4; k++) { const f = new THREE.Mesh(new THREE.RingGeometry(.12, .16, 32), new THREE.MeshBasicMaterial({ color: 0xe6f8ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   f.visible = false; scene.add(f); FX.flashes.push({ m: f, t: 0 }); }
-function glassFlash(x, y, z, alongZ) { const f = FX.flashes.find(q => q.t <= 0) || FX.flashes[0]; f.t = .32; f.m.visible = true; f.m.position.set(x, y, z); f.m.rotation.set(0, alongZ ? 0 : Math.PI / 2, 0); }
+function glassFlash(x, y, z, alongZ) { const f = FX.flashes.find(q => q.t <= 0) || FX.flashes[0]; f.t = .26; f.m.scale.setScalar(1); f.m.material.opacity = 1; f.m.visible = true; f.m.position.set(x, y, z); f.m.rotation.set(0, alongZ ? 0 : Math.PI / 2, 0); }
 // Keep the ellipsoid volume constant as the ball deforms.
 function ballDeform(mesh, remaining, speed) {
   if (remaining > 0) {
@@ -84,7 +84,8 @@ function fxTick(dt) {
   } else {
     FX.pvx = FX.pvy = FX.pvz = FX.squash = 0;
   }
-  FX.flashes.forEach(f => { if (f.t > 0) { f.t -= dt; const k = 1 - f.t / .32; f.m.scale.setScalar(1 + k * 2.4); f.m.material.opacity = .85 * (1 - k); if (f.t <= 0) f.m.visible = false; } });
+  FX.flashes.forEach(f => { if (f.t > 0) { f.t = Math.max(0, f.t - dt); const remaining = f.t / .26;
+    f.m.scale.setScalar(1 + 3 * (1 - remaining * remaining)); f.m.material.opacity = remaining; if (f.t <= 0) f.m.visible = false; } });
   // crowd
   if (typeof S !== 'undefined' && S.stats) { const pts = S.stats.ptsWon + S.stats.ptsLost; if (CROWD.lastPts >= 0 && pts > CROWD.lastPts) CROWD.hype = 1.6; CROWD.lastPts = pts; }
   CROWD.hype = Math.max(0, CROWD.hype - dt * .55);

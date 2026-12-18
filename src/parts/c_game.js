@@ -478,6 +478,9 @@ function swingStart() {
 }
 addEventListener('error', e => { const el = $('errBox'); if (!el) return; el.hidden = false; el.textContent = 'Game error: ' + (e.message || e) + (e.lineno ? ' @' + e.lineno : '') + ' · screenshot this for support'; });
 const stick = () => settings.controls === 'stick';
+// Assisted mobile play uses the same gesture grammar across the whole court.
+// Manual footwork retains the existing left-hand stick.
+const assistedSwipe = () => mobile && stick() && !!S.lvl?.auto;
 const returnAssist = () => settings.assist === '1' && S.phase === 'rally' && S.rally.serveState > 0 && S.rally.lastHit !== 'P';   // returning serve: assist steps you in
 const pro = () => settings.controls === 'pro';
 // Console controls: left thumb = run + aim, right = DRIVE / LOB / DROP / SMASH. Hold to build power, release as the ring closes.
@@ -532,12 +535,15 @@ function aimFromFlick(dx, dy, ms) {
   return a;
 }
 // swipe trail so you can see your stroke
-const fx = { pts: [] };
-function fxAdd(x, y) { fx.pts.push([x, y, performance.now()]); if (fx.pts.length > 40) fx.pts.shift(); }
+const fx = { pts: [], drawn: false };
+function fxAdd(x, y) { if (assistedSwipe()) return; fx.pts.push([x, y, performance.now()]); if (fx.pts.length > 40) fx.pts.shift(); }
 function fxDraw() {
-  const c = $('swipeFx'); if (!c) return; const now = performance.now(); fx.pts = fx.pts.filter(p => now - p[2] < 320);
+  const c = $('swipeFx'); if (!c) return;
+  if (assistedSwipe()) { fx.pts.length = 0; if (fx.drawn) c.getContext('2d').clearRect(0, 0, c.width, c.height); fx.drawn = false; return; }
+  if (!fx.pts.length && !fx.drawn) return;
+  const now = performance.now(); fx.pts = fx.pts.filter(p => now - p[2] < 320);
   const dpr = Math.min(devicePixelRatio || 1, 2); if (c.width !== innerWidth * dpr) { c.width = innerWidth * dpr; c.height = innerHeight * dpr; }
-  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, innerWidth, innerHeight); if (fx.pts.length < 2) return;
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, innerWidth, innerHeight); fx.drawn = fx.pts.length >= 2; if (!fx.drawn) return;
   g.lineCap = 'round'; g.lineJoin = 'round';
   for (let i = 1; i < fx.pts.length; i++) { const a = fx.pts[i - 1], b = fx.pts[i], age = (now - b[2]) / 320;
     g.strokeStyle = `rgba(216,242,58,${(1 - age) * .85})`; g.lineWidth = 3 + 9 * (1 - age) * (i / fx.pts.length); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
@@ -547,10 +553,10 @@ function stickVec(dx, dy, m) { const d = Math.hypot(dx, dy); if (d < 1) return [
   return [dx / d * k, dy / d * k, dx / d * Math.min(d, m), dy / d * Math.min(d, m)]; }
 function steerTo(x, y) { const [mx, mz, kx, ky] = stickVec(x - GS.ax, y - GS.ay, 46);
   input.mx = mx; input.mz = mz; input.steer = true; $('joyKnob').style.transform = `translate(${kx}px,${ky}px)`; }
-function startSteer(x, y) { GS.mode = 'move'; GS.ax = x; GS.ay = y; const j = $('joy'); j.classList.add('active'); j.style.left = (x - 60) + 'px'; j.style.top = (y - 60) + 'px'; j.style.bottom = 'auto'; }
+function startSteer(x, y) { GS.mode = 'move'; GS.ax = x; GS.ay = y; if (assistedSwipe()) return; const j = $('joy'); j.classList.add('active'); j.style.left = (x - 60) + 'px'; j.style.top = (y - 60) + 'px'; j.style.bottom = 'auto'; }
 function stopSteer() { input.steer = false; input.mx = input.mz = 0; const j = $('joy'); j.classList.remove('active'); j.style.left = j.style.top = j.style.bottom = ''; $('joyKnob').style.transform = ''; }
 function stickTick() { fxDraw();             // touch and hold on the right, then drag = run (same as the left thumb)
-  if (stick() && GS.id !== null && GS.mode === null && S.phase === 'rally' && performance.now() - GS.t0 > 260 && (GS.lastD || 0) < 12) { startSteer(GS.x0, GS.y0); GS.auto = true; GS.moved = false; } }
+  if (stick() && !assistedSwipe() && GS.id !== null && GS.mode === null && S.phase === 'rally' && performance.now() - GS.t0 > 260 && (GS.lastD || 0) < 12) { startSteer(GS.x0, GS.y0); GS.auto = true; GS.moved = false; } }
 // Serve input: any touch that starts after the serve prompt appears is accepted at once (no silent
 // 400 ms rejection). A finger still down from the previous point (touch began before the prompt)
 // is ignored, so a late rally tap can never fire the serve.
@@ -594,7 +600,7 @@ addEventListener('blur', () => input.keys.clear());
 stageEl.addEventListener('pointerdown', e => {
   audio(); if (!inMatch()) return;
   if (stick()) {
-    if (e.clientX < innerWidth * .45 && input.joyId === null && (S.phase === 'rally' || preServePhase())) {      // left thumb: run
+    if (!assistedSwipe() && e.clientX < innerWidth * .45 && input.joyId === null && (S.phase === 'rally' || preServePhase())) {      // left thumb: run
       input.joyId = e.pointerId; input.joy0 = [e.clientX, e.clientY]; input.joyT0 = e.timeStamp || performance.now(); input.joyMax = 0; input.steer = true;
       const j = $('joy'); j.classList.add('active'); j.style.left = (e.clientX - 60) + 'px'; j.style.top = (e.clientY - 60) + 'px'; j.style.bottom = 'auto'; return; }
     if (GS.id !== null) return;
@@ -638,7 +644,11 @@ function endPointer(e) {
     call('Your phone interrupted the drag', EMBEDDED ? 'Tip: play at lowveldpadel.co.za/play in Chrome for full control' : 'Tip: tap full screen (top right) and try again', 4);
   if (stick() && e.pointerId === GS.id) {
     if (GS.mode === 'move' && GS.auto && !GS.moved && (GS.lastD || 0) < 12 && (e.timeStamp || performance.now()) - GS.t0 < 380) { stopSteer(); GS.mode = null; }   // a tap held through a slow frame is still a tap
-    if (e.type !== 'pointercancel' && GS.mode === null && (e.timeStamp || performance.now()) - GS.t0 < 450) { if (myServeReady(GS.t0) && !S.toss) startToss(); else if (S.phase === 'rally') { input.aim = { x: 0, power: 0, kind: 'tap' }; swingStart(); } }
+    if (e.type !== 'pointercancel' && GS.mode === null && (e.timeStamp || performance.now()) - GS.t0 < 450) {
+      const dx = e.clientX - GS.x0, dy = e.clientY - GS.y0, ms = (e.timeStamp || performance.now()) - GS.t0, dist = Math.hypot(dx, dy);
+      if (assistedSwipe() && S.phase === 'rally' && dist > 28 && ms < 280) { input.aim = aimFromFlick(dx, dy, ms); swingStart(); }
+      else if (!assistedSwipe() || dist < 12) { if (myServeReady(GS.t0) && !S.toss) startToss(); else if (S.phase === 'rally') { input.aim = { x: 0, power: 0, kind: 'tap' }; swingStart(); } }
+    }
     if (GS.mode === 'move') stopSteer();
     GS.id = null; GS.mode = null; $('swing').classList.remove('hot');
     if (e.pointerId !== input.swId) return; }

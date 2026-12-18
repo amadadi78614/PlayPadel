@@ -9,9 +9,9 @@ function init(){P.startMatch({mode:'quick',partner:'sipho',games:3,opp:P.makeOpp
 const t=performance.now()+1000;
 test('right tap fires one swing',()=>{init();emit('pointerdown',620,180,t);emit('pointerup',620,180,t+50);assert.equal(S.rally.swings,1)});
 test('left tap fires one swing',()=>{init();emit('pointerdown',120,180,t+500);emit('pointerup',120,180,t+550);assert.equal(S.rally.swings,1)});
-test('left drag moves and releases steering',()=>{init();emit('pointerdown',120,180,t+1000);emit('pointermove',175,180,t+1100);assert(P.input.mx>.9);emit('pointerup',175,180,t+1110);assert.equal(P.input.mx,0);assert.equal(S.rally.swings,0)});
+test('manual left drag moves and releases steering',()=>{init();P.setAuto(false);emit('pointerdown',120,180,t+1000);emit('pointermove',175,180,t+1100);assert(P.input.mx>.9);emit('pointerup',175,180,t+1110);assert.equal(P.input.mx,0);assert.equal(S.rally.swings,0)});
 test('right downward swipe requests lob',()=>{init();emit('pointerdown',620,140,t+1500);emit('pointermove',620,220,t+1580);emit('pointerup',620,220,t+1600);assert.equal(P.input.aim.kind,'lob');assert.equal(S.rally.swings,1)});
 test('cancelled right tap must not fire a swing',()=>{init();emit('pointerdown',620,180,t+2000);emit('pointercancel',620,180,t+2050);assert.equal(S.rally.swings,0,'cancelled gesture triggered a strike');});
-test('cancelled left drag releases steering',()=>{init();emit('pointerdown',120,180,t+2500);emit('pointermove',175,180,t+2580);emit('pointercancel',175,180,t+2610);assert.equal(P.input.mx,0);assert.equal(P.input.steer,false);assert.equal(S.rally.swings,0)});
+test('cancelled manual left drag releases steering',()=>{init();P.setAuto(false);emit('pointerdown',120,180,t+2500);emit('pointermove',175,180,t+2580);emit('pointercancel',175,180,t+2610);assert.equal(P.input.mx,0);assert.equal(P.input.steer,false);assert.equal(S.rally.swings,0)});
 test('cancelled right pre-serve tap must not start a toss',()=>{init();S.phase='serveWait';S.server='Player';S.serveStart=t+3000;S.toss=null;emit('pointerdown',620,180,t+3050);emit('pointercancel',620,180,t+3100);assert.equal(S.toss,null,'cancelled tap started a serve toss');});
 console.log(ok+' passed; '+fail+' failed');process.exitCode=fail?1:0;

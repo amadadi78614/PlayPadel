@@ -594,7 +594,10 @@ function afterRally() {
   S.phase = 'between'; S.wait = 1.1;
 }
 // Build every shader before play: a shader built the first time an effect shows stalls the screen for up to 2 s.
-function warmShaders() { try { const hidden = []; scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } }); renderer.compile(scene, camera); hidden.forEach(o => o.visible = false); } catch (e) {} }
+function warmShaders() { try { const hidden = []; scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } }); renderer.compile(scene, camera);
+  // one hidden draw into a tiny offscreen target also builds the shadow-pass shaders (compile() does not)
+  const rt = warmShaders.rt || (warmShaders.rt = new THREE.WebGLRenderTarget(16, 16)); renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
+  hidden.forEach(o => o.visible = false); } catch (e) { renderer.setRenderTarget(null); } }
 function startMatch(ctx) {
   $('legend').classList.remove('gone');
   S.ctx = ctx; S.games = ctx.games; S.mode = 'match'; drillReset();

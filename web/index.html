@@ -2145,7 +2145,7 @@ const isServeReturn = () => S.rally.active && S.rally.shots === 0 && S.rally.ser
 const offFloor = () => {
   const r = S.rally; if (r.bounces < 1) return true;
   if (S.simT - (r.bounceT || 0) < .07 || ball.y < .14) return false;
-  return ball.y >= .5 || ball.vy < 0 || Math.abs(ball.z) > COURT_Z - .6;   // near the back glass: take it when you can
+  return ball.y >= .35 || ball.vy < 0 || Math.abs(ball.z) > COURT_Z - .6;   // a rising ball can be played from knee height (a low serve bounces to ~0.6 m); near the back glass: take it when you can
 };
 function canHit(who) {
   const p = players[who]; if (!legal(p.team)) return false;
@@ -2935,14 +2935,18 @@ function computeHumanContact() {
   const r = S.rally, P = players.Player;
   if (input.contraT>0) { S.hc=null; return; }
   if (!(r.active && r.lastHit === 'C' && S.phase === 'rally') || (isServeReturn() && receiverName() !== 'Player')) { S.hc = null; return; }
-  const b = ballCopy(HC_B), evs = AHEAD.evs; let best = false, bounced = r.bounces, bt = 0, bd = 9, bx = 0, bz = 0, by = 0, btype = 'fore', bdy = 0;
+  const b = ballCopy(HC_B), evs = AHEAD.evs; let best = false, bounced = r.bounces, bt = 0, bd = 9, bx = 0, bz = 0, by = 0, btype = 'fore', bdy = 0, be = 9, reach = false;
+  const run = S.lvl.auto ? me().move * .8 : 0;                                    // footwork help moves you: count the ground you can cover
   for (let t = 0; t < 1.2; t += 1 / 60) { evs.length = 0; stepBall(b, 1 / 60, evs); for (let i = 0; i < evs.length; i++) if (evs[i].t === 'floor' && sideOf(b.z) === 'P') bounced++;
     if (bounced >= 2) break;
     if (sideOf(b.z) !== 'P' || (r.serveState === 1 && bounced === 0)) continue;
     if (b.y > maxContactY(b.z) || overPast(P, b.z, b.y)) continue;
     const f = contactFit(P, b.x, b.y, b.z, FIT_B);                                    // how far the racket would be from the ball, from where you stand now
-    if (f.res < bd - 1e-4) { best = true; bt = t; bd = f.res; bx = b.x; bz = b.z; by = b.y; btype = f.type; bdy = f.dyaw; } else if (bd <= CONTACT_TOL && f.res > bd + .05) break; }
-  if (!(best && bd < .9)) { S.hc = null; return; }
+    const eff = Math.max(0, f.res - run * Math.max(0, t - .15));                     // ... after running towards it for the time left
+    if (run && eff <= CONTACT_TOL) { if (!reach || f.res < bd - 1e-4 && eff <= 0) { const first = !reach; reach = true; best = true; bt = t; bd = f.res; be = eff; bx = b.x; bz = b.z; by = b.y; btype = f.type; bdy = f.dyaw; if (!first || f.res <= CONTACT_TOL) break; } continue; }   // earliest contact you can get to
+    if (reach) continue;
+    if (eff < be - 1e-4) { best = true; bt = t; bd = f.res; be = eff; bx = b.x; bz = b.z; by = b.y; btype = f.type; bdy = f.dyaw; } else if (be <= CONTACT_TOL && eff > be + .05) break; }
+  if (!(best && (bd < .9 || reach))) { S.hc = null; return; }
   const hc = S.hc || (S.hc = {});   // reused object: one contact estimate per step, no garbage
   hc.ttc = bt; hc.dist = bd; hc.x = bx; hc.z = bz; hc.y = by; hc.type = btype; hc.dyaw = bdy;
   const T = strokeTarget(P, bx, by, bz); hc.tx = T[0]; hc.tz = T[1];                // where to stand for a clean contact (used by the assist)
@@ -3076,7 +3080,7 @@ function tryHits() {
     if (inReach(p, p.ai.reach)) {
       const fast = Math.hypot(ball.vx, ball.vz) > 15 || /smash|kick/.test(S.lastKind);
       if (/super/.test(S.lastKind) && p.team === 'C' && grand() < .85) { p.cool = .8; continue; }
-      if (fast && grand() < (p.team === 'C' ? .5 - p.ai.reach * .1 : .3)) { p.cool = .6; continue; }
+      if (fast && !isServeReturn() && grand() < (p.team === 'C' ? .5 - p.ai.reach * .1 : .3)) { p.cool = .6; continue; }   // a serve return is never skipped on purpose
       shot(k, null); return;                                   // the contact window is now the racket's real path (a step or two): no per-step coin flip
     }
   }
@@ -3514,7 +3518,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = 'b90ca00', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = 'a16f322', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

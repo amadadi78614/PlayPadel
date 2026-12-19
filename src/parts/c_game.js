@@ -1318,17 +1318,18 @@ function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0)
   outPos.copy(outLook).addScaledVector(CAM_BACK, distance + .3);
   return fov;
 }
-const CAMC = { l: { y: 6.6, z: 14.4, fz: .12, lz: 0.2, fx: .14, bx: .06, fov: 56 }, p: { y: 12.2, z: 18.6, fz: .1, lz: 1.2, fx: .08, bx: .04, fov: 62 } };
+const CAMC = { l: { y: 6.0, z: 23.0, fz: 0, lz: 0, fx: 0, bx: 0, fov: 25 }, lw: { y: 6.2, z: 23.0, fz: 0, lz: 0.2, fx: 0, bx: 0, fov: 24 }, p: { y: 12.2, z: 18.6, fz: .1, lz: 1.2, fx: .08, bx: .04, fov: 62 } };
 function setCamera(snap) {
   let fov;
   if (S.phase === 'menu') {
     const t = performance.now() / 9000; camPos.set(Math.sin(t) * 13, 5.5, Math.cos(t) * 13);
     camLook.set(0, .8, 0); fov = innerHeight > innerWidth ? 66 : 48;
   } else if (settings.cam === 'behind') {
-    // Centred broadcast-style camera (owner's choice, after comparing with London Padel Club): high and central behind
-    // your baseline so the whole court width fills the screen; it only drifts gently with you and the ball.
+    // Fixed long-lens broadcast camera, framed to match London Padel Club's court view (owner's choice): centred far
+    // behind your baseline (6 m up, 13 m back, 25 deg lens) so the court fills the width with flat, TV-like perspective.
+    // Wide phones (aspect > 1.95) get a slightly tighter lens so the court still fills the screen.
     const portrait = innerHeight > innerWidth, P = players.Player, inPlay = S.phase === 'rally' || S.phase === 'humanServe' || S.phase === 'serveWait';
-    const C = CAMC[portrait ? 'p' : 'l'], px = inPlay ? P.x : 0, bx = S.phase === 'rally' ? ball.x : 0, pz = inPlay ? clamp(P.z, 2, 10) : 8;
+    const C = portrait ? CAMC.p : (innerWidth / innerHeight > 1.95 ? CAMC.lw : CAMC.l), px = inPlay ? P.x : 0, bx = S.phase === 'rally' ? ball.x : 0, pz = inPlay ? clamp(P.z, 2, 10) : 8;
     camPos.set(px * C.fx + bx * C.bx, C.y, C.z + (pz - 8) * C.fz); camLook.set(px * C.fx * .6 + bx * C.bx, 0, C.lz);
     fov = C.fov;
   } else {

@@ -996,8 +996,8 @@ scene.background = new THREE.Color(0x070d1a);
 scene.fog = new THREE.Fog(0x070d1a, 78, 132); // long-lens match camera must not fog the playing area
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
 
-scene.add(new THREE.HemisphereLight(0xd5e5ff, 0x14223a, 0.55));
-const sun = new THREE.DirectionalLight(0xfff3e4, 1.30);
+scene.add(new THREE.HemisphereLight(0xc1dcff, 0x111b2b, 0.58));
+const sun = new THREE.DirectionalLight(0xfff2df, 1.36);
 // High arena floodlights instead of a low harsh sun: short shadows preserve ball/feet clarity.
 sun.position.set(-3, 20, 2); sun.castShadow = true; sun.shadow.normalBias = .018; sun.shadow.bias = -.00015;
 sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
@@ -1014,7 +1014,7 @@ function canvasTex(w, h, draw, repeat) {
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x070e1b, roughness: 1 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
 // court turf
-const COURT_COLOURS = { blue: ['#07358c', 0x101c31], green: ['#07583c', 0x102a24], grey: ['#43515e', 0x202a36] };
+const COURT_COLOURS = { blue: ['#06349a', 0x172333], green: ['#09583c', 0x172b28], grey: ['#45566c', 0x222d3a] };
 // One texture for the whole court (not tiled): fine turf grain plus a soft light falloff - brightest in the
 // middle under the floodlights, a little darker along the glass and in the corners - so the surface reads
 // as a deep, even professional court instead of a flat sheet.
@@ -1022,17 +1022,36 @@ const makeTurf = hex => canvasTex(512, 1024, (g, w, h) => {
   g.fillStyle = hex; g.fillRect(0, 0, w, h);
   // Original, deterministic microtexture; neutral grain also works for green/grey turf.
   const rnd = mulberry32(0x50414445);
-  for (let i = 0; i < 52000; i++) { g.fillStyle = rnd() < .56 ? 'rgba(0,5,15,.16)' : 'rgba(215,230,245,.08)'; g.fillRect(rnd() * w, rnd() * h, 1, 2); }
+  for (let i = 0; i < 46000; i++) {
+    g.fillStyle = rnd() < .58 ? 'rgba(0,7,32,.21)' : 'rgba(175,213,255,.13)';
+    g.fillRect(rnd() * w, rnd() * h, .7 + rnd() * .65, 1.1 + rnd() * 1.8);
+  }
+  // Restrained groomed-fibre variation along the court (not football stripes).
+  for (let i = 0; i < 18; i++) { const x = i * w / 18, q = g.createLinearGradient(x, 0, x+w/18, 0);
+    q.addColorStop(0, 'rgba(0,12,42,.065)'); q.addColorStop(.52, 'rgba(165,204,255,.035)'); q.addColorStop(1, 'rgba(0,12,42,.04)');
+    g.fillStyle=q; g.fillRect(x,0,w/18,h); }
+  // Micro scuff at service zones, kept subtle enough that the ball remains highest contrast.
+  for (const z of [.16,.41,.59,.84]) for (const x of [.25,.75]) {
+    const q=g.createRadialGradient(w*x,h*z,0,w*x,h*z,w*.23);
+    q.addColorStop(0,'rgba(205,219,240,.055)');q.addColorStop(1,'rgba(205,219,240,0)');g.fillStyle=q;g.fillRect(0,0,w,h);
+  }
   // Two broad pools of court lighting, baked into the existing texture (no extra light/shadow pass).
   for (const z of [.26, .74]) { const cy = h * z, pool = g.createRadialGradient(w * .5, cy, w * .06, w * .5, cy, w * .87);
-    pool.addColorStop(0, 'rgba(205,224,255,.12)'); pool.addColorStop(.5, 'rgba(205,224,255,.035)'); pool.addColorStop(1, 'rgba(205,224,255,0)');
+    pool.addColorStop(0, 'rgba(180,215,255,.09)'); pool.addColorStop(.5, 'rgba(180,215,255,.025)'); pool.addColorStop(1, 'rgba(205,224,255,0)');
     g.fillStyle = pool; g.fillRect(0, 0, w, h); }
   for (const [x0, y0, x1, y1] of [[0, 0, 36, 0], [w, 0, w - 36, 0], [0, 0, 0, 36], [0, h, 0, h - 36]]) { const e = g.createLinearGradient(x0, y0, x1, y1); e.addColorStop(0, 'rgba(0,0,20,.34)'); e.addColorStop(1, 'rgba(0,0,20,0)'); g.fillStyle = e; g.fillRect(0, 0, w, h); }
 });
 const turf = makeTurf((COURT_COLOURS[settings.court] || COURT_COLOURS.blue)[0]);
 const court = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X * 2, COURT_Z * 2), new THREE.MeshStandardMaterial({ map: turf, roughness: .95 }));
 court.rotation.x = -Math.PI / 2; court.receiveShadow = true; scene.add(court);
-const apron = new THREE.Mesh(new THREE.PlaneGeometry(RUNOFF_X * 2, COURT_Z * 2 + 3), new THREE.MeshStandardMaterial({ color: 0x173f86, roughness: 1 }));
+const apronTex = canvasTex(256, 256, (g,w,h) => {
+  g.fillStyle='#d6dfec';g.fillRect(0,0,w,h);const rnd=mulberry32(0x52554e4f);
+  for(let i=0;i<10000;i++){g.fillStyle=rnd()<.5?'rgba(0,0,0,.10)':'rgba(255,255,255,.13)';g.fillRect(rnd()*w,rnd()*h,1,1);}
+  // Reinforced dark surround of the actual turf, baked into the runoff texture.
+  const x=w*(.5-COURT_X/(RUNOFF_X*2)),z=h*(.5-COURT_Z/(COURT_Z*2+3));
+  g.strokeStyle='rgba(15,25,42,.45)';g.lineWidth=2;g.strokeRect(x-2,z-2,w-2*x+4,h-2*z+4);
+});
+const apron = new THREE.Mesh(new THREE.PlaneGeometry(RUNOFF_X * 2, COURT_Z * 2 + 3), new THREE.MeshStandardMaterial({ color: 0x172333, map: apronTex, roughness: .95 }));
 apron.rotation.x = -Math.PI / 2; apron.position.y = -0.005; apron.receiveShadow = true; scene.add(apron);
 function setCourtColour(name) { const c = COURT_COLOURS[name] || COURT_COLOURS.blue; const old = court.material.map;
   court.material.map = makeTurf(c[0]); court.material.needsUpdate = true; if (old) old.dispose(); apron.material.color.setHex(c[1]); }
@@ -1043,19 +1062,30 @@ line(COURT_X * 2, 0.05, 0, SVC_Z); line(COURT_X * 2, 0.05, 0, -SVC_Z); line(0.05
 line(0.05, 0.2, 0, COURT_Z - 0.1); line(0.05, 0.2, 0, -COURT_Z + 0.1);
 
 // walls: glass + mesh
-const glassMat = new THREE.MeshStandardMaterial({ color: 0xa8d8ff, transparent: true, opacity: 0.13, roughness: .05, metalness: .1, side: THREE.DoubleSide, depthWrite: false });
+// A single transparent pass per panel; the faint reflections and panel seams
+// live in a baked texture, not extra obstructing geometry or a reflection pass.
+const glassTex = canvasTex(128,256,(g,w,h)=>{
+  const t=g.createLinearGradient(0,0,w,h);t.addColorStop(0,'rgba(194,228,255,.58)');t.addColorStop(.42,'rgba(165,213,240,.16)');t.addColorStop(.8,'rgba(160,205,240,.23)');t.addColorStop(1,'rgba(208,232,255,.4)');
+  g.fillStyle=t;g.fillRect(0,0,w,h);
+  g.fillStyle='rgba(217,240,255,.82)';g.fillRect(0,0,1,h);g.fillRect(w-1,0,1,h);g.fillRect(0,0,w,2);
+  g.fillStyle='rgba(215,239,255,.40)';g.fillRect(8,0,2,h);
+},[4,1]);
+const glassMat = new THREE.MeshStandardMaterial({ color: 0xc1e7ff, map:glassTex, transparent: true, opacity: .24, roughness: .10, metalness: .15, side: THREE.DoubleSide, depthWrite: false });
+glassMat.forceSinglePass=true;
+const sideGlassTex=glassTex.clone();sideGlassTex.repeat.set(2,1);sideGlassTex.needsUpdate=true;
+const sideGlassMat=glassMat.clone();sideGlassMat.map=sideGlassTex;sideGlassMat.forceSinglePass=true;
 const meshTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(30,40,55,.85)'; g.lineWidth = 3;
   g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.moveTo(w, 0); g.lineTo(0, h); g.stroke(); }, [1, 1]);
 function meshMaterial(rx, ry) { const t = meshTex.clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
   return new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false }); }
-const frameMat = new THREE.MeshStandardMaterial({ color: 0x1b2333, roughness: .6, metalness: .5 });
+const frameMat = new THREE.MeshStandardMaterial({ color: 0x121d2e, roughness: .48, metalness: .56 });
 function panel(w, h, mat, x, y, z, ry) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m; }
 function post(x, z, h) { const p = new THREE.Mesh(new THREE.BoxGeometry(.08, h, .08), frameMat); p.position.set(x, h / 2, z); p.castShadow = true; scene.add(p); }
 for (const s of [-1, 1]) {
   panel(COURT_X * 2, BACK_GLASS_H, glassMat, 0, BACK_GLASS_H / 2, s * COURT_Z, 0);               // back glass
   if (s < 0) panel(COURT_X * 2, BACK_H - BACK_GLASS_H, meshMaterial(25, 2.5), 0, BACK_GLASS_H + .5, s * COURT_Z, 0); // camera side left open for the view
   for (const sx of [-1, 1]) {
-    panel(COURT_Z - SIDE_GLASS_Z, SIDE_H, glassMat, sx * COURT_X, SIDE_H / 2, s * (SIDE_GLASS_Z + COURT_Z) / 2, Math.PI / 2);
+    panel(COURT_Z - SIDE_GLASS_Z, SIDE_H, sideGlassMat, sx * COURT_X, SIDE_H / 2, s * (SIDE_GLASS_Z + COURT_Z) / 2, Math.PI / 2);
     for (let k = 0; k <= 4; k++) if (s < 0 || k < 3) post(sx * COURT_X, s * (SIDE_GLASS_Z + k), SIDE_H + (k === 4 ? 1 : 0));
   }
   if (s < 0) for (let k = -2; k <= 2; k++) post(k * 2.5, s * COURT_Z, BACK_H);
@@ -1090,7 +1120,7 @@ for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(
 // floodlights + stands
 for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(.08, .1, 8, 8), frameMat); pole.position.set(sx * 7.5, 4, sz * 11.5); scene.add(pole);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(1.2, .5, .25), new THREE.MeshBasicMaterial({ color: 0xfff6d6 })); head.position.set(sx * 7.2, 8, sz * 11.3); head.lookAt(0, 0, 0); scene.add(head);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(1.2, .5, .25), new THREE.MeshBasicMaterial({ color: 0xfff1cf })); head.position.set(sx * 7.2, 8, sz * 11.3); head.lookAt(0, 0, 0); scene.add(head);
 }
 // Dark stadium fascia behind the instanced audience. Do not render a second
 // brightly coloured, painted crowd behind the actual fan sprites.
@@ -1113,7 +1143,8 @@ reticle.rotation.x = -Math.PI / 2; reticle.position.y = .012; reticle.visible = 
 // ball, shadow, trail
 const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.11, 18, 14), new THREE.MeshStandardMaterial({ color: 0xd8f23a, emissive: 0x5a6b00, roughness: .5 }));
 ballMesh.castShadow = true; scene.add(ballMesh);
-const blob = new THREE.Mesh(new THREE.CircleGeometry(.11, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .45, depthWrite: false }));
+const ballShadowTex=canvasTex(64,64,(g,w,h)=>{const r=g.createRadialGradient(w/2,h/2,1,w/2,h/2,w/2);r.addColorStop(0,'rgba(0,0,0,.9)');r.addColorStop(.46,'rgba(0,0,0,.5)');r.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=r;g.fillRect(0,0,w,h);});
+const blob = new THREE.Mesh(new THREE.CircleGeometry(.15, 20), new THREE.MeshBasicMaterial({ map:ballShadowTex, color: 0xffffff, transparent: true, opacity: .45, depthWrite: false }));
 blob.rotation.x = -Math.PI / 2; scene.add(blob);
 // ball ribbon: one continuous tapering strip behind the ball (a single draw call, no per-frame garbage).
 // The last RIB_N ball positions live in a ring buffer; each frame the strip is rebuilt facing the camera.
@@ -1139,7 +1170,7 @@ function trailDraw(cam, hot) {      // hot: 0 normal, 1 power shot (orange)
     let sx = dy * vz - dz * vy, sy = dz * vx - dx * vz, sz = dx * vy - dy * vx; const L = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1;
     const f = i < n ? 1 - (RIB.clock - RIB.age[j]) / RIB_LIFE : 0, w = .085 * Math.pow(f, .7); sx *= w / L; sy *= w / L; sz *= w / L;
     const o = i * 6; pos[o] = x + sx; pos[o + 1] = y + sy; pos[o + 2] = z + sz; pos[o + 3] = x - sx; pos[o + 4] = y - sy; pos[o + 5] = z - sz;
-    const a = .75 * f * f, c = i * 8; col[c] = cr; col[c + 1] = cg; col[c + 2] = cb; col[c + 3] = a; col[c + 4] = cr; col[c + 5] = cg; col[c + 6] = cb; col[c + 7] = a; }
+    const a = .83 * f * f, c = i * 8, hotHead = f*f*f*.36; col[c] = cr+(1-cr)*hotHead; col[c + 1] = cg+(1-cg)*hotHead; col[c + 2] = cb+(1-cb)*hotHead; col[c + 3] = a; col[c + 4] = col[c]; col[c + 5] = col[c + 1]; col[c + 6] = col[c + 2]; col[c + 7] = a; }
   ribbon.geometry.attributes.position.needsUpdate = true; ribbon.geometry.attributes.color.needsUpdate = true;
 }
 const trailPts = { set length(v) { trailReset(); } };   // old call sites reset the trail with trailPts.length = 0
@@ -1166,12 +1197,12 @@ const sponsorBoards = new THREE.Group(); scene.add(sponsorBoards);
 
 
 // ------------------------------------------------------------------ broadcast look: tone mapping, reflections, floodlight glow, glass hardware, court wear, crowd, ball effects
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .97;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .95;
 const envTex = (() => { try {
   const sky = canvasTex(256, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#22345a'); gr.addColorStop(.5, '#0a1222'); gr.addColorStop(1, '#173670');
     g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = '#fff6dc'; for (const x of [.12, .38, .62, .88]) g.fillRect(x * w - 7, h * .2, 14, 6); });
   sky.mapping = THREE.EquirectangularReflectionMapping; const pm = new THREE.PMREMGenerator(renderer); const t = pm.fromEquirectangular(sky).texture; pm.dispose(); return t; } catch (e) { return null; } })();
-if (envTex) { Object.assign(glassMat, { envMap: envTex, envMapIntensity: .7, metalness: .55, roughness: .04, opacity: .09 }); frameMat.envMap = envTex; frameMat.envMapIntensity = .8; glassMat.needsUpdate = frameMat.needsUpdate = true; }
+if (envTex) { for (const m of [glassMat,sideGlassMat]) { Object.assign(m, { envMap: envTex, envMapIntensity: .75, metalness: .36, roughness: .07 }); m.needsUpdate = true; } frameMat.envMap = envTex; frameMat.envMapIntensity = .72; frameMat.needsUpdate = true; }
 // glass hardware: top rails and steel clips at the panel joints
 { const rail = new THREE.MeshStandardMaterial({ color: 0x9aa6b8, roughness: .3, metalness: .9, envMap: envTex || null });
   const box = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), rail); m.position.set(x, y, z); scene.add(m); };
@@ -1187,11 +1218,12 @@ for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
 // crowd: tiered stands with fans that bounce, and stand up when a point is won
 const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1, frame: 0 };
 { const rows = 6, cols = 42, n = rows * cols * 2, dummy = new THREE.Object3D();
-  const step = new THREE.MeshStandardMaterial({ color: 0x141c2c, roughness: 1 });
+  const fasciaTex=canvasTex(128,128,(g,w,h)=>{const q=g.createLinearGradient(0,0,0,h);q.addColorStop(0,'#bfccdc');q.addColorStop(.1,'#78889d');q.addColorStop(1,'#414e64');g.fillStyle=q;g.fillRect(0,0,w,h);g.fillStyle='#d8e5f0';g.fillRect(0,0,w,2);});
+  const step = new THREE.MeshStandardMaterial({ color: 0x253346, map:fasciaTex, roughness: .92 });
   for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) { const s = new THREE.Mesh(new THREE.BoxGeometry(.34, .5 + r * .5, 26), step); s.position.set(sx * (RUNOFF_X + .55 + r * .32), (.5 + r * .5) / 2 - .1, 0); scene.add(s); }
   // Fans are flat painted figures (one textured quad each, turned to face the camera) instead of 3D capsules:
   // 1,000 triangles in one draw call instead of 175,000 in two, and they read as people, not bottles.
-  const CW = 64, CH = 96, COLS = 16, shirtsHex = ['#9d7255', '#854655', '#436b66', '#a09471', '#627a93', '#acb5c2', '#3b587a', '#655b76', '#4f796f', '#263548'];
+  const CW = 64, CH = 96, COLS = 16, shirtsHex = ['#9c7658', '#a44955', '#4c8584', '#b6a27e', '#6e8eac', '#b5c0ce', '#395579', '#716780', '#518a75', '#2e415a'];
   const skins = LOOK.skin, hairs = ['#1b1410', '#3b2414', '#6b4423', '#c9a46a', '#2a2a2a', '#8a8f99'];
   const nCells = shirtsHex.length * skins.length * 2, ROWS = Math.ceil(nCells / COLS);
   const atlas = canvasTex(CW * COLS, CH * ROWS, (g) => { g.clearRect(0, 0, CW * COLS, CH * ROWS); let cell = 0;
@@ -1219,7 +1251,7 @@ const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1
   const half = shirtsHex.length * skins.length; let i = 0;
   for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const x = sx * (RUNOFF_X + .55 + r * .32), y = .5 + r * .5 - .1, z = -12.3 + c * .6 + (Math.random() - .5) * .18, base = ((Math.random() * shirtsHex.length) | 0) * skins.length + ((Math.random() * skins.length) | 0);
-    CROWD.seeds.push({ x, y, z, ph: Math.random() * 6.3, sp: 2 + Math.random() * 2.5, fan: Math.random() < .35, base, up: 0, tint: .48 + .32 * Math.random() });
+    CROWD.seeds.push({ x, y, z, ph: Math.random() * 6.3, sp: 2 + Math.random() * 2.5, fan: Math.random() < .35, base, up: 0, tint: .57 + .30 * Math.random() });
     cellAttr.setX(i, base); fans.setColorAt(i, new THREE.Color().setScalar(CROWD.seeds[i].tint)); dummy.position.set(x, y, z); dummy.updateMatrix(); fans.setMatrixAt(i, dummy.matrix); i++; }
   scene.add(fans); Object.assign(CROWD, { fans, cellAttr, half, n, dummy }); }
 // ball: squash on the bounce, stretch at speed, a flash where it hits the glass
@@ -1537,6 +1569,11 @@ function animatePlayer(p, dt) {
 // Loaded in the background; until they arrive, or if they fail, or on low graphics / "Classic" setting, the procedural players above are used.
 const REAL = { ready: false, failed: false, chars: {}, clips: {}, tried: false };
 const REAL_BODIES = ['remy', 'josh', 'sophie'];
+const realFabric=canvasTex(128,128,(g,w,h)=>{
+  g.fillStyle='#e8edf4';g.fillRect(0,0,w,h);
+  g.fillStyle='rgba(255,255,255,.15)';for(let x=0;x<w;x+=4)g.fillRect(x,0,1,h);
+  g.fillStyle='rgba(22,35,60,.075)';for(let y=0;y<h;y+=4)g.fillRect(0,y,w,1);
+},[3,3]);realFabric.userData.shared=true;
 const REAL_SHIRT = /^(Tops|Ch23_Suit|Ch22_Shirt)$/;          // the garment that carries the team colour
 const REAL_STRIKE = { fore: .90, back: 1.10, smash: .76 };    // measured racket-head position: in front, on the proper side / overhead
 // Rig clean-up at load: some exports prefix bones "mixamorig2:" / "mixamorig2Hips" (Sophie). The clips and the
@@ -1548,19 +1585,32 @@ function realWanted() { return settings.players !== 'classic' && typeof THREE.GL
 // Test-only motion trial: ?mocap=cmu swaps in clips retargeted from the CMU Graphics Lab Motion Capture Database
 // (free, commercial use allowed; tools/bvh2mixamo.py). Default: the CMU run (better stride and arm swing); the side-step
 // stays the original (the CMU one is a casual crossover, not a padel shuffle). ?mocap=off = original clips, ?mocap=cmu = both.
-const MOCAP_ALT = (() => { try { const m = new URLSearchParams(location.search).get('mocap') || ''; return m === 'off' ? [] : m === 'cmu' ? ['jog', 'side'] : m.startsWith('cmu-') ? [m.slice(4)] : ['jog']; } catch (e) { return []; } })();
+// The raw CMU jog crosses both ankles over the sagittal plane on all three rigs.
+// The offline aligned derivative retains CMU timing, stride height, depth and arms,
+// but corrects the knee/ankle lateral targets. ?mocap=raw is diagnostic only.
+const MOCAP_MODE = (() => { try { return new URLSearchParams(location.search).get('mocap') || ''; } catch (e) { return ''; } })();
+function motionAsset(n) {
+  if (n === 'jog' && MOCAP_MODE !== 'off' && !MOCAP_MODE.startsWith('cmu-side'))
+    return MOCAP_MODE === 'raw' ? 'a_jog_cmu' : 'a_jog_cmu_aligned';
+  if (n === 'side' && (MOCAP_MODE === 'cmu' || MOCAP_MODE === 'cmu-side')) return 'a_side_cmu';
+  return 'a_' + n;
+}
+const MOTION_LAYER = (() => { try { return new URLSearchParams(location.search).get('motion') !== 'off'; } catch (e) { return true; } })();
 function loadRealPlayers(done) {
   if (REAL.tried || !realWanted()) return; REAL.tried = true;
   const L = new THREE.GLTFLoader(), get = u => new Promise((res, rej) => L.load('models/' + u + '.glb', res, undefined, rej));
-  Promise.all([...REAL_BODIES.map(get), ...['idle', 'jog', 'side', 'fore', 'back', 'smash', 'win', 'cheer'].map(n => get('a_' + n + (MOCAP_ALT.includes(n) ? '_cmu' : '')))]).then(list => {
+  const normal = ['idle', 'jog', 'side', 'fore', 'back', 'smash', 'win', 'cheer'];
+  const extra = MOTION_LAYER ? ['shuffle_pos', 'shuffle_neg', 'backpedal', 'serve_procedural'] : [];
+  Promise.all([...REAL_BODIES.map(get), ...normal.map(n => get(motionAsset(n)).catch(e => { if (motionAsset(n) !== 'a_' + n) return get('a_' + n); throw e; })),
+    ...extra.map(n => get('a_' + n).catch(() => null))]).then(list => {
     REAL_BODIES.forEach((b, i) => { const g = list[i].scene; normaliseRig(g); g.updateMatrixWorld(true);
       let lo = 1e9, hi = -1e9; const v = new THREE.Vector3();
       g.traverse(o => { if (o.isSkinnedMesh) { o.skeleton.update(); const pos = o.geometry.attributes.position;
         for (let k = 0; k < pos.count; k += 5) { v.fromBufferAttribute(pos, k); o.boneTransform(k, v); v.applyMatrix4(o.matrixWorld); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); } } });
       markShared(g);                                                   // cloned players reuse these: never dispose them
       REAL.chars[b] = { scene: g, h: hi - lo, lo }; });
-    ['idle', 'jog', 'side', 'fore', 'back', 'smash', 'win', 'cheer'].forEach((n, i) => { const c = list[REAL_BODIES.length + i].animations[0];
-      c.tracks = c.tracks.filter(t => !/\.(position|scale)$/.test(t.name)); c.name = n; REAL.clips[n] = c; });   // rotations only: the game moves the player
+    [...normal, ...extra].forEach((n, i) => { const asset = list[REAL_BODIES.length + i], c = asset && asset.animations[0];
+      if (!c) return; c.tracks = c.tracks.filter(t => !/\.(position|scale)$/.test(t.name)); c.name = n; REAL.clips[n] = c; });   // rotations only: the game moves the player
     REAL.ready = true; done && done();
   }).catch(() => { REAL.failed = true; });
 }
@@ -1576,7 +1626,7 @@ function makeRealPlayer(look, num, marker, slot) {
   let hand = null;
   m.traverse(o => { if (o.isBone && o.name === 'mixamorigRightHand') hand = o;
     if (o.isMesh) { o.castShadow = dynShadows(); o.userData.caster = true; o.frustumCulled = false;
-      if (REAL_SHIRT.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: look.shirt, roughness: .8 }); } });
+      if (REAL_SHIRT.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: look.shirt, map:realFabric, roughness: .86 }); } });
   // racket in the right hand, sized in world metres whatever the skeleton's units
   const rk = new THREE.Group();
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(.018, .017, .13, 8), mat('#1b1b1b', .5)); grip.position.y = -.01; rk.add(grip);
@@ -1594,6 +1644,7 @@ function makeRealPlayer(look, num, marker, slot) {
   // Give the realistic rig a short, original split-step rather than ignoring it.
   J.motion = makeSplitRig(g, m);
   J.contactRig = makeContactRig(g, m, rk);
+  J.prepLayer = makePrepLayer(m);
   realPlay(J, 'idle', 0);
   return { g, J, lefty };
 }
@@ -1741,6 +1792,59 @@ function solveContactArm(M, contact, dt) {
   M.matrix.decompose(M.a, M.foot.quaternion, M.b); M.foot.quaternion.normalize();
   M.applied = true;
 }
+// Upper-body preparation layer. Sample the actual authored stroke tracks instead
+// of pausing the entire body at a backswing pose while the simulation walks it.
+// All buffers/interpolants are created with the rig, never per-frame. Only the
+// spine, shoulders, arms and hands receive this layer, never hips or feet.
+function makePrepLayer(model) {
+  const bones = {}; model.traverse(o => { if (o.isBone) bones[o.name] = o; });
+  const clips = {}, entries = [], map = new Map();
+  for (const n of ['fore', 'back', 'smash']) {
+    const clip = REAL.clips[n]; if (!clip) continue;
+    clips[n] = clip.tracks.filter(t => /^(mixamorig(?:Spine\d*|Neck|Head|(?:Left|Right)(?:Shoulder|Arm|ForeArm|Hand.*)))\.quaternion$/.test(t.name)).flatMap(t => {
+      const bone = bones[t.name.slice(0, -11)]; if (!bone) return [];
+      let entry = map.get(bone); if (!entry) { entry = { bone, saved: new THREE.Quaternion() }; map.set(bone, entry); entries.push(entry); }
+      return [{ entry, interp: t.createInterpolant(new Float32Array(4)) }];
+    });
+  }
+  return { clips, entries, active: false, kind: '', time: 0, weight: 0, q: new THREE.Quaternion() };
+}
+function restorePrepLayer(L) {
+  if (!L || !L.active) return;
+  for (const e of L.entries) e.bone.quaternion.copy(e.saved);
+  L.active = false;
+}
+function applyPrepLayer(L, kind, time, weight) {
+  if (!L || !L.clips[kind] || weight < .002) return;
+  for (const e of L.entries) e.saved.copy(e.bone.quaternion);
+  for (const t of L.clips[kind]) { L.q.fromArray(t.interp.evaluate(time)).normalize(); t.entry.bone.quaternion.slerp(L.q, weight).normalize(); }
+  L.active = true;
+}
+function gaitFor(J, p, sp) {
+  // Schmitt trigger between run and shuffle: avoid resetting clips at diagonals.
+  const gy = p.mesh.g.rotation.y, fwd = p.vx * Math.sin(gy) + p.vz * Math.cos(gy), lat = p.vx * Math.cos(gy) - p.vz * Math.sin(gy);
+  const moving = sp > (J.gaitMoving ? .36 : .62);
+  J.gaitMoving = moving;
+  if (!moving) return 'idle';
+  const lateral = Math.abs(lat) > Math.abs(fwd) * (J.gait === 'side' || (J.gait || '').startsWith('shuffle_') ? .85 : 1.22);
+  if (lateral) {
+    const shuffle = lat * (p.mesh.lefty ? -1 : 1) >= 0 ? 'shuffle_pos' : 'shuffle_neg';
+    J.gait = MOCAP_MODE !== 'cmu' && MOCAP_MODE !== 'cmu-side' && J.act[shuffle] ? shuffle : 'side';
+  } else J.gait = fwd < -.2 && J.act.backpedal ? 'backpedal' : 'jog';
+  return J.gait;
+}
+function playCourtGait(J, p, sp) {
+  const k = gaitFor(J, p, sp);
+  if (k === 'idle') realPlay(J, k, .22, { ts: 1 });
+  else if (k.startsWith('shuffle_') || k === 'backpedal') {
+    const prior = J.act[J.cur], opts = { ts: clamp(sp / (k === 'backpedal' ? 1.25 : 1.35), .55, 2.7) };
+    // Preserve step phase during directional reversals; crossfade instead of restarting.
+    if (J.cur !== k && prior && (J.cur.startsWith('shuffle_') || J.cur === 'backpedal'))
+      opts.at = (prior.time / prior.getClip().duration % 1) * J.act[k].getClip().duration;
+    realPlay(J, k, .13, opts);
+  } else if (k === 'side') realPlay(J, k, .12, { ts: clamp(sp / 2.5, .72, 1.85) });
+  else realPlay(J, k, .13, { ts: clamp(sp / 3.2, .65, 1.7) });
+}
 function animateReal(p, dt) {
   // Strokes at (close to) real speed: as the ball comes the racket goes back with the clip's own backswing, timed
   // so it is loaded about 0.2 s of clip before contact and holds there; the forward swing then runs to the strike
@@ -1749,11 +1853,25 @@ function animateReal(p, dt) {
   const J = p.mesh.J, sp = Math.hypot(p.vx || 0, p.vz || 0), LOAD = .2, BACK = .55;
   restoreSplitRig(J.motion);
   restoreContactRig(J.contactRig);
+  restorePrepLayer(J.prepLayer);
   const clipFor = t => t === 'over' ? 'smash' : t === 'back' ? 'back' : 'fore';
   if (J.prepping && !(p.prep && !(p.swing > 0))) { const a = J.act[J.cur]; if (a) a.paused = false; J.prepping = false; }
+  const service = MOTION_LAYER && J.act.serve_procedural && p.visualServe && J.seenServe !== p.visualServe &&
+    S.simT >= p.visualServe.simT && S.simT - p.visualServe.simT < .12 ? p.visualServe : null;
+  if (service) {
+    J.seenServe = service; if (J.prepLayer) J.prepLayer.weight = 0;
+    const liveYaw = p.yaw != null ? p.yaw : p.mesh.g.rotation.y, recent = S.simT - service.simT < .040;
+    if (recent) { p.mesh.g.position.set(service.px, 0, service.pz); J.yawFx = service.yaw - liveYaw; p.mesh.g.rotation.y = service.yaw; }
+    realPlay(J, 'serve_procedural', 0, { restart: true, once: true, at: .4, ts: 1 });
+    for (const n in J.act) if (n !== 'serve_procedural') J.act[n].stop();
+    const a = J.act.serve_procedural; a.stopFading(); a.setEffectiveWeight(1); a.time = .4;
+    J.swingFor = .36; J.prevSwing = p.swing; J.mixer.update(0);
+    solveContactArm(J.contactRig, service, 0); return;
+  }
   const contact = p.visualHit && J.seenHit !== p.visualHit ? p.visualHit : null;
   if (contact) {
     J.seenHit = contact;
+    if (J.prepLayer) { J.prepLayer.weight = 0; J.prepLayer.kind = ''; }
     const kind = clipFor(contact.type), at = REAL_STRIKE[kind];
     // Synchronise to an actual collision, never to a cooldown (AI also uses
     // cooldown for deliberately missed returns). The new pose is sampled at
@@ -1778,36 +1896,50 @@ function animateReal(p, dt) {
     return;
   }
   if (p.swing > 0) {
-    const kind = p.swingType === 'serve'  ? 'fore' : clipFor(p.swingType), S0 = REAL_STRIKE[kind];
+    const kind = p.swingType === 'serve' ? (MOTION_LAYER && J.act.serve_procedural ? 'serve_procedural' : 'fore') : clipFor(p.swingType), S0 = kind === 'serve_procedural' ? .4 : REAL_STRIKE[kind];
     const fresh = !(J.prevSwing > 0) || p.swing > J.prevSwing + 1e-4 || J.cur !== kind;
     if (fresh) { const gs = typeof S !== 'undefined' && S.lvl && S.lvl.time ? S.lvl.time : 1;                // game time runs at S.lvl.time of real time
       const left = Math.max(.08, (p.swingType === 'serve' ? .2 * gs : (p.prepT != null && p.prepT < .4 ? p.prepT : p.swing - .15)) / gs);
       if (J.cur === kind && J.act[kind] && J.act[kind].isRunning() && J.act[kind].time < S0) { const a = J.act[kind]; a.paused = false; a.timeScale = clamp((S0 - a.time) / left, .8, 3); }
-      else { const from = S0 - (p.swingType === 'serve' ? .5 : .32); realPlay(J, kind, .06, { restart: true, once: true, at: Math.max(0, from), ts: clamp((S0 - Math.max(0, from)) / left, .8, 3) }); }
+      else { const from = Math.max(S0 - (kind === 'serve_procedural' ? .24 : p.swingType === 'serve' ? .5 : .32), J.prepLayer && J.prepLayer.kind === kind && J.prepLayer.weight > .3 ? Math.min(S0 - .04, J.prepLayer.time) : 0); realPlay(J, kind, .06, { restart: true, once: true, at: Math.max(0, from), ts: clamp((S0 - Math.max(0, from)) / left, .8, 3) }); }
       J.swingFor = .32; }
     const a = J.act[J.cur];
     if (a && p.swingType !== 'serve') { if (J.seenHit === p.visualHit && p.visualHit && p.swingType === p.visualHit.type && p.cool > 0) { /* follow-through */ }
       else if (a.time > S0 - .02) a.time = S0 - .02; }                     // not struck yet: hold just before contact
     if (a && a.time >= S0 - .01) a.timeScale = 1.05;                                         // follow-through at real speed
   } else if (J.swingFor > 0) { J.swingFor -= dt; const a = J.act[J.cur]; if (a && REAL_STRIKE[J.cur] != null && a.time >= REAL_STRIKE[J.cur] - .01) a.timeScale = 1.05;
-  } else if (p.prep && p.prepT != null && REAL_STRIKE[clipFor(p.prep)] != null) {       // reading the ball: take the racket back
+  } else if (MOTION_LAYER && p.prep && p.prepT != null && REAL_STRIKE[clipFor(p.prep)] != null) {
+    const kind = clipFor(p.prep), at = REAL_STRIKE[kind], L = J.prepLayer;
+    // Keep feet moving while smoothly loading the racket. Preserve the original
+    // stroke start/contact sequence when the actual swing begins.
+    if (L && L.kind !== kind) { L.kind = kind; L.time = Math.max(0, at - BACK); L.weight = 0; }
+    if (L) { L.time = Math.max(L.time, clamp(at - LOAD - Math.max(0, p.prepT - .15), Math.max(0, at - BACK), at - LOAD));
+      L.weight += (1 - L.weight) * (1 - Math.exp(-dt * 14)); }
+    playCourtGait(J, p, sp);
+  } else if (p.prep && p.prepT != null && REAL_STRIKE[clipFor(p.prep)] != null) {       // legacy full-body preparation for A/B
     const kind = clipFor(p.prep), S0 = REAL_STRIKE[kind], t = clamp(S0 - LOAD - Math.max(0, p.prepT - .15), Math.max(0, S0 - BACK), S0 - LOAD);
     if (J.cur !== kind || !J.prepping) { realPlay(J, kind, .12, { restart: true, once: true, at: Math.max(0, S0 - BACK), ts: 1 }); J.prepping = true; }
     const a = J.act[kind]; a.paused = true; a.time = Math.max(a.time, t);              // never runs backwards
   } else if (p.celebrate > 0) realPlay(J, p.celeType === 'win' ? 'cheer' : 'idle', .2);
+  else if (MOTION_LAYER) playCourtGait(J, p, sp);
   else if (sp > .6) {
     const gy = p.mesh.g.rotation.y, fwd = p.vx * Math.sin(gy) + p.vz * Math.cos(gy), lat = p.vx * Math.cos(gy) - p.vz * Math.sin(gy);
     if (Math.abs(lat) > Math.abs(fwd) * 1.15) realPlay(J, 'side', .15, { ts: clamp(sp / 3, .8, 1.8) });
     else realPlay(J, 'jog', .15, { ts: clamp(sp / 3.2, .7, 1.7) });
   } else realPlay(J, 'idle', .25);
   J.prevSwing = p.swing; J.mixer.update(dt);
+  if (MOTION_LAYER && J.prepLayer) {
+    const L = J.prepLayer, preparing = p.prep && p.prepT != null && !(p.swing > 0) && !(J.swingFor > 0) && !(p.celebrate > 0);
+    if (!preparing) L.weight = p.swing > 0 || J.swingFor > 0 ? 0 : L.weight * Math.exp(-dt * 16);
+    if (L.weight > .002) applyPrepLayer(L, L.kind, L.time, L.weight);
+  }
   applySplitRig(J.motion, p, sp, dt);
   { const k = p.prep ? (p.prep === 'over' ? 'smash' : p.prep) : null;                // ease the stance: towards the predicted contact height while preparing, back to standing after
     if (J.liftT > 0) J.liftT -= dt; else J.lift = (J.lift || 0) + ((k && p.cy ? clamp(p.cy - STRIKE_Y[k], -CROUCH_MAX, k === 'smash' ? .35 : .05) : 0) - (J.lift || 0)) * Math.min(1, dt * 6);
     J.yawFx = (J.yawFx || 0) * Math.max(0, 1 - dt * 4);
     applyStance(J.motion, J.lift || 0); }
   if (J.contactRig) {
-    if (J.cur !== 'fore' && J.cur !== 'back' && J.cur !== 'smash') J.contactRig.remaining = 0;
+    if (J.cur !== 'fore' && J.cur !== 'back' && J.cur !== 'smash' && J.cur !== 'serve_procedural') J.contactRig.remaining = 0;
     solveContactArm(J.contactRig, null, dt);
   }
 }
@@ -2764,6 +2896,8 @@ function doServe() {
   const T = Tplan * (1 + gn() * err * 1.5), tzE = tz + gn() * err * 12, txE = tx + gn() * err * 8;
   ball.vx = (txE - ball.x) / T; ball.vz = (tzE - ball.z) / T; ball.vy = (R - ball.y + .5 * G * T * T) / T;
   ball.spin = null; ball.spinUsed = true; reticle.visible = false; boxHL.visible=false; S.aimShow=0; S.lastKind = 'serve';
+  // Presentation snapshot only. The serve physics above is unchanged.
+  srv.visualServe = { x: ball.x, y: ball.y, z: ball.z, px: srv.x, pz: srv.z, yaw: team === 'P' ? Math.PI : 0, simT: S.simT };
   if (!(srv.swing > .04)) srv.swing = .32; srv.swingType = 'serve'; sfx('hit'); if (srv.human) buzz(22);
   S.phase = 'rally'; prompt(''); $('legend').classList.add('gone'); trailPts.length = 0; players.Player.target = null; startCrossover(); replan();
   { const kmh = Math.round(Math.hypot(ball.vx, ball.vy, ball.vz) * 3.6);              // serve speed, as simulated
@@ -2820,7 +2954,7 @@ function startMatch(ctx) {
   S.order = settings.start === 'serve' ? [ours[0], cpu[0], ours[1], cpu[1]] : [cpu[0], ours[0], cpu[1], ours[1]];
   // Reset every per-match transient so nothing from the previous match or the menu scene
   // carries over (needed for replayable matches and for fairness).
-  for (const p of Object.values(players)) Object.assign(p, { x: p.home[0], z: p.home[1], vx: 0, vz: 0, target: null, prep: null, cool: 0, swing: 0, cy: 0, visualHit: null, yaw: null, prepYaw: 0, swingType: 'fore', squeak: 0, run: 0, lunge: 0, lungeDir: 0, formZ: undefined, formFor: undefined });
+  for (const p of Object.values(players)) Object.assign(p, { x: p.home[0], z: p.home[1], vx: 0, vz: 0, target: null, prep: null, cool: 0, swing: 0, cy: 0, visualHit: null, visualServe: null, yaw: null, prepYaw: 0, swingType: 'fore', squeak: 0, run: 0, lunge: 0, lungeDir: 0, formZ: undefined, formFor: undefined });
   Object.assign(ball, { x: 0, y: 1, z: 5, vx: 0, vy: 0, vz: 0, out: false, spin: null, spinUsed: true });
   Object.assign(input, { mx: 0, mz: 0, swingT: 0, aim: { x: 0, power: 0, kind: 'auto' }, tap: false });
   S.rally = { active: false, lastHit: 'P', hitter: null, bounces: 0, serveState: 0, shots: 0 }; S.simT = 0; S.toss = null; S.prevShot = null; S.lastKind = null;
@@ -3244,9 +3378,10 @@ function draw(dt) {
   // When the current display frame contains a rally hit, show the ball and the
   // striking player at the same recorded instant once. The live simulation is
   // never paused or moved backwards; stale events after stalls are not replayed.
-  const hitter = S.phase === 'rally' && players[S.rally.hitter], hit = hitter && hitter.visualHit, rig = hitter && hitter.mesh && hitter.mesh.J;
-  const age = hit ? S.simT - hit.simT : Infinity;
-  const sampled = hit && rig && rig.real && rig.seenHit !== hit && age >= 0 && age < .040 &&
+  const hitter = S.phase === 'rally' && players[S.rally.hitter], rig = hitter && hitter.mesh && hitter.mesh.J;
+  const service = hitter && rig && rig.real && MOTION_LAYER && rig.act.serve_procedural && S.lastKind === 'serve' && S.rally.shots === 0 && hitter.visualServe;
+  const hit = service || (hitter && hitter.visualHit), age = hit ? S.simT - hit.simT : Infinity;
+  const sampled = hit && rig && rig.real && (service ? rig.seenServe !== hit : rig.seenHit !== hit) && age >= 0 && age < .040 &&
     Math.hypot(ball.x - hit.x, ball.y - hit.y, ball.z - hit.z) < .75 && !ball.out;
   const bx = sampled ? hit.x : ball.x, by = sampled ? hit.y : ball.y, bz = sampled ? hit.z : ball.z;
   ballMesh.position.set(bx, by, bz);
@@ -3530,7 +3665,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = 'fb7f785', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = 'e58e22a', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

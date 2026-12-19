@@ -1,11 +1,11 @@
 
 // ------------------------------------------------------------------ broadcast look: tone mapping, reflections, floodlight glow, glass hardware, court wear, crowd, ball effects
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .97;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .95;
 const envTex = (() => { try {
   const sky = canvasTex(256, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#22345a'); gr.addColorStop(.5, '#0a1222'); gr.addColorStop(1, '#173670');
     g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = '#fff6dc'; for (const x of [.12, .38, .62, .88]) g.fillRect(x * w - 7, h * .2, 14, 6); });
   sky.mapping = THREE.EquirectangularReflectionMapping; const pm = new THREE.PMREMGenerator(renderer); const t = pm.fromEquirectangular(sky).texture; pm.dispose(); return t; } catch (e) { return null; } })();
-if (envTex) { Object.assign(glassMat, { envMap: envTex, envMapIntensity: .7, metalness: .55, roughness: .04, opacity: .09 }); frameMat.envMap = envTex; frameMat.envMapIntensity = .8; glassMat.needsUpdate = frameMat.needsUpdate = true; }
+if (envTex) { for (const m of [glassMat,sideGlassMat]) { Object.assign(m, { envMap: envTex, envMapIntensity: .75, metalness: .36, roughness: .07 }); m.needsUpdate = true; } frameMat.envMap = envTex; frameMat.envMapIntensity = .72; frameMat.needsUpdate = true; }
 // glass hardware: top rails and steel clips at the panel joints
 { const rail = new THREE.MeshStandardMaterial({ color: 0x9aa6b8, roughness: .3, metalness: .9, envMap: envTex || null });
   const box = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), rail); m.position.set(x, y, z); scene.add(m); };
@@ -21,11 +21,12 @@ for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
 // crowd: tiered stands with fans that bounce, and stand up when a point is won
 const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1, frame: 0 };
 { const rows = 6, cols = 42, n = rows * cols * 2, dummy = new THREE.Object3D();
-  const step = new THREE.MeshStandardMaterial({ color: 0x141c2c, roughness: 1 });
+  const fasciaTex=canvasTex(128,128,(g,w,h)=>{const q=g.createLinearGradient(0,0,0,h);q.addColorStop(0,'#bfccdc');q.addColorStop(.1,'#78889d');q.addColorStop(1,'#414e64');g.fillStyle=q;g.fillRect(0,0,w,h);g.fillStyle='#d8e5f0';g.fillRect(0,0,w,2);});
+  const step = new THREE.MeshStandardMaterial({ color: 0x253346, map:fasciaTex, roughness: .92 });
   for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) { const s = new THREE.Mesh(new THREE.BoxGeometry(.34, .5 + r * .5, 26), step); s.position.set(sx * (RUNOFF_X + .55 + r * .32), (.5 + r * .5) / 2 - .1, 0); scene.add(s); }
   // Fans are flat painted figures (one textured quad each, turned to face the camera) instead of 3D capsules:
   // 1,000 triangles in one draw call instead of 175,000 in two, and they read as people, not bottles.
-  const CW = 64, CH = 96, COLS = 16, shirtsHex = ['#9d7255', '#854655', '#436b66', '#a09471', '#627a93', '#acb5c2', '#3b587a', '#655b76', '#4f796f', '#263548'];
+  const CW = 64, CH = 96, COLS = 16, shirtsHex = ['#9c7658', '#a44955', '#4c8584', '#b6a27e', '#6e8eac', '#b5c0ce', '#395579', '#716780', '#518a75', '#2e415a'];
   const skins = LOOK.skin, hairs = ['#1b1410', '#3b2414', '#6b4423', '#c9a46a', '#2a2a2a', '#8a8f99'];
   const nCells = shirtsHex.length * skins.length * 2, ROWS = Math.ceil(nCells / COLS);
   const atlas = canvasTex(CW * COLS, CH * ROWS, (g) => { g.clearRect(0, 0, CW * COLS, CH * ROWS); let cell = 0;
@@ -53,7 +54,7 @@ const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1
   const half = shirtsHex.length * skins.length; let i = 0;
   for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const x = sx * (RUNOFF_X + .55 + r * .32), y = .5 + r * .5 - .1, z = -12.3 + c * .6 + (Math.random() - .5) * .18, base = ((Math.random() * shirtsHex.length) | 0) * skins.length + ((Math.random() * skins.length) | 0);
-    CROWD.seeds.push({ x, y, z, ph: Math.random() * 6.3, sp: 2 + Math.random() * 2.5, fan: Math.random() < .35, base, up: 0, tint: .48 + .32 * Math.random() });
+    CROWD.seeds.push({ x, y, z, ph: Math.random() * 6.3, sp: 2 + Math.random() * 2.5, fan: Math.random() < .35, base, up: 0, tint: .57 + .30 * Math.random() });
     cellAttr.setX(i, base); fans.setColorAt(i, new THREE.Color().setScalar(CROWD.seeds[i].tint)); dummy.position.set(x, y, z); dummy.updateMatrix(); fans.setMatrixAt(i, dummy.matrix); i++; }
   scene.add(fans); Object.assign(CROWD, { fans, cellAttr, half, n, dummy }); }
 // ball: squash on the bounce, stretch at speed, a flash where it hits the glass

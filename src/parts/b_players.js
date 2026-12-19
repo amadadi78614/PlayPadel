@@ -206,6 +206,11 @@ function animatePlayer(p, dt) {
 // Loaded in the background; until they arrive, or if they fail, or on low graphics / "Classic" setting, the procedural players above are used.
 const REAL = { ready: false, failed: false, chars: {}, clips: {}, tried: false };
 const REAL_BODIES = ['remy', 'josh', 'sophie'];
+const realFabric=canvasTex(128,128,(g,w,h)=>{
+  g.fillStyle='#e8edf4';g.fillRect(0,0,w,h);
+  g.fillStyle='rgba(255,255,255,.15)';for(let x=0;x<w;x+=4)g.fillRect(x,0,1,h);
+  g.fillStyle='rgba(22,35,60,.075)';for(let y=0;y<h;y+=4)g.fillRect(0,y,w,1);
+},[3,3]);realFabric.userData.shared=true;
 const REAL_SHIRT = /^(Tops|Ch23_Suit|Ch22_Shirt)$/;          // the garment that carries the team colour
 const REAL_STRIKE = { fore: .90, back: 1.10, smash: .76 };    // measured racket-head position: in front, on the proper side / overhead
 // Rig clean-up at load: some exports prefix bones "mixamorig2:" / "mixamorig2Hips" (Sophie). The clips and the
@@ -217,19 +222,32 @@ function realWanted() { return settings.players !== 'classic' && typeof THREE.GL
 // Test-only motion trial: ?mocap=cmu swaps in clips retargeted from the CMU Graphics Lab Motion Capture Database
 // (free, commercial use allowed; tools/bvh2mixamo.py). Default: the CMU run (better stride and arm swing); the side-step
 // stays the original (the CMU one is a casual crossover, not a padel shuffle). ?mocap=off = original clips, ?mocap=cmu = both.
-const MOCAP_ALT = (() => { try { const m = new URLSearchParams(location.search).get('mocap') || ''; return m === 'off' ? [] : m === 'cmu' ? ['jog', 'side'] : m.startsWith('cmu-') ? [m.slice(4)] : ['jog']; } catch (e) { return []; } })();
+// The raw CMU jog crosses both ankles over the sagittal plane on all three rigs.
+// The offline aligned derivative retains CMU timing, stride height, depth and arms,
+// but corrects the knee/ankle lateral targets. ?mocap=raw is diagnostic only.
+const MOCAP_MODE = (() => { try { return new URLSearchParams(location.search).get('mocap') || ''; } catch (e) { return ''; } })();
+function motionAsset(n) {
+  if (n === 'jog' && MOCAP_MODE !== 'off' && !MOCAP_MODE.startsWith('cmu-side'))
+    return MOCAP_MODE === 'raw' ? 'a_jog_cmu' : 'a_jog_cmu_aligned';
+  if (n === 'side' && (MOCAP_MODE === 'cmu' || MOCAP_MODE === 'cmu-side')) return 'a_side_cmu';
+  return 'a_' + n;
+}
+const MOTION_LAYER = (() => { try { return new URLSearchParams(location.search).get('motion') !== 'off'; } catch (e) { return true; } })();
 function loadRealPlayers(done) {
   if (REAL.tried || !realWanted()) return; REAL.tried = true;
   const L = new THREE.GLTFLoader(), get = u => new Promise((res, rej) => L.load('models/' + u + '.glb', res, undefined, rej));
-  Promise.all([...REAL_BODIES.map(get), ...['idle', 'jog', 'side', 'fore', 'back', 'smash', 'win', 'cheer'].map(n => get('a_' + n + (MOCAP_ALT.includes(n) ? '_cmu' : '')))]).then(list => {
+  const normal = ['idle', 'jog', 'side', 'fore', 'back', 'smash', 'win', 'cheer'];
+  const extra = MOTION_LAYER ? ['shuffle_pos', 'shuffle_neg', 'backpedal', 'serve_procedural'] : [];
+  Promise.all([...REAL_BODIES.map(get), ...normal.map(n => get(motionAsset(n)).catch(e => { if (motionAsset(n) !== 'a_' + n) return get('a_' + n); throw e; })),
+    ...extra.map(n => get('a_' + n).catch(() => null))]).then(list => {
     REAL_BODIES.forEach((b, i) => { const g = list[i].scene; normaliseRig(g); g.updateMatrixWorld(true);
       let lo = 1e9, hi = -1e9; const v = new THREE.Vector3();
       g.traverse(o => { if (o.isSkinnedMesh) { o.skeleton.update(); const pos = o.geometry.attributes.position;
         for (let k = 0; k < pos.count; k += 5) { v.fromBufferAttribute(pos, k); o.boneTransform(k, v); v.applyMatrix4(o.matrixWorld); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); } } });
       markShared(g);                                                   // cloned players reuse these: never dispose them
       REAL.chars[b] = { scene: g, h: hi - lo, lo }; });
-    ['idle', 'jog', 'side', 'fore', 'back', 'smash', 'win', 'cheer'].forEach((n, i) => { const c = list[REAL_BODIES.length + i].animations[0];
-      c.tracks = c.tracks.filter(t => !/\.(position|scale)$/.test(t.name)); c.name = n; REAL.clips[n] = c; });   // rotations only: the game moves the player
+    [...normal, ...extra].forEach((n, i) => { const asset = list[REAL_BODIES.length + i], c = asset && asset.animations[0];
+      if (!c) return; c.tracks = c.tracks.filter(t => !/\.(position|scale)$/.test(t.name)); c.name = n; REAL.clips[n] = c; });   // rotations only: the game moves the player
     REAL.ready = true; done && done();
   }).catch(() => { REAL.failed = true; });
 }
@@ -245,7 +263,7 @@ function makeRealPlayer(look, num, marker, slot) {
   let hand = null;
   m.traverse(o => { if (o.isBone && o.name === 'mixamorigRightHand') hand = o;
     if (o.isMesh) { o.castShadow = dynShadows(); o.userData.caster = true; o.frustumCulled = false;
-      if (REAL_SHIRT.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: look.shirt, roughness: .8 }); } });
+      if (REAL_SHIRT.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: look.shirt, map:realFabric, roughness: .86 }); } });
   // racket in the right hand, sized in world metres whatever the skeleton's units
   const rk = new THREE.Group();
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(.018, .017, .13, 8), mat('#1b1b1b', .5)); grip.position.y = -.01; rk.add(grip);
@@ -263,6 +281,7 @@ function makeRealPlayer(look, num, marker, slot) {
   // Give the realistic rig a short, original split-step rather than ignoring it.
   J.motion = makeSplitRig(g, m);
   J.contactRig = makeContactRig(g, m, rk);
+  J.prepLayer = makePrepLayer(m);
   realPlay(J, 'idle', 0);
   return { g, J, lefty };
 }
@@ -410,6 +429,59 @@ function solveContactArm(M, contact, dt) {
   M.matrix.decompose(M.a, M.foot.quaternion, M.b); M.foot.quaternion.normalize();
   M.applied = true;
 }
+// Upper-body preparation layer. Sample the actual authored stroke tracks instead
+// of pausing the entire body at a backswing pose while the simulation walks it.
+// All buffers/interpolants are created with the rig, never per-frame. Only the
+// spine, shoulders, arms and hands receive this layer, never hips or feet.
+function makePrepLayer(model) {
+  const bones = {}; model.traverse(o => { if (o.isBone) bones[o.name] = o; });
+  const clips = {}, entries = [], map = new Map();
+  for (const n of ['fore', 'back', 'smash']) {
+    const clip = REAL.clips[n]; if (!clip) continue;
+    clips[n] = clip.tracks.filter(t => /^(mixamorig(?:Spine\d*|Neck|Head|(?:Left|Right)(?:Shoulder|Arm|ForeArm|Hand.*)))\.quaternion$/.test(t.name)).flatMap(t => {
+      const bone = bones[t.name.slice(0, -11)]; if (!bone) return [];
+      let entry = map.get(bone); if (!entry) { entry = { bone, saved: new THREE.Quaternion() }; map.set(bone, entry); entries.push(entry); }
+      return [{ entry, interp: t.createInterpolant(new Float32Array(4)) }];
+    });
+  }
+  return { clips, entries, active: false, kind: '', time: 0, weight: 0, q: new THREE.Quaternion() };
+}
+function restorePrepLayer(L) {
+  if (!L || !L.active) return;
+  for (const e of L.entries) e.bone.quaternion.copy(e.saved);
+  L.active = false;
+}
+function applyPrepLayer(L, kind, time, weight) {
+  if (!L || !L.clips[kind] || weight < .002) return;
+  for (const e of L.entries) e.saved.copy(e.bone.quaternion);
+  for (const t of L.clips[kind]) { L.q.fromArray(t.interp.evaluate(time)).normalize(); t.entry.bone.quaternion.slerp(L.q, weight).normalize(); }
+  L.active = true;
+}
+function gaitFor(J, p, sp) {
+  // Schmitt trigger between run and shuffle: avoid resetting clips at diagonals.
+  const gy = p.mesh.g.rotation.y, fwd = p.vx * Math.sin(gy) + p.vz * Math.cos(gy), lat = p.vx * Math.cos(gy) - p.vz * Math.sin(gy);
+  const moving = sp > (J.gaitMoving ? .36 : .62);
+  J.gaitMoving = moving;
+  if (!moving) return 'idle';
+  const lateral = Math.abs(lat) > Math.abs(fwd) * (J.gait === 'side' || (J.gait || '').startsWith('shuffle_') ? .85 : 1.22);
+  if (lateral) {
+    const shuffle = lat * (p.mesh.lefty ? -1 : 1) >= 0 ? 'shuffle_pos' : 'shuffle_neg';
+    J.gait = MOCAP_MODE !== 'cmu' && MOCAP_MODE !== 'cmu-side' && J.act[shuffle] ? shuffle : 'side';
+  } else J.gait = fwd < -.2 && J.act.backpedal ? 'backpedal' : 'jog';
+  return J.gait;
+}
+function playCourtGait(J, p, sp) {
+  const k = gaitFor(J, p, sp);
+  if (k === 'idle') realPlay(J, k, .22, { ts: 1 });
+  else if (k.startsWith('shuffle_') || k === 'backpedal') {
+    const prior = J.act[J.cur], opts = { ts: clamp(sp / (k === 'backpedal' ? 1.25 : 1.35), .55, 2.7) };
+    // Preserve step phase during directional reversals; crossfade instead of restarting.
+    if (J.cur !== k && prior && (J.cur.startsWith('shuffle_') || J.cur === 'backpedal'))
+      opts.at = (prior.time / prior.getClip().duration % 1) * J.act[k].getClip().duration;
+    realPlay(J, k, .13, opts);
+  } else if (k === 'side') realPlay(J, k, .12, { ts: clamp(sp / 2.5, .72, 1.85) });
+  else realPlay(J, k, .13, { ts: clamp(sp / 3.2, .65, 1.7) });
+}
 function animateReal(p, dt) {
   // Strokes at (close to) real speed: as the ball comes the racket goes back with the clip's own backswing, timed
   // so it is loaded about 0.2 s of clip before contact and holds there; the forward swing then runs to the strike
@@ -418,11 +490,25 @@ function animateReal(p, dt) {
   const J = p.mesh.J, sp = Math.hypot(p.vx || 0, p.vz || 0), LOAD = .2, BACK = .55;
   restoreSplitRig(J.motion);
   restoreContactRig(J.contactRig);
+  restorePrepLayer(J.prepLayer);
   const clipFor = t => t === 'over' ? 'smash' : t === 'back' ? 'back' : 'fore';
   if (J.prepping && !(p.prep && !(p.swing > 0))) { const a = J.act[J.cur]; if (a) a.paused = false; J.prepping = false; }
+  const service = MOTION_LAYER && J.act.serve_procedural && p.visualServe && J.seenServe !== p.visualServe &&
+    S.simT >= p.visualServe.simT && S.simT - p.visualServe.simT < .12 ? p.visualServe : null;
+  if (service) {
+    J.seenServe = service; if (J.prepLayer) J.prepLayer.weight = 0;
+    const liveYaw = p.yaw != null ? p.yaw : p.mesh.g.rotation.y, recent = S.simT - service.simT < .040;
+    if (recent) { p.mesh.g.position.set(service.px, 0, service.pz); J.yawFx = service.yaw - liveYaw; p.mesh.g.rotation.y = service.yaw; }
+    realPlay(J, 'serve_procedural', 0, { restart: true, once: true, at: .4, ts: 1 });
+    for (const n in J.act) if (n !== 'serve_procedural') J.act[n].stop();
+    const a = J.act.serve_procedural; a.stopFading(); a.setEffectiveWeight(1); a.time = .4;
+    J.swingFor = .36; J.prevSwing = p.swing; J.mixer.update(0);
+    solveContactArm(J.contactRig, service, 0); return;
+  }
   const contact = p.visualHit && J.seenHit !== p.visualHit ? p.visualHit : null;
   if (contact) {
     J.seenHit = contact;
+    if (J.prepLayer) { J.prepLayer.weight = 0; J.prepLayer.kind = ''; }
     const kind = clipFor(contact.type), at = REAL_STRIKE[kind];
     // Synchronise to an actual collision, never to a cooldown (AI also uses
     // cooldown for deliberately missed returns). The new pose is sampled at
@@ -447,36 +533,50 @@ function animateReal(p, dt) {
     return;
   }
   if (p.swing > 0) {
-    const kind = p.swingType === 'serve'  ? 'fore' : clipFor(p.swingType), S0 = REAL_STRIKE[kind];
+    const kind = p.swingType === 'serve' ? (MOTION_LAYER && J.act.serve_procedural ? 'serve_procedural' : 'fore') : clipFor(p.swingType), S0 = kind === 'serve_procedural' ? .4 : REAL_STRIKE[kind];
     const fresh = !(J.prevSwing > 0) || p.swing > J.prevSwing + 1e-4 || J.cur !== kind;
     if (fresh) { const gs = typeof S !== 'undefined' && S.lvl && S.lvl.time ? S.lvl.time : 1;                // game time runs at S.lvl.time of real time
       const left = Math.max(.08, (p.swingType === 'serve' ? .2 * gs : (p.prepT != null && p.prepT < .4 ? p.prepT : p.swing - .15)) / gs);
       if (J.cur === kind && J.act[kind] && J.act[kind].isRunning() && J.act[kind].time < S0) { const a = J.act[kind]; a.paused = false; a.timeScale = clamp((S0 - a.time) / left, .8, 3); }
-      else { const from = S0 - (p.swingType === 'serve' ? .5 : .32); realPlay(J, kind, .06, { restart: true, once: true, at: Math.max(0, from), ts: clamp((S0 - Math.max(0, from)) / left, .8, 3) }); }
+      else { const from = Math.max(S0 - (kind === 'serve_procedural' ? .24 : p.swingType === 'serve' ? .5 : .32), J.prepLayer && J.prepLayer.kind === kind && J.prepLayer.weight > .3 ? Math.min(S0 - .04, J.prepLayer.time) : 0); realPlay(J, kind, .06, { restart: true, once: true, at: Math.max(0, from), ts: clamp((S0 - Math.max(0, from)) / left, .8, 3) }); }
       J.swingFor = .32; }
     const a = J.act[J.cur];
     if (a && p.swingType !== 'serve') { if (J.seenHit === p.visualHit && p.visualHit && p.swingType === p.visualHit.type && p.cool > 0) { /* follow-through */ }
       else if (a.time > S0 - .02) a.time = S0 - .02; }                     // not struck yet: hold just before contact
     if (a && a.time >= S0 - .01) a.timeScale = 1.05;                                         // follow-through at real speed
   } else if (J.swingFor > 0) { J.swingFor -= dt; const a = J.act[J.cur]; if (a && REAL_STRIKE[J.cur] != null && a.time >= REAL_STRIKE[J.cur] - .01) a.timeScale = 1.05;
-  } else if (p.prep && p.prepT != null && REAL_STRIKE[clipFor(p.prep)] != null) {       // reading the ball: take the racket back
+  } else if (MOTION_LAYER && p.prep && p.prepT != null && REAL_STRIKE[clipFor(p.prep)] != null) {
+    const kind = clipFor(p.prep), at = REAL_STRIKE[kind], L = J.prepLayer;
+    // Keep feet moving while smoothly loading the racket. Preserve the original
+    // stroke start/contact sequence when the actual swing begins.
+    if (L && L.kind !== kind) { L.kind = kind; L.time = Math.max(0, at - BACK); L.weight = 0; }
+    if (L) { L.time = Math.max(L.time, clamp(at - LOAD - Math.max(0, p.prepT - .15), Math.max(0, at - BACK), at - LOAD));
+      L.weight += (1 - L.weight) * (1 - Math.exp(-dt * 14)); }
+    playCourtGait(J, p, sp);
+  } else if (p.prep && p.prepT != null && REAL_STRIKE[clipFor(p.prep)] != null) {       // legacy full-body preparation for A/B
     const kind = clipFor(p.prep), S0 = REAL_STRIKE[kind], t = clamp(S0 - LOAD - Math.max(0, p.prepT - .15), Math.max(0, S0 - BACK), S0 - LOAD);
     if (J.cur !== kind || !J.prepping) { realPlay(J, kind, .12, { restart: true, once: true, at: Math.max(0, S0 - BACK), ts: 1 }); J.prepping = true; }
     const a = J.act[kind]; a.paused = true; a.time = Math.max(a.time, t);              // never runs backwards
   } else if (p.celebrate > 0) realPlay(J, p.celeType === 'win' ? 'cheer' : 'idle', .2);
+  else if (MOTION_LAYER) playCourtGait(J, p, sp);
   else if (sp > .6) {
     const gy = p.mesh.g.rotation.y, fwd = p.vx * Math.sin(gy) + p.vz * Math.cos(gy), lat = p.vx * Math.cos(gy) - p.vz * Math.sin(gy);
     if (Math.abs(lat) > Math.abs(fwd) * 1.15) realPlay(J, 'side', .15, { ts: clamp(sp / 3, .8, 1.8) });
     else realPlay(J, 'jog', .15, { ts: clamp(sp / 3.2, .7, 1.7) });
   } else realPlay(J, 'idle', .25);
   J.prevSwing = p.swing; J.mixer.update(dt);
+  if (MOTION_LAYER && J.prepLayer) {
+    const L = J.prepLayer, preparing = p.prep && p.prepT != null && !(p.swing > 0) && !(J.swingFor > 0) && !(p.celebrate > 0);
+    if (!preparing) L.weight = p.swing > 0 || J.swingFor > 0 ? 0 : L.weight * Math.exp(-dt * 16);
+    if (L.weight > .002) applyPrepLayer(L, L.kind, L.time, L.weight);
+  }
   applySplitRig(J.motion, p, sp, dt);
   { const k = p.prep ? (p.prep === 'over' ? 'smash' : p.prep) : null;                // ease the stance: towards the predicted contact height while preparing, back to standing after
     if (J.liftT > 0) J.liftT -= dt; else J.lift = (J.lift || 0) + ((k && p.cy ? clamp(p.cy - STRIKE_Y[k], -CROUCH_MAX, k === 'smash' ? .35 : .05) : 0) - (J.lift || 0)) * Math.min(1, dt * 6);
     J.yawFx = (J.yawFx || 0) * Math.max(0, 1 - dt * 4);
     applyStance(J.motion, J.lift || 0); }
   if (J.contactRig) {
-    if (J.cur !== 'fore' && J.cur !== 'back' && J.cur !== 'smash') J.contactRig.remaining = 0;
+    if (J.cur !== 'fore' && J.cur !== 'back' && J.cur !== 'smash' && J.cur !== 'serve_procedural') J.contactRig.remaining = 0;
     solveContactArm(J.contactRig, null, dt);
   }
 }

@@ -950,6 +950,8 @@ function doServe() {
   const T = Tplan * (1 + gn() * err * 1.5), tzE = tz + gn() * err * 12, txE = tx + gn() * err * 8;
   ball.vx = (txE - ball.x) / T; ball.vz = (tzE - ball.z) / T; ball.vy = (R - ball.y + .5 * G * T * T) / T;
   ball.spin = null; ball.spinUsed = true; reticle.visible = false; boxHL.visible=false; S.aimShow=0; S.lastKind = 'serve';
+  // Presentation snapshot only. The serve physics above is unchanged.
+  srv.visualServe = { x: ball.x, y: ball.y, z: ball.z, px: srv.x, pz: srv.z, yaw: team === 'P' ? Math.PI : 0, simT: S.simT };
   if (!(srv.swing > .04)) srv.swing = .32; srv.swingType = 'serve'; sfx('hit'); if (srv.human) buzz(22);
   S.phase = 'rally'; prompt(''); $('legend').classList.add('gone'); trailPts.length = 0; players.Player.target = null; startCrossover(); replan();
   { const kmh = Math.round(Math.hypot(ball.vx, ball.vy, ball.vz) * 3.6);              // serve speed, as simulated
@@ -1006,7 +1008,7 @@ function startMatch(ctx) {
   S.order = settings.start === 'serve' ? [ours[0], cpu[0], ours[1], cpu[1]] : [cpu[0], ours[0], cpu[1], ours[1]];
   // Reset every per-match transient so nothing from the previous match or the menu scene
   // carries over (needed for replayable matches and for fairness).
-  for (const p of Object.values(players)) Object.assign(p, { x: p.home[0], z: p.home[1], vx: 0, vz: 0, target: null, prep: null, cool: 0, swing: 0, cy: 0, visualHit: null, yaw: null, prepYaw: 0, swingType: 'fore', squeak: 0, run: 0, lunge: 0, lungeDir: 0, formZ: undefined, formFor: undefined });
+  for (const p of Object.values(players)) Object.assign(p, { x: p.home[0], z: p.home[1], vx: 0, vz: 0, target: null, prep: null, cool: 0, swing: 0, cy: 0, visualHit: null, visualServe: null, yaw: null, prepYaw: 0, swingType: 'fore', squeak: 0, run: 0, lunge: 0, lungeDir: 0, formZ: undefined, formFor: undefined });
   Object.assign(ball, { x: 0, y: 1, z: 5, vx: 0, vy: 0, vz: 0, out: false, spin: null, spinUsed: true });
   Object.assign(input, { mx: 0, mz: 0, swingT: 0, aim: { x: 0, power: 0, kind: 'auto' }, tap: false });
   S.rally = { active: false, lastHit: 'P', hitter: null, bounces: 0, serveState: 0, shots: 0 }; S.simT = 0; S.toss = null; S.prevShot = null; S.lastKind = null;
@@ -1430,9 +1432,10 @@ function draw(dt) {
   // When the current display frame contains a rally hit, show the ball and the
   // striking player at the same recorded instant once. The live simulation is
   // never paused or moved backwards; stale events after stalls are not replayed.
-  const hitter = S.phase === 'rally' && players[S.rally.hitter], hit = hitter && hitter.visualHit, rig = hitter && hitter.mesh && hitter.mesh.J;
-  const age = hit ? S.simT - hit.simT : Infinity;
-  const sampled = hit && rig && rig.real && rig.seenHit !== hit && age >= 0 && age < .040 &&
+  const hitter = S.phase === 'rally' && players[S.rally.hitter], rig = hitter && hitter.mesh && hitter.mesh.J;
+  const service = hitter && rig && rig.real && MOTION_LAYER && rig.act.serve_procedural && S.lastKind === 'serve' && S.rally.shots === 0 && hitter.visualServe;
+  const hit = service || (hitter && hitter.visualHit), age = hit ? S.simT - hit.simT : Infinity;
+  const sampled = hit && rig && rig.real && (service ? rig.seenServe !== hit : rig.seenHit !== hit) && age >= 0 && age < .040 &&
     Math.hypot(ball.x - hit.x, ball.y - hit.y, ball.z - hit.z) < .75 && !ball.out;
   const bx = sampled ? hit.x : ball.x, by = sampled ? hit.y : ball.y, bz = sampled ? hit.z : ball.z;
   ballMesh.position.set(bx, by, bz);

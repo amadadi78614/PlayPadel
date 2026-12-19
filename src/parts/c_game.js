@@ -1318,19 +1318,19 @@ function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0)
   outPos.copy(outLook).addScaledVector(CAM_BACK, distance + .3);
   return fov;
 }
+const CAMC = { l: { y: 6.6, z: 14.4, fz: .12, lz: 0.2, fx: .14, bx: .06, fov: 56 }, p: { y: 12.2, z: 18.6, fz: .1, lz: 1.2, fx: .08, bx: .04, fov: 62 } };
 function setCamera(snap) {
   let fov;
   if (S.phase === 'menu') {
     const t = performance.now() / 9000; camPos.set(Math.sin(t) * 13, 5.5, Math.cos(t) * 13);
     camLook.set(0, .8, 0); fov = innerHeight > innerWidth ? 66 : 48;
   } else if (settings.cam === 'behind') {
-    // The player's camera (as in the live game): low, right behind you, following you. Restored after testers found
-    // the whole-court framing too far out in landscape and too tight in portrait.
+    // Centred broadcast-style camera (owner's choice, after comparing with London Padel Club): high and central behind
+    // your baseline so the whole court width fills the screen; it only drifts gently with you and the ball.
     const portrait = innerHeight > innerWidth, P = players.Player, inPlay = S.phase === 'rally' || S.phase === 'humanServe' || S.phase === 'serveWait';
-    const px = inPlay ? P.x : 0, pz = inPlay ? clamp(P.z, 2, 10) : 8, lx = S.phase === 'rally' ? px * .45 + ball.x * .25 : px * .4;
-    if (portrait) { const lxp = px * .6 + (S.phase === 'rally' ? ball.x * .15 : 0); camPos.set(px, 6.6, pz + 7.6); camLook.set(lxp, 0, pz - 5); }
-    else { camPos.set(px * .8 + .6, 4.0, pz + 6.0); camLook.set(lx + .3, -.2, pz - 9); }
-    fov = portrait ? 76 : 62;
+    const C = CAMC[portrait ? 'p' : 'l'], px = inPlay ? P.x : 0, bx = S.phase === 'rally' ? ball.x : 0, pz = inPlay ? clamp(P.z, 2, 10) : 8;
+    camPos.set(px * C.fx + bx * C.bx, C.y, C.z + (pz - 8) * C.fz); camLook.set(px * C.fx * .6 + bx * C.bx, 0, C.lz);
+    fov = C.fov;
   } else {
     fov = courtCamera(camPos, camLook, camera.aspect, settings.cam,
       S.phase === 'rally' ? ball.y : 0, ball.x, ball.z);

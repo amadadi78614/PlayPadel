@@ -3343,19 +3343,19 @@ function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0)
   outPos.copy(outLook).addScaledVector(CAM_BACK, distance + .3);
   return fov;
 }
+const CAMC = { l: { y: 6.6, z: 14.4, fz: .12, lz: 0.2, fx: .14, bx: .06, fov: 56 }, p: { y: 12.2, z: 18.6, fz: .1, lz: 1.2, fx: .08, bx: .04, fov: 62 } };
 function setCamera(snap) {
   let fov;
   if (S.phase === 'menu') {
     const t = performance.now() / 9000; camPos.set(Math.sin(t) * 13, 5.5, Math.cos(t) * 13);
     camLook.set(0, .8, 0); fov = innerHeight > innerWidth ? 66 : 48;
   } else if (settings.cam === 'behind') {
-    // The player's camera (as in the live game): low, right behind you, following you. Restored after testers found
-    // the whole-court framing too far out in landscape and too tight in portrait.
+    // Centred broadcast-style camera (owner's choice, after comparing with London Padel Club): high and central behind
+    // your baseline so the whole court width fills the screen; it only drifts gently with you and the ball.
     const portrait = innerHeight > innerWidth, P = players.Player, inPlay = S.phase === 'rally' || S.phase === 'humanServe' || S.phase === 'serveWait';
-    const px = inPlay ? P.x : 0, pz = inPlay ? clamp(P.z, 2, 10) : 8, lx = S.phase === 'rally' ? px * .45 + ball.x * .25 : px * .4;
-    if (portrait) { const lxp = px * .6 + (S.phase === 'rally' ? ball.x * .15 : 0); camPos.set(px, 6.6, pz + 7.6); camLook.set(lxp, 0, pz - 5); }
-    else { camPos.set(px * .8 + .6, 4.0, pz + 6.0); camLook.set(lx + .3, -.2, pz - 9); }
-    fov = portrait ? 76 : 62;
+    const C = CAMC[portrait ? 'p' : 'l'], px = inPlay ? P.x : 0, bx = S.phase === 'rally' ? ball.x : 0, pz = inPlay ? clamp(P.z, 2, 10) : 8;
+    camPos.set(px * C.fx + bx * C.bx, C.y, C.z + (pz - 8) * C.fz); camLook.set(px * C.fx * .6 + bx * C.bx, 0, C.lz);
+    fov = C.fov;
   } else {
     fov = courtCamera(camPos, camLook, camera.aspect, settings.cam,
       S.phase === 'rally' ? ball.y : 0, ball.x, ball.z);
@@ -3752,7 +3752,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '31f9765', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '108b345', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -4226,7 +4226,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && inM
 initPreview(); goHome(); requestAnimationFrame(frame); initCloud(); renderOnlineBits(); onlineInit();
 
 // test hook (state + fast-forward for automated checks)
-window.__padel = { gfx: { COURT_COLOURS, setCourtColour, court, apron, scene, renderer, glassMat, sideGlassMat, nearGlassMat, lineMat, hemi, sun }, FORM, receiverName, placeForServe, ownerOf: t => { const r = ownerOf(t, PLAN_PTS && PLAN_PTS[0]); return r; }, planOwner: () => ({ ...PLAN_OWNER }), contactFit: (p, x, y, z) => ({ ...contactFit(p, x, y, z, {}) }), CONTACT_TOL, forceShot: (k, kind) => { S.forceKind = kind; shot(k, null); }, camera, startDrill, D: () => D, S, ball, players, get career() { return career; }, settings, input, awardPoint, scoreText, makeOpp, showToss, startMatch, enterTier,
+window.__padel = { CAMC, gfx: { COURT_COLOURS, setCourtColour, court, apron, scene, renderer, glassMat, sideGlassMat, nearGlassMat, lineMat, hemi, sun }, FORM, receiverName, placeForServe, ownerOf: t => { const r = ownerOf(t, PLAN_PTS && PLAN_PTS[0]); return r; }, planOwner: () => ({ ...PLAN_OWNER }), contactFit: (p, x, y, z) => ({ ...contactFit(p, x, y, z, {}) }), CONTACT_TOL, forceShot: (k, kind) => { S.forceKind = kind; shot(k, null); }, camera, startDrill, D: () => D, S, ball, players, get career() { return career; }, settings, input, awardPoint, scoreText, makeOpp, showToss, startMatch, enterTier,
   advance(sec, cb) { for (let t = 0; t < sec; t += 1 / 60) { if (cb) cb(); update(1 / 60, 1 / 60); } },
   // drives the real per-frame path (stepFrame), unlike advance(), at a chosen frame rate
   frames(sec, fps, cb) { const d = 1 / (fps || 60); for (let t = 0; t < sec; t += d) { if (cb && cb() === false) break; stepFrame(d); } },

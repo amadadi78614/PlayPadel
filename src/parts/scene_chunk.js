@@ -109,15 +109,15 @@ renderer.outputEncoding = THREE.sRGBEncoding;
 stageEl.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x070d1a);
-scene.fog = new THREE.Fog(0x070d1a, 78, 132); // long-lens match camera must not fog the playing area
+scene.fog = new THREE.FogExp2(0x070d1a, 0.0042); // subtle arena depth (Gemini); ~3% at 40 m, so the court stays clear
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
 
-scene.add(new THREE.HemisphereLight(0xc1dcff, 0x111b2b, 0.58));
-const sun = new THREE.DirectionalLight(0xfff2df, 1.36);
+scene.add(new THREE.HemisphereLight(0xc9e2ff, 0x101a2a, 0.64));
+const sun = new THREE.DirectionalLight(0xfff1dc, 1.44);
 // High arena floodlights instead of a low harsh sun: short shadows preserve ball/feet clarity.
-sun.position.set(-3, 20, 2); sun.castShadow = true; sun.shadow.normalBias = .018; sun.shadow.bias = -.00015;
+sun.position.set(-4.5, 21, 3.5); sun.castShadow = true; sun.shadow.normalBias = .018; sun.shadow.bias = -.00015;
 sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
-Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 13, bottom: -13, near: 1, far: 40 });
+Object.assign(sun.shadow.camera, { left: -10.5, right: 10.5, top: 13.5, bottom: -13.5, near: 2, far: 44 });
 scene.add(sun);
 
 function canvasTex(w, h, draw, repeat) {
@@ -186,15 +186,15 @@ const glassTex = canvasTex(128,256,(g,w,h)=>{
   g.fillStyle='rgba(217,240,255,.82)';g.fillRect(0,0,1,h);g.fillRect(w-1,0,1,h);g.fillRect(0,0,w,2);
   g.fillStyle='rgba(215,239,255,.40)';g.fillRect(8,0,2,h);
 },[4,1]);
-const glassMat = new THREE.MeshStandardMaterial({ color: 0xc1e7ff, map:glassTex, transparent: true, opacity: .24, roughness: .10, metalness: .15, side: THREE.DoubleSide, depthWrite: false });
+const glassMat = new THREE.MeshStandardMaterial({ color: 0xc7eaff, map:glassTex, transparent: true, opacity: .26, roughness: .09, metalness: .18, side: THREE.DoubleSide, depthWrite: false });
 glassMat.forceSinglePass=true;
 const sideGlassTex=glassTex.clone();sideGlassTex.repeat.set(2,1);sideGlassTex.needsUpdate=true;
 const sideGlassMat=glassMat.clone();sideGlassMat.map=sideGlassTex;sideGlassMat.forceSinglePass=true;
-const meshTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(30,40,55,.85)'; g.lineWidth = 3;
+const meshTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(24,34,48,.88)'; g.lineWidth = 3;
   g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.moveTo(w, 0); g.lineTo(0, h); g.stroke(); }, [1, 1]);
 function meshMaterial(rx, ry) { const t = meshTex.clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
   return new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false }); }
-const frameMat = new THREE.MeshStandardMaterial({ color: 0x121d2e, roughness: .48, metalness: .56 });
+const frameMat = new THREE.MeshStandardMaterial({ color: 0x0e1726, roughness: .42, metalness: .64 });
 function panel(w, h, mat, x, y, z, ry) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m; }
 function post(x, z, h) { const p = new THREE.Mesh(new THREE.BoxGeometry(.08, h, .08), frameMat); p.position.set(x, h / 2, z); p.castShadow = true; scene.add(p); }
 for (const s of [-1, 1]) {
@@ -236,7 +236,8 @@ for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(
 // floodlights + stands
 for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(.08, .1, 8, 8), frameMat); pole.position.set(sx * 7.5, 4, sz * 11.5); scene.add(pole);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(1.2, .5, .25), new THREE.MeshBasicMaterial({ color: 0xfff1cf })); head.position.set(sx * 7.2, 8, sz * 11.3); head.lookAt(0, 0, 0); scene.add(head);
+  const bezel = new THREE.Mesh(new THREE.BoxGeometry(1.32, .62, .18), frameMat); bezel.position.set(sx * 7.24, 8, sz * 11.34); bezel.lookAt(0, 0, 0); scene.add(bezel);   // floodlight housing (Gemini)
+  const head = new THREE.Mesh(new THREE.BoxGeometry(1.2, .5, .25), new THREE.MeshBasicMaterial({ color: 0xfff4d8, toneMapped: false })); head.position.set(sx * 7.2, 8, sz * 11.3); head.lookAt(0, 0, 0); scene.add(head);
 }
 // Dark stadium fascia behind the instanced audience. Do not render a second
 // brightly coloured, painted crowd behind the actual fan sprites.

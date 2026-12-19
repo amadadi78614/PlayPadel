@@ -1,11 +1,11 @@
 
 // ------------------------------------------------------------------ broadcast look: tone mapping, reflections, floodlight glow, glass hardware, court wear, crowd, ball effects
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .95;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.02;
 const envTex = (() => { try {
-  const sky = canvasTex(256, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#22345a'); gr.addColorStop(.5, '#0a1222'); gr.addColorStop(1, '#173670');
-    g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = '#fff6dc'; for (const x of [.12, .38, .62, .88]) g.fillRect(x * w - 7, h * .2, 14, 6); });
+  const sky = canvasTex(256, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#29406e'); gr.addColorStop(.5, '#0b1426'); gr.addColorStop(1, '#1a3c7a');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = '#fff7e2'; for (const x of [.12, .38, .62, .88]) g.fillRect(x * w - 8, h * .19, 16, 8); });
   sky.mapping = THREE.EquirectangularReflectionMapping; const pm = new THREE.PMREMGenerator(renderer); const t = pm.fromEquirectangular(sky).texture; pm.dispose(); return t; } catch (e) { return null; } })();
-if (envTex) { for (const m of [glassMat,sideGlassMat]) { Object.assign(m, { envMap: envTex, envMapIntensity: .75, metalness: .36, roughness: .07 }); m.needsUpdate = true; } frameMat.envMap = envTex; frameMat.envMapIntensity = .72; frameMat.needsUpdate = true; }
+if (envTex) { for (const m of [glassMat,sideGlassMat]) { Object.assign(m, { envMap: envTex, envMapIntensity: .92, metalness: .38, roughness: .065 }); m.needsUpdate = true; } frameMat.envMap = envTex; frameMat.envMapIntensity = .85; frameMat.needsUpdate = true; }
 // glass hardware: top rails and steel clips at the panel joints
 { const rail = new THREE.MeshStandardMaterial({ color: 0x9aa6b8, roughness: .3, metalness: .9, envMap: envTex || null });
   const box = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), rail); m.position.set(x, y, z); scene.add(m); };
@@ -55,7 +55,8 @@ const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1
   for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const x = sx * (RUNOFF_X + .55 + r * .32), y = .5 + r * .5 - .1, z = -12.3 + c * .6 + (Math.random() - .5) * .18, base = ((Math.random() * shirtsHex.length) | 0) * skins.length + ((Math.random() * skins.length) | 0);
     CROWD.seeds.push({ x, y, z, ph: Math.random() * 6.3, sp: 2 + Math.random() * 2.5, fan: Math.random() < .35, base, up: 0, tint: .57 + .30 * Math.random() });
-    cellAttr.setX(i, base); fans.setColorAt(i, new THREE.Color().setScalar(CROWD.seeds[i].tint)); dummy.position.set(x, y, z); dummy.updateMatrix(); fans.setMatrixAt(i, dummy.matrix); i++; }
+    const rowShade = .78 + (r / Math.max(1, rows - 1)) * .28;   // back rows a touch brighter: depth in the stands (Gemini)
+    cellAttr.setX(i, base); fans.setColorAt(i, new THREE.Color().setScalar(CROWD.seeds[i].tint * rowShade)); dummy.position.set(x, y, z); dummy.updateMatrix(); fans.setMatrixAt(i, dummy.matrix); i++; }
   scene.add(fans); Object.assign(CROWD, { fans, cellAttr, half, n, dummy }); }
 // ball: squash on the bounce, stretch at speed, a flash where it hits the glass
 const FX = { squash: 0, flashes: [] };

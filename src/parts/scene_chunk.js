@@ -236,7 +236,6 @@ for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(
 // floodlights + stands
 for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(.08, .1, 8, 8), frameMat); pole.position.set(sx * 7.5, 4, sz * 11.5); scene.add(pole);
-  const bezel = new THREE.Mesh(new THREE.BoxGeometry(1.32, .62, .18), frameMat); bezel.position.set(sx * 7.24, 8, sz * 11.34); bezel.lookAt(0, 0, 0); scene.add(bezel);   // floodlight housing (Gemini)
   const head = new THREE.Mesh(new THREE.BoxGeometry(1.2, .5, .25), new THREE.MeshBasicMaterial({ color: 0xfff4d8, toneMapped: false })); head.position.set(sx * 7.2, 8, sz * 11.3); head.lookAt(0, 0, 0); scene.add(head);
 }
 // Dark stadium fascia behind the instanced audience. Do not render a second

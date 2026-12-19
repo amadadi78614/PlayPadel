@@ -89,6 +89,28 @@ $('fbSend').addEventListener('click', async () => {
   catch (e) { $('fbMsg').textContent = 'Could not send. Check your internet connection and try again.'; }
   $('fbSend').disabled = false;
 });
+// Star rating after every game. Kept on this device; on the live site it also goes to the developer with the
+// feedback (rating + a one-line game summary). On a test build nothing is sent: "Share my ratings" lets the
+// player pass them on themselves (WhatsApp, SMS...) when they choose to.
+let rateDone = false;
+function rateList() { try { return JSON.parse(store.get('ratings', '[]')) || []; } catch (e) { return []; } }
+function resetRate() { rateDone = false; $('resRateLbl').textContent = 'Rate this game'; $('resStars').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false')); $('resShare').hidden = online.on || !rateList().length; }
+$('resStars').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return; const v = +b.dataset.v;
+  $('resStars').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.v <= v)));
+  const game = [$('resEyebrow').textContent, $('resTitle').textContent, $('resSub').textContent].filter(Boolean).join(' · ').slice(0, 300);
+  const list = rateList(), entry = { at: (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'))(new Date()), stars: v, game, ver: APP_VERSION };
+  if (rateDone) list.pop(); list.push(entry); while (list.length > 60) list.shift(); store.set('ratings', JSON.stringify(list));
+  $('resRateLbl').textContent = 'Thanks! ' + '★'.repeat(v); $('resShare').hidden = online.on;
+  if (online.on && online.id && !rateDone) { try { await sb('/rest/v1/rpc/game_feedback_send', { p_id: online.id, p_secret: online.secret, p_rating: v, p_message: 'Post-game rating · ' + game, p_platform: PLATFORM, p_version: APP_VERSION, p_device: (navigator.userAgent || '').slice(0, 200) }); } catch (err) {} }
+  rateDone = true;
+});
+$('resShare').addEventListener('click', async () => {
+  const list = rateList(), avg = list.reduce((a, r) => a + r.stars, 0) / Math.max(1, list.length);
+  const text = 'PlayPadel test ratings (' + list.length + ' games, average ' + avg.toFixed(1) + '/5)\n' + list.slice(-15).map(r => r.at + ' ' + '★'.repeat(r.stars) + ' ' + r.game).join('\n');
+  try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { return; }
+  open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+});
 function renderOnlineBits() {
   document.querySelectorAll('.online-only').forEach(el => { el.hidden = !online.on; });
   const el = $('saveState'); if (el && online.on) el.textContent = online.id ? (online.synced === false ? 'Saved on this phone · cloud sync pending' : 'Saved to the cloud · ranked online') : 'Saved on this phone';

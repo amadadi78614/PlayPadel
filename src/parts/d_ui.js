@@ -86,6 +86,7 @@ function gainXp(xp) { addWeekXp(xp); career.xp += xp; let ups = 0;
 // ------------------------------------------------------------------ screens
 const SCREENS = ['home', 'challenges', 'champs', 'bracketView', 'player', 'partners', 'quick', 'toss', 'pause', 'result', 'training', 'leaders', 'settings', 'feedback'];
 function showScreen(id) {
+  if (id === 'result' && typeof resetRate === 'function') resetRate();
   SCREENS.forEach(s => { $(s).hidden = s !== id; });
   if (id) { S.phase = 'menu'; S.paused = false; $('hud').hidden = true; if (id !== 'pause') crowd(false); }
   document.querySelectorAll('.coins').forEach(el => { if (el.id !== 'homeCoins' && el.id !== 'chalStars') el.textContent = career.coins; });

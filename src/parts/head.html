@@ -237,6 +237,8 @@ button { font-family: inherit; }
 @media (pointer: coarse) { body.stick #legend { display: grid; } body.stick #swing, body.stick .shotbtn { display: none !important; } body.stick #joy:not(.active) { opacity: 0; } body.stick #joy span { display: none; } }
 body.stick #joy.active { display: grid !important; opacity: .85; }
 .stars button { font-size: 22px; padding: 4px 10px; color: var(--muted); }
+.rateRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; margin: 4px 0 10px; }
+.rateRow .sub { margin: 0; }
 .stars button[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: var(--night); }
 @media (prefers-reduced-motion: reduce) { #prompt { animation: none; } #call { transition: none; } }
 /* console controls: left stick, four hold-to-charge shot buttons */

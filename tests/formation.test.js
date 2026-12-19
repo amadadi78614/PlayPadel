@@ -16,7 +16,7 @@ const { chromium, devices } = require('playwright');
       if (process.env.ONLY && !`${dev} ${side} ${form}${exposed ? ' exposed' : ''}`.includes(process.env.ONLY)) continue;
       const r = await p.evaluate(([side, form, exposed]) => { const P = __padel, S = P.S, pl = P.players, o = { serves: 0, rcvWrong: 0, boxWrong: 0, ausServerNotT: 0, ausMateOffPref: 0, crossNeeded: 0, crossDone: 0, crossCancelled: 0,
           minGap: 9, maxStep: 0, faults: 0, secondWrong: 0, scoreBad: 0, exposedBalls: 0, exposedPlayed: 0, exposedBothSwung: 0, points: 0 };
-        P.settings.side = side; P.settings.auto = '1'; P.FORM.P = form; P.FORM.C = form;
+        P.settings.side = side; P.settings.auto = '1'; P.FORM.P = null; P.FORM.C = form; P.settings.formation = form === 'australian' ? 'australian' : 'standard';   // our team: the real user setting through FORM.pick
         P.startMatch({ mode: 'quick', partner: P.career.partner, games: 3, opp: P.makeOpp([.5, .55]), label: '', seed: side.length * 7 + form.length + (exposed ? 100 : 0) }); P.setAuto(true);
         let prev = null, serveInfo = null, sw = -1, lastFaults = 0, lastSrv = null, lastSX = null, injected = false, hitters = null;
         for (let f = 0; f < 60 * 420 && S.phase !== 'done' && o.serves < 40; f++) {
@@ -52,7 +52,7 @@ const { chromium, devices } = require('playwright');
       console.log(key.padEnd(30), JSON.stringify(r)); }
     // you steer yourself (footwork help off): your partner takes whichever side you are not on
     const man = await p.evaluate(() => { const P = __padel, S = P.S, me = P.players.Player, mate = P.players.Partner, res = [];
-      for (const stay of [true, false]) { P.settings.auto = '0'; P.FORM.P = 'normal';
+      for (const stay of [true, false]) { P.settings.auto = '0'; P.FORM.P = null; P.settings.formation = 'standard';
         P.startMatch({ mode: 'quick', partner: P.career.partner, games: 3, opp: P.makeOpp([.5, .55]), label: '', seed: 5 }); P.setAuto(false);
         let guard = 0; while (!(S.phase === 'serveWait' && S.server === 'Player') && guard++ < 60 * 200) { if (S.phase === 'serveWait' && S.server !== 'Player') P.input.tap = true; P.stepFrame(1 / 60); if (S.phase === 'rally') { S.rally.active = false; S.phase = 'between'; S.wait = .1; S.pP++; } }
         P.input.tap = true; for (let f = 0; f < 120 && S.phase !== 'rally'; f++) P.stepFrame(1 / 60);

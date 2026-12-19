@@ -7,6 +7,8 @@ const DRILLS = [
     desc: 'Ten serves, alternating right and left box. Land on the orange target: T, body or wide. 3 points on target, 2 close, 1 in the box.' },
   { id: 'glass', name: 'Back-glass defence', start: [-.6, 6.6], zone: 6.5,
     desc: 'Fast balls into your back corner. Let them bounce and come off the glass, then return deep: 3 points off the glass into the deep zone.' },
+  { id: 'contrapared', name: 'Hit your own back glass', start: [-.6, 7.1], zone: 0,
+    desc: 'Contrapared rescue: a ball has bounced past you towards the back glass. Press G or Hit back glass before it reaches the glass, and rebound it over the net.' },
   { id: 'bandeja', name: 'Bandeja', start: [-.8, 5.3], zone: 6.5,
     desc: 'Lobs over your head. Hit the high ball for a bandeja (aim wide for a víbora) into the deep zone: 3 points.' },
   { id: 'smash', name: 'Smash', start: [-.6, 3.2], zone: 5,
@@ -78,15 +80,15 @@ function nextBall() {
   resetBallFX();
   if (D.id === 'basics') return tutNext();
   if (D.ball >= BALLS) { S.phase = 'over'; S.wait = 1.2; prompt(''); target.visible = false; return; }
-  D.ball++; D.glassHit = false; drillBoard(); input.tap = false;
+  D.ball++; D.glassHit = false; D.ownGlass=false; drillBoard(); input.tap = false; input.contraT=0; input.swingT=0;
   if (D.id === 'serve') {
     S.server = 'Player'; S.serveX = D.ball % 2 ? 1 : -1; S.faults = 0;
     const kind = ['T', 'body', 'wide'][(D.ball - 1) % 3], ax = { T: .55, body: 2.5, wide: 4.3 }[kind];
     D.target = { x: -S.serveX * ax, z: -5.9, kind }; target.scale.setScalar(1); target.position.set(D.target.x, .01, D.target.z); target.visible = true;
     placeForServe(); S.phase = 'serveWait';
-    prompt('Aim at the ' + kind + ' target · ' + (mobile ? (stick() ? 'tap to bounce, swipe up (left/right aims)' : pro() ? 'steer the target, hold and release SERVE' : 'tap swing') : 'space'));
+    S.serveStart=performance.now();prompt('Aim at the '+kind+' marker · '+serveHelp());
   } else {
-    players.Player.target = DRILL[D.id].start.slice(); S.phase = 'feed'; S.wait = 1.0; prompt('');
+    players.Player.target = DRILL[D.id].start.slice(); S.phase = 'feed'; S.wait = 1.0; prompt(D.id==='contrapared'?'Get ready · press G or Hit back glass before the ball reaches it':'');
   }
 }
 function tutNext() {
@@ -107,7 +109,12 @@ function tutNext() {
 function launchFeed() {
   Object.assign(ball, { x: rand(-1.5, 1.5), y: 1.0, z: -8.3, out: false, spin: null, spinUsed: true });
   Object.assign(S.rally, { active: true, lastHit: 'C', hitter: 'Machine', bounces: 0, serveState: 0, shots: 0 });
-  if (D.id === 'basics') { const t = tutStep().id;                     // gentle, predictable balls to the forehand side
+  if (D.id==='contrapared') {
+    // Staged rescue after the first bounce; alternate forehand and backhand feeds.
+    const p=players.Player, hand=p.mesh?.lefty?-1:1;
+    Object.assign(ball,{x:p.x+(D.ball%2?-.55:.55)*hand,y:1.15,z:Math.max(7.55,p.z+.8),vx:0,vy:.2,vz:3.1});
+    S.rally.bounces=1; S.rally.bounceT=S.simT-.14;
+  } else if (D.id === 'basics') { const t = tutStep().id;                     // gentle, predictable balls to the forehand side
     if (t === 'glass') launchTo(rand(-2.2, -.4), rand(7.6, 8.4), 1.0); else launchTo(rand(-1.6, -.2), rand(5.6, 6.6), 1.25); }
   else if (D.id === 'glass') launchTo(rand(-3.2, 3.2), rand(7.5, 8.6), rand(.95, 1.12));
   else if (D.id === 'bandeja') launchTo(rand(-3, 3), rand(7.2, 8.3), rand(1.7, 1.95));
@@ -160,12 +167,14 @@ function drillRules(evs) {
       continue;
     }
     // your return
+    if (D.id==='contrapared' && e.t==='wall' && e.axis==='z' && e.kind==='glass' && side==='P') D.ownGlass=true;
     if (e.t === 'net' || (e.t === 'floor' && side === 'P')) { endBall(0, 'Into the net'); continue; }
     if (e.t === 'wall' && side === 'C') { endBall(0, 'Out · hit the ' + (e.kind === 'glass' ? 'glass' : 'fence') + ' first'); continue; }
     if (e.t === 'out') { endBall(0, 'Out'); continue; }
     if (e.t === 'floor' && side === 'C') {
       const deep = Math.abs(ball.z) >= D.zone, k = S.lastKind;
-      if (D.id === 'glass') endBall(D.glassHit ? (deep ? 3 : 2) : 1, D.glassHit ? (deep ? 'Off the glass, deep!' : 'Off the glass') : 'Returned · let it reach the glass');
+      if (D.id==='contrapared') endBall(k==='contrapared'&&D.ownGlass?3:1,k==='contrapared'&&D.ownGlass?'Contrapared · off your glass and in!':'In · try hitting your own glass');
+      else if (D.id === 'glass') endBall(D.glassHit ? (deep ? 3 : 2) : 1, D.glassHit ? (deep ? 'Off the glass, deep!' : 'Off the glass') : 'Returned · let it reach the glass');
       else if (D.id === 'bandeja') endBall(k === 'bandeja' || k === 'vibora' ? (deep ? 3 : 2) : 1, k === 'bandeja' || k === 'vibora' ? (deep ? SHOT_NAMES[k] + ' into the zone!' : SHOT_NAMES[k] + ' · short') : 'In · try a bandeja');
       else endBall(k === 'kick' ? 3 : k === 'smash' ? (deep ? 2 : 1) : 1, k === 'kick' ? 'Por cuatro!' : k === 'smash' ? (deep ? 'Smash into the zone' : 'Smash · short') : 'In · smash it');
     }

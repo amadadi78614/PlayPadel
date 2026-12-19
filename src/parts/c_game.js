@@ -14,7 +14,7 @@ const S = {
   pP: 0, pC: 0, gP: 0, gC: 0, tie: false, serverIdx: 0, server: 'Player', serveX: 1, faults: 0, games: 3,
   rally: { active: false, lastHit: 'P', hitter: null, bounces: 0, serveState: 0, shots: 0 },
   wait: 0, callT: 0, outcome: null, matchWinner: null, paused: false,
-  stats: null, order: ['Player', 'CPU Right', 'Partner', 'CPU Left'], serveAim: { x: 0, z: -5 }, lastKind: 'drive', ctx: null,
+  stats: null, order: ['Player', 'CPU Right', 'Partner', 'CPU Left'], serveAim: { x: 0, z: -5 }, servePreset: null, lastKind: 'drive', ctx: null,
   simT: 0, slowmo: 0, hitstop: 0, shake: 0, hc: null, humanAims: [],
 };
 const newStats = () => ({ winners: 0, errors: 0, aces: 0, longest: 0, yourShots: 0, smashes: 0, bandejas: 0, drops: 0, viboras: 0, chiquitas: 0, ptsWon: 0, ptsLost: 0,
@@ -53,7 +53,7 @@ function configureAI(ctx) {
 // ------------------------------------------------------------------ ball physics (pure)
 function glassE(b) { return b.spin === 'slice' || b.spin === 'drop' ? .5 : b.spin === 'vibora' ? .55 : b.spin === 'kick' ? .9 : .7; }
 function stepBall(b, dt, evs) {
-  const pz = b.z;
+  const px = b.x, pz = b.z, py = b.y;
   b.vy -= G * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
   if (pz * b.z <= 0 && pz !== b.z && Math.abs(b.x) <= COURT_X + .1) {
     if (b.y < NET_H) { b.z = Math.sign(pz) * .06; b.vz *= -.18; b.vx *= .3; b.vy = Math.min(b.vy, 0); evs && evs.push({ t: 'net' }); }
@@ -68,13 +68,29 @@ function stepBall(b, dt, evs) {
       b.spinUsed = true; }
     b.vy = imp * e; b.vx *= h; b.vz *= h; if (b.vy < .35) b.vy = 0; evs && evs.push({ t: 'floor', imp }); } }
   if (!b.out) {
-    if (Math.abs(b.x) > COURT_X - R && Math.abs(b.z) < COURT_Z) {
-      if (b.y < SIDE_H) { const glass = Math.abs(b.z) > SIDE_GLASS_Z, imp = Math.abs(b.vx); b.x = Math.sign(b.x) * (COURT_X - R);
-        b.vx *= glass ? -glassE(b) : -.3; if (!glass) { b.vz *= .6; b.vy *= .6; b.vz += rand(-.6, .6); } else { b.vz *= .92; }
-        evs && evs.push({ t: 'wall', kind: glass ? 'glass' : 'mesh', axis: 'x', imp, x: b.x, y: b.y, z: b.z });
-      } else if (Math.abs(b.x) > COURT_X + .2) { b.out = true; evs && evs.push({ t: 'out' }); }
+    // Sweep the side-plane crossing, including an outside return.
+    const lim = COURT_X - R, wasOutside = Math.abs(px) > lim, isOutside = Math.abs(b.x) > lim;
+    if (wasOutside !== isOutside && Math.abs(b.z) < COURT_Z) {
+      const xx = Math.sign(isOutside ? b.x : px) * lim;
+      const t = clamp((xx-px)/(b.x-px),0,1), z = pz+(b.z-pz)*t, y = py+(b.y-py)*t;
+      const open = gateBall(z,y) || y >= SIDE_H + R;
+      if (open) {
+        if (isOutside) {
+          if (OUTSIDE_PLAY) evs && evs.push({t:'sideExit',kind:gateBall(z,y)?'door':'side'});
+          else { b.out=true; evs && evs.push({t:'out'}); }
+        }
+      } else if (isOutside) {
+        const glass = Math.abs(z) > SIDE_GLASS_Z, imp = Math.abs(b.vx); b.x = xx;
+        b.vx *= glass ? -glassE(b) : -.3; if (!glass) { b.vz *= .6; b.vy *= .6; b.vz += rand(-.6, .6); } else b.vz *= .92;
+        evs && evs.push({t:'wall',kind:glass?'glass':'mesh',axis:'x',imp,x:b.x,y:b.y,z:b.z});
+      } else {
+        b.out=true; evs && evs.push({t:'out',kind:'exteriorWall'});
+      }
     }
-    if (Math.abs(b.z) > COURT_Z - R && Math.abs(b.x) < COURT_X) {
+    if (Math.abs(b.x) > RUNOFF_X - R || (Math.abs(b.x)>lim && Math.abs(b.z)>COURT_Z)) {
+      b.out=true; evs && evs.push({t:'out',kind:'exteriorLimit'});
+    }
+    if (!b.out && Math.abs(b.z) > COURT_Z - R && Math.abs(b.x) < COURT_X) {
       if (b.y < BACK_H) { const glass = b.y < BACK_GLASS_H, imp = Math.abs(b.vz); b.z = Math.sign(b.z) * (COURT_Z - R);
         b.vz *= glass ? -glassE(b) : -.3; if (!glass) { b.vx += rand(-.6, .6); b.vy *= .5; }
         evs && evs.push({ t: 'wall', kind: glass ? 'glass' : 'mesh', axis: 'z', imp, x: b.x, y: b.y, z: b.z });
@@ -101,7 +117,11 @@ function launchTo(tx, tz, T, netErr) {
     const vx = (tx - from.x) / T, vz = (tz - from.z) / T, vy = (R - from.y + .5 * G * T * T) / T;
     const tn = vz !== 0 ? -from.z / vz : -1;
     const yn = tn > 0 && tn < T ? from.y + vy * tn - .5 * G * tn * tn : 9;
-    if (yn > NET_H + .22 || i === 7) { ball.vx = vx; ball.vy = vy; ball.vz = vz; break; }
+    const sideT = Math.abs(from.x) > COURT_X && vx !== 0 ? (Math.sign(from.x)*(COURT_X-R)-from.x)/vx : -1;
+    const sideY = sideT>0 && sideT<T ? from.y+vy*sideT-.5*G*sideT*sideT : 9;
+    const sideZ = sideT>0 && sideT<T ? from.z+vz*sideT : 0;
+    const clearSide = sideT<0 || sideY>SIDE_H+.15 || gateBall(sideZ,sideY);
+    if ((yn > NET_H + .22 && clearSide) || i === 7) { ball.vx = vx; ball.vy = vy; ball.vz = vz; break; }
     T *= 1.12;
   }
   if (netErr) ball.vy *= .45;
@@ -121,6 +141,7 @@ function swingTypeFor(p) {
 const isSuperKind = k => k === 'superdrive' || k === 'supersmash';
 function shot(who, aim) {
   const p = players[who], team = p.team, dir = team === 'P' ? -1 : 1;
+  if (OUTSIDE_PLAY && Math.abs(ball.x)>COURT_X) prompt('');
   S.prevShot = { who: S.rally.hitter, kind: S.lastKind };          // the shot before this one (forced errors)
   if (who === 'Partner') S.stats.partnerShots++; if (who === 'Player') S.rally.youHit = true;
   S.rally.hits = S.rally.hits || {}; S.rally.hits[who] = (S.rally.hits[who] || 0) + 1;
@@ -263,14 +284,14 @@ function endRally(winner, reason, isFault) {
   const r = S.rally; if (!r.active) return; r.active = false;
   if (GS.mode === 'move') { stopSteer(); GS.mode = 'done'; }
   if (++DIAG.rallies === 3 || DIAG.rallies === 10) diagSend('auto after ' + DIAG.rallies + ' points');
-  S.outcome = { winner, reason, fault: !!isFault }; S.phase = 'after'; S.wait = .9; ring.visible = false; boxHL.visible = false;
+  input.contraT=0; input.swingT=0; S.outcome = { winner, reason, fault: !!isFault }; S.phase = 'after'; S.wait = .9; ring.visible = false; boxHL.visible = false;
 }
 const pointOther = reason => endRally(other(S.rally.lastHit), reason);
 const pointLast = reason => endRally(S.rally.lastHit, reason);
 const serveAware = (fr, pr) => (S.rally.serveState > 0 ? endRally(null, fr, true) : pointOther(pr));
-function inBox(b) { return b.x * S.serveX < 0 && Math.abs(b.z) <= SVC_Z + .02 && Math.abs(b.x) <= COURT_X; }
+function inBox(b) { return b.x * S.serveX <= .025 && Math.abs(b.z) <= SVC_Z + .025 && Math.abs(b.x) <= COURT_X; } // 5 cm service lines are in
 function rules(evs) {
-  if (S.mode === 'drill') return drillRules(evs);
+  if (S.mode === 'drill') return drillRules(evs.some(e=>e.t==='sideExit')?evs.map(e=>e.t==='sideExit'?{t:'out'}:e):evs);
   const r = S.rally;
   for (const e of evs) {
     if (e.t === 'floor') sfx('bounce', clamp(e.imp / 8, .2, 1));
@@ -282,6 +303,11 @@ function rules(evs) {
       if (r.bounces > 0) pointLast(S.lastKind === 'kick' ? 'Smash por cuatro!' : 'It bounced back over the net');
       else if (e.t === 'net') serveAware('Fault · serve in the net', 'Into the net');
     } else if (e.t === 'floor') {
+      if (Math.abs(ball.x)>COURT_X || Math.abs(ball.z)>COURT_Z) {
+        if (r.bounces>=1) pointLast('Out of court · double bounce');
+        else serveAware('Fault · serve out','Out · first bounce outside');
+        continue;
+      }
       if (side === r.lastHit) serveAware('Fault · serve did not clear the net', r.netTouch ? 'Into the net' : 'Didn\'t reach the net');
       else { r.bounces++; r.bounceT = S.simT;
         if (r.serveState === 1) { if (inBox(ball)) r.serveState = 2; else { endRally(null, 'Fault · outside the service box', true); continue; } }
@@ -289,6 +315,10 @@ function rules(evs) {
     } else if (e.t === 'wall') {
       if (r.bounces === 0 && side !== r.lastHit) serveAware('Fault · serve hit the ' + (e.kind === 'glass' ? 'glass' : 'fence') + ' first', 'Out · hit the ' + (e.kind === 'glass' ? 'glass' : 'fence') + ' before bouncing');
       else if (r.serveState === 2 && e.kind === 'mesh') endRally(null, 'Fault · serve hit the fence', true);
+    } else if (e.t === 'sideExit') {
+      if (r.bounces>=1 && side!==r.lastHit) {
+        if (side==='P') prompt('Run through the side entrance to save it!');
+      } else serveAware('Fault · serve out','Out · left the enclosure before bouncing');
     } else if (e.t === 'out') {
       if (r.bounces >= 1 && side !== r.lastHit) pointLast(r.serveState === 2 ? 'Ace! Out of the court' : /kick|smash/.test(S.lastKind) ? 'Smash por tres!' : 'Out of the court · winner');
       else serveAware('Fault · serve out', 'Out');
@@ -317,7 +347,16 @@ function canHit(who) {
   if (isServeReturn() && who !== receiverName()) return false;
   return offFloor();
 }
+function contactPathClear(p,b) {
+  const a=Math.abs(p.x), c=Math.abs(b.x);
+  if ((a>COURT_X)===(c>COURT_X)) return true;
+  const side=Math.sign(c>COURT_X?b.x:p.x), dx=b.x-p.x;
+  if (Math.abs(dx)<1e-6) return false;
+  const t=clamp((side*COURT_X-p.x)/dx,0,1);
+  return gateBall(p.z+(b.z-p.z)*t,1.25+(b.y-1.25)*t) || 1.25+(b.y-1.25)*t>SIDE_H+R;
+}
 function inReach(p, reach) {
+  if (!contactPathClear(p,ball)) return false;
   if (!(ball.y < maxContactY(p.z)) || overPast(p, ball.z, ball.y)) return false;
   const nominal = p.human ? reachNow() : p.ai ? p.ai.reach : reach, tol = CONTACT_TOL + Math.max(0, reach / nominal - 1) * 1.5;   // callers asking a looser question pass a larger reach
   let f = contactFit(p, ball.x, ball.y, ball.z, FIT);
@@ -386,20 +425,21 @@ function contactFit(p, bx, by, bz, out, arcs = CONTACT_ARC, onlyType = null) {
 // Contrapared: the ball has gone past you towards your own back glass. Turned to face that glass you can still
 // meet it and hit it into the glass so it rebounds over the net. Same contact model, body turned round.
 function contraFit(p, out) {
+  if (!contactPathClear(p,ball)) return null;
   const s = p.team === 'P' ? 1 : -1;
   if (!(ball.vz * s > 0 && (ball.z - p.z) * s > .2 && Math.abs(ball.z) > 7.4 && ball.y > .35 && ball.y < 2.1 && sideOf(ball.z) === p.team)) return null;
   const y0 = p.yaw; p.yaw = (s > 0 ? Math.PI : 0) + Math.PI; const f = contactFit(p, ball.x, ball.y, ball.z, out || FIT_B); p.yaw = y0;   // facing the own glass
   return f.type !== 'over' && f.res <= CONTACT_TOL ? f : null;
 }
 // Where the body should stand for the racket (stroke `type`, no extra turn) to meet a ball at (cx, cy, cz).
-function bodyTargetFor(p, cx, cz, type) {
-  const A = CONTACT_ARC[type][type === 'over' ? 2 : type === 'back' ? 2 : 3], mir = p.mesh && p.mesh.lefty ? -1 : 1, yaw = p.team === 'P' ? Math.PI : 0;
+function bodyTargetFor(p, cx, cz, type, reverse=false) {
+  const A = CONTACT_ARC[type][type === 'over' ? 2 : type === 'back' ? 2 : 3], mir = p.mesh && p.mesh.lefty ? -1 : 1, yaw = (p.team === 'P' ? Math.PI : 0)+(reverse?Math.PI:0);
   const ox = A[1] * mir * Math.cos(yaw) + A[3] * Math.sin(yaw), oz = -A[1] * mir * Math.sin(yaw) + A[3] * Math.cos(yaw);
   return [cx - ox, cz - oz];
 }
-function strokeTarget(p, cx, cy, cz) {        // the nearer of the forehand and backhand stance (forehand preferred by 0.3 m)
-  if (cy > 1.75) return bodyTargetFor(p, cx, cz, 'over');
-  const f = bodyTargetFor(p, cx, cz, 'fore'), b = bodyTargetFor(p, cx, cz, 'back');
+function strokeTarget(p, cx, cy, cz, reverse=false) {        // the nearer of the forehand and backhand stance (forehand preferred by 0.3 m)
+  if (cy > 1.75) return bodyTargetFor(p, cx, cz, 'over',reverse);
+  const f = bodyTargetFor(p, cx, cz, 'fore',reverse), b = bodyTargetFor(p, cx, cz, 'back',reverse);
   return Math.hypot(f[0] - p.x, f[1] - p.z) - .3 <= Math.hypot(b[0] - p.x, b[1] - p.z) ? f : b;
 }
 
@@ -461,7 +501,30 @@ function prompt(t) { const el = $('prompt'); if (!t) { el.hidden = true; return;
 // ------------------------------------------------------------------ input
 const input = { mx: 0, mz: 0, swingT: 0, aim: { x: 0, power: 0, kind: 'auto' }, tap: false, keys: new Set(), joyId: null, joy0: null, swId: null, sw0: null };
 const inMatch = () => !['menu', 'done'].includes(S.phase);
+function contraAvailable() {
+  const r=S.rally,p=players.Player;
+  return S.phase==='rally' && r.active && !S.paused && r.lastHit==='C' &&
+    (!isServeReturn() || receiverName()==='Player') && Math.abs(ball.x)<COURT_X &&
+    ball.z>5.3 && ball.vz>0 && (ball.z>p.z-.6) && Math.abs(ball.x-p.x)<3.1;
+}
+function requestContra() {
+  if (!contraAvailable()) return false;
+  input.contraT=1.5; input.swingT=1.5; input.quality='good'; input.aim={x:0,power:.45,kind:'contra'};
+  S.rally.swings=(S.rally.swings||0)+1; S.rally.lastInput=S.simT; replan();
+  const el=$('shotTag'); el.textContent='Back-glass shot queued · meet it before the glass'; el.style.color='var(--ball)'; el.classList.add('show');
+  clearTimeout(shotTag.t); shotTag.t=setTimeout(()=>el.classList.remove('show'),850);
+  return true;
+}
+$('btnContra').addEventListener('click',()=>{audio();requestContra();});
+let lastContraVisible=false,lastContraQueued=false;
+function refreshContra() {
+  const visible=contraAvailable(), queued=input.contraT>0 && visible;
+  if(visible===lastContraVisible && queued===lastContraQueued) return;
+  lastContraVisible=visible;lastContraQueued=queued;
+  const b=$('btnContra');b.hidden=!visible;b.textContent=queued?'Back glass queued':mobile?'Hit back glass':'Hit back glass · G';b.setAttribute('aria-pressed',String(queued));
+}
 function swingStart() {
+  if(input.contraT>0){input.contraT=0;input.swingT=0;}
   input.tap = true; $('swing').classList.add('hot'); if (S.phase === 'rally') { S.rally.swings = (S.rally.swings || 0) + 1; S.rally.lastInput = S.simT; }
   if (S.phase !== 'rally') { input.swingT = .45; return; }
   const P = players.Player; if (input.swingT > 0 || P.swing > .2) return;      // already mid-swing
@@ -478,6 +541,9 @@ function swingStart() {
 }
 addEventListener('error', e => { const el = $('errBox'); if (!el) return; el.hidden = false; el.textContent = 'Game error: ' + (e.message || e) + (e.lineno ? ' @' + e.lineno : '') + ' · screenshot this for support'; });
 const stick = () => settings.controls === 'stick';
+// Assisted mobile play uses the same gesture grammar across the whole court.
+// Manual footwork retains the existing left-hand stick.
+const assistedSwipe = () => mobile && stick() && !!S.lvl?.auto;
 const returnAssist = () => settings.assist === '1' && S.phase === 'rally' && S.rally.serveState > 0 && S.rally.lastHit !== 'P';   // returning serve: assist steps you in
 const pro = () => settings.controls === 'pro';
 // Console controls: left thumb = run + aim, right = DRIVE / LOB / DROP / SMASH. Hold to build power, release as the ring closes.
@@ -532,12 +598,15 @@ function aimFromFlick(dx, dy, ms) {
   return a;
 }
 // swipe trail so you can see your stroke
-const fx = { pts: [] };
-function fxAdd(x, y) { fx.pts.push([x, y, performance.now()]); if (fx.pts.length > 40) fx.pts.shift(); }
+const fx = { pts: [], drawn: false };
+function fxAdd(x, y) { if (assistedSwipe()) return; fx.pts.push([x, y, performance.now()]); if (fx.pts.length > 40) fx.pts.shift(); }
 function fxDraw() {
-  const c = $('swipeFx'); if (!c) return; const now = performance.now(); fx.pts = fx.pts.filter(p => now - p[2] < 320);
+  const c = $('swipeFx'); if (!c) return;
+  if (assistedSwipe()) { fx.pts.length = 0; if (fx.drawn) c.getContext('2d').clearRect(0, 0, c.width, c.height); fx.drawn = false; return; }
+  if (!fx.pts.length && !fx.drawn) return;
+  const now = performance.now(); fx.pts = fx.pts.filter(p => now - p[2] < 320);
   const dpr = Math.min(devicePixelRatio || 1, 2); if (c.width !== innerWidth * dpr) { c.width = innerWidth * dpr; c.height = innerHeight * dpr; }
-  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, innerWidth, innerHeight); if (fx.pts.length < 2) return;
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, innerWidth, innerHeight); fx.drawn = fx.pts.length >= 2; if (!fx.drawn) return;
   g.lineCap = 'round'; g.lineJoin = 'round';
   for (let i = 1; i < fx.pts.length; i++) { const a = fx.pts[i - 1], b = fx.pts[i], age = (now - b[2]) / 320;
     g.strokeStyle = `rgba(216,242,58,${(1 - age) * .85})`; g.lineWidth = 3 + 9 * (1 - age) * (i / fx.pts.length); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
@@ -547,25 +616,96 @@ function stickVec(dx, dy, m) { const d = Math.hypot(dx, dy); if (d < 1) return [
   return [dx / d * k, dy / d * k, dx / d * Math.min(d, m), dy / d * Math.min(d, m)]; }
 function steerTo(x, y) { const [mx, mz, kx, ky] = stickVec(x - GS.ax, y - GS.ay, 46);
   input.mx = mx; input.mz = mz; input.steer = true; $('joyKnob').style.transform = `translate(${kx}px,${ky}px)`; }
-function startSteer(x, y) { GS.mode = 'move'; GS.ax = x; GS.ay = y; const j = $('joy'); j.classList.add('active'); j.style.left = (x - 60) + 'px'; j.style.top = (y - 60) + 'px'; j.style.bottom = 'auto'; }
+function startSteer(x, y) { GS.mode = 'move'; GS.ax = x; GS.ay = y; if (assistedSwipe()) return; const j = $('joy'); j.classList.add('active'); j.style.left = (x - 60) + 'px'; j.style.top = (y - 60) + 'px'; j.style.bottom = 'auto'; }
 function stopSteer() { input.steer = false; input.mx = input.mz = 0; const j = $('joy'); j.classList.remove('active'); j.style.left = j.style.top = j.style.bottom = ''; $('joyKnob').style.transform = ''; }
 function stickTick() { fxDraw();             // touch and hold on the right, then drag = run (same as the left thumb)
-  if (stick() && GS.id !== null && GS.mode === null && S.phase === 'rally' && performance.now() - GS.t0 > 260 && (GS.lastD || 0) < 12) { startSteer(GS.x0, GS.y0); GS.auto = true; GS.moved = false; } }
+  if (stick() && !assistedSwipe() && GS.id !== null && GS.mode === null && S.phase === 'rally' && performance.now() - GS.t0 > 260 && (GS.lastD || 0) < 12) { startSteer(GS.x0, GS.y0); GS.auto = true; GS.moved = false; } }
 // Serve input: any touch that starts after the serve prompt appears is accepted at once (no silent
 // 400 ms rejection). A finger still down from the previous point (touch began before the prompt)
 // is ignored, so a late rally tap can never fire the serve.
 const myServeReady = t0 => S.phase === 'serveWait' && S.server === 'Player' && (t0 != null ? t0 >= (S.serveStart || 0) - 50 : performance.now() - (S.serveStart || 0) > 150);
 const preServePhase = () => (S.phase === 'serveWait' || S.phase === 'aiServe') && S.mode === 'match';
+// Direct court targeting uses the actual rendered camera, not arbitrary screen offsets.
+const SERVE_RAY = new THREE.Raycaster(), SERVE_NDC = new THREE.Vector2(), SERVE_PLANE = new THREE.Plane(new THREE.Vector3(0,1,0),0), SERVE_HIT = new THREE.Vector3();
+const DIRECT_SERVE = { id:null, epoch:0, x:0, z:0, preset:null, accepted:false };
+function serveCourtAt(e) {
+  const rect=stageEl.getBoundingClientRect();
+  if(!rect.width||!rect.height)return null;
+  SERVE_NDC.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);
+  camera.updateMatrixWorld(true); SERVE_RAY.setFromCamera(SERVE_NDC,camera);
+  const hit=SERVE_RAY.ray.intersectPlane(SERVE_PLANE,SERVE_HIT);
+  return hit&&Number.isFinite(hit.x)&&Number.isFinite(hit.z)?hit:null;
+}
+function serveTargetLegal(hit) {
+  // Include the painted service lines. Keep the intended bounce just inside
+  // the line, allowing the existing execution error to produce real faults.
+  return hit && hit.z<=.025 && hit.z>=-SVC_Z-.025 &&
+    hit.x*S.serveX<=.025 && Math.abs(hit.x)<=COURT_X+.025;
+}
+function showServeAim() {
+  reticle.position.set(S.serveAim.x,.012,S.serveAim.z); reticle.visible=true;
+}
+function aimServeAt(hit) {
+  S.servePreset=null; S.serveAim.x=clampServeX(hit.x);
+  S.serveAim.z=clamp(hit.z,-SVC_Z+.12,-.9); showServeAim();
+}
+function serveHelp(second=false) {
+  const action=mobile?'Tap or drag in the highlighted box to serve':'Click or drag in the highlighted box • arrows aim, Space serves';
+  return (second?'Second serve · ':'')+action;
+}
+function resetDirectServe(restore=false) {
+  if(DIRECT_SERVE.id===null)return;
+  const id=DIRECT_SERVE.id;DIRECT_SERVE.id=null;
+  if(restore && S.phase==='serveWait' && S.server==='Player' && DIRECT_SERVE.epoch===S.serveStart){
+    S.serveAim.x=DIRECT_SERVE.x;S.serveAim.z=DIRECT_SERVE.z;S.servePreset=DIRECT_SERVE.preset;showServeAim();
+  }
+  try{if(stageEl.hasPointerCapture(id))stageEl.releasePointerCapture(id);}catch(_){}
+}
+function beginDirectServe(e) {
+  if(DIRECT_SERVE.id!==null)return true; // do not accept extra fingers
+  if(S.paused || !myServeReady(e.timeStamp||performance.now()) || S.pendingServe || (e.button!=null&&e.button!==0))return false;
+  if(GS.id!==null || input.joyId!==null || input.swId!==null || PRO.id!==null)return false;
+  const hit=serveCourtAt(e);
+  if(!hit || hit.z>.025 || hit.z < -COURT_Z || Math.abs(hit.x)>COURT_X+.025)return false;
+  // Opposite half but wrong service box: consume, do not accidentally start a toss.
+  Object.assign(DIRECT_SERVE,{id:e.pointerId,epoch:S.serveStart,x:S.serveAim.x,z:S.serveAim.z,preset:S.servePreset,accepted:serveTargetLegal(hit)});
+  try{stageEl.setPointerCapture(e.pointerId);}catch(_){}
+  if(DIRECT_SERVE.accepted){aimServeAt(hit);prompt('Release to serve');}
+  else prompt('Aim inside the highlighted service box');
+  if(e.preventDefault)e.preventDefault();return true;
+}
+function updateDirectServe(e) {
+  if(e.pointerId!==DIRECT_SERVE.id)return false;
+  if(S.paused || S.phase!=='serveWait'||S.server!=='Player'||S.serveStart!==DIRECT_SERVE.epoch){resetDirectServe(false);return true;}
+  const hit=serveCourtAt(e);
+  const valid=!!serveTargetLegal(hit);
+  if(valid)aimServeAt(hit);
+  if(valid!==DIRECT_SERVE.accepted)prompt(valid?'Release to serve':'Aim inside the highlighted service box');
+  DIRECT_SERVE.accepted=valid;
+  return true;
+}
+function endDirectServe(e) {
+  if(e.pointerId!==DIRECT_SERVE.id)return false;
+  const hit=e.type==='pointerup'&&serveCourtAt(e);
+  const valid=e.type==='pointerup' && !S.paused && S.phase==='serveWait' && S.server==='Player' && S.serveStart===DIRECT_SERVE.epoch && serveTargetLegal(hit);
+  if(!valid){resetDirectServe(true);if(S.phase==='serveWait'&&S.server==='Player')prompt(serveHelp(!!S.faults));return true;}
+  aimServeAt(hit);resetDirectServe(false);
+  // Preserve the honest underarm bounce, swing and serve-scatter model.
+  // A release selects landing location; the automatic bounce handles timing.
+  S.toss=null;S.pendingServe='auto';input.tap=true;input.aim={x:0,power:.45,kind:'auto'};
+  prompt('Serving…');return true;
+}
 function walkTo(dx, dy) {                   // drag before the serve: walk to a new spot (server stays behind the service line, in his half)
   const P = players.Player, srv = S.server === 'Player', sx = S.serveX;
   let x = GS.px + dx / 40, z = GS.pz + dy / 55;
   if (srv) { x = sx > 0 ? clamp(x, .4, COURT_X - .4) : clamp(x, -COURT_X + .4, -.4); z = clamp(z, 7.2, COURT_Z - .4); }
-  else { x = clamp(x, -COURT_X + .4, COURT_X - .4); z = clamp(z, 5, COURT_Z - .4); }
+  else { x = clamp(x, -COURT_X + .4, COURT_X - .4); z = clamp(z, S.server === 'Partner' ? 1.2 : 5, COURT_Z - .4); }
   P.target = [x, z]; }
-function startToss() { S.toss = { t: 0 }; players.Player.swing = 0; prompt('Swipe up after the bounce'); }
+function servePositionReady(p) { return Math.abs(p.x)<=COURT_X-BODY_RADIUS && p.x*S.serveX>=.25 && Math.abs(p.z)>=7.0; }
+function startToss() { if (!servePositionReady(players.Player)) { S.pendingServe='manual'; prompt('Moving to service position…'); return; } S.pendingServe=null; S.toss = { t: 0 }; players.Player.swing = 0; prompt('Swipe up after the bounce, or aim in the highlighted box'); }
 function simpleServe(dx, dy, ms) {          // swipe during the toss: sideways aims inside the box, speed adds pace, top of the toss = best
   const sx = S.serveX, a = S.serveAim, speed = Math.hypot(dx, dy) / Math.max(ms, 16), t = S.toss ? S.toss.t - .43 : .38;
-  a.x = clamp(-sx * 2.6 + clamp(dx / 90, -1, 1) * 2.1, sx > 0 ? -4.8 : .4, sx > 0 ? -.4 : 4.8); reticle.position.set(a.x, .012, a.z);
+  if (!S.servePreset) { const normal = 390 / clamp(Math.min(innerWidth, innerHeight),320,500); a.x = clampServeX(-sx * 2.5 + clamp(dx * normal / 90,-1,1) * 2.45); } reticle.position.set(a.x, .012, a.z);
   const top = t > .22 && t < .58; if (top) shotTag('', 'P', 'perfect');
   input.aim = { x: 0, power: clamp((speed - .4) * .8, 0, 1) * (top ? 1 : .6), kind: 'auto' }; input.swId = null; S.aimShow = 1.1;
   S.tossY = ball.y; S.toss = null; S.phase = 'humanServe'; S.wait = .02; }      // simple mode: the player runs by himself, you only swipe
@@ -575,26 +715,31 @@ function keyAim(kind) { const k = input.keys;
 const dialogOpen = () => !$('feedback').hidden || !$('retireAsk').hidden;
 addEventListener('keydown', e => {
   if (!inMatch()) return;
-  if (dialogOpen() || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) return;   // typing feedback never steers or unpauses
+  if (dialogOpen() || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test((e.target && e.target.tagName) || '')) return;   // typing feedback never steers or unpauses
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   input.keys.add(e.key.toLowerCase());
   const proKey = { j: 'drive', k: 'lob', l: 'drop', i: 'smash', u: 'super' }[e.key.toLowerCase()];
   if (proKey === 'super' && !(S.energy >= 1 && S.stamina >= .3)) return;
   if (pro() && proKey && !e.repeat && PRO.id === null) { Object.assign(PRO, { id: 'key:' + e.key.toLowerCase(), shot: proKey, t0: performance.now(), btn: null }); $('pwr').classList.add('on'); }
-  if (e.key === ' ' && !e.repeat) { const k = input.keys;
+  if (e.key === ' ' && !e.repeat) { if(DIRECT_SERVE.id!==null||S.pendingServe==='auto')return; const k = input.keys;
     if (stick()) { const sx = (k.has('arrowright') || k.has('d') ? 1 : 0) - (k.has('arrowleft') || k.has('a') ? 1 : 0);
       input.aim = k.has('shift') ? { x: sx, power: 0, kind: 'lob' } : k.has('z') ? { x: sx, power: 0, kind: 'flick', touch: true } : { x: sx * .9, power: k.has('arrowup') || k.has('w') ? 1 : .45, kind: sx || k.has('arrowup') || k.has('w') ? 'flick' : 'tap' }; }
     else input.aim = keyAim(k.has('shift') ? 'lob' : 'auto');
     swingStart(); }
+  if (e.key.toLowerCase()==='f' && !e.repeat) setServeFormation(settings.formation==='australian'?'standard':'australian');
+  if (['1','2','3'].includes(e.key) && !e.repeat) pickServeTarget({1:'t',2:'body',3:'wide'}[e.key]);
+  if (e.key.toLowerCase()==='g' && !e.repeat) { e.preventDefault(); requestContra(); }
   if ((e.key === 'z' || e.key === 'Z') && !e.repeat) { input.aim = keyAim('drop'); swingStart(); }
   if (e.key.toLowerCase() === 'p' || e.key === 'Escape') togglePause();
 });
 addEventListener('keyup', e => { if (PRO.id === 'key:' + e.key.toLowerCase()) proRelease(false); input.keys.delete(e.key.toLowerCase()); if (e.key === ' ') $('swing').classList.remove('hot'); });
-addEventListener('blur', () => input.keys.clear());
+addEventListener('blur', () => {input.keys.clear();resetDirectServe(true);});
 stageEl.addEventListener('pointerdown', e => {
-  audio(); if (!inMatch()) return;
+  audio(); if (!inMatch() || S.paused) return;
+  if (beginDirectServe(e)) return;
+  if (S.phase==='serveWait' && S.server==='Player' && S.pendingServe) return;
   if (stick()) {
-    if (e.clientX < innerWidth * .45 && input.joyId === null && (S.phase === 'rally' || preServePhase())) {      // left thumb: run
+    if (!assistedSwipe() && e.clientX < innerWidth * .45 && input.joyId === null && (S.phase === 'rally' || (preServePhase() && S.server !== 'Player'))) {      // left thumb: run; own serve uses the whole court for tap/drag/swipe
       input.joyId = e.pointerId; input.joy0 = [e.clientX, e.clientY]; input.joyT0 = e.timeStamp || performance.now(); input.joyMax = 0; input.steer = true;
       const j = $('joy'); j.classList.add('active'); j.style.left = (e.clientX - 60) + 'px'; j.style.top = (e.clientY - 60) + 'px'; j.style.bottom = 'auto'; return; }
     if (GS.id !== null) return;
@@ -610,13 +755,14 @@ stageEl.addEventListener('pointerdown', e => {
     input.aim0 = S.serveAim ? { ...S.serveAim } : null; swingStart(); }
 });
 stageEl.addEventListener('pointermove', e => {
+  if(updateDirectServe(e)) return;
   if (stick() && e.pointerId === input.joyId) { input.joyMax = Math.max(input.joyMax || 0, Math.hypot(e.clientX - input.joy0[0], e.clientY - input.joy0[1])); const [mx, mz, kx, ky] = stickVec(e.clientX - input.joy0[0], e.clientY - input.joy0[1], 34);
     input.mx = mx; input.mz = mz; input.steer = true; $('joyKnob').style.transform = `translate(${kx}px,${ky}px)`; return; }
   if (stick()) { if (e.pointerId !== GS.id) return;
     const dx = e.clientX - GS.x0, dy = e.clientY - GS.y0, ms = (e.timeStamp || performance.now()) - GS.t0; GS.lastD = Math.hypot(dx, dy); fxAdd(e.clientX, e.clientY);
     if (preServePhase() && !S.toss && (GS.mode === 'walk' || (GS.mode === null && GS.lastD > 10))) { GS.mode = 'walk'; walkTo(dx, dy); return; }
     if (GS.mode === null && GS.lastD > 28) {
-      if (myServeReady(GS.t0) && S.toss) { GS.mode = 'serve'; if (S.toss.t > .45) simpleServe(dx, dy, ms); else S.toss.queued = [dx, dy, ms]; }
+      if (myServeReady(GS.t0) && S.toss) { GS.mode = 'serve'; } // finish the gesture on release, including its final direction
       else if (S.phase === 'rally' && ms < 280) { GS.mode = 'flick'; input.aim = aimFromFlick(dx, dy, ms); swingStart(); }     // quick swipe = shot
       else if (S.phase === 'rally') { startSteer(GS.x0, GS.y0); GS.auto = false; GS.moved = true; steerTo(e.clientX, e.clientY); } }                            // slow drag = run
     else if (GS.mode === 'move' && GS.auto && !GS.moved && ms < 280 && GS.lastD > 28 && S.phase === 'rally') {   // a slow frame started 'run' before the flick arrived: it was a shot
@@ -628,17 +774,26 @@ stageEl.addEventListener('pointermove', e => {
     input.mx = mx; input.mz = mz; if (pro()) input.steer = true; $('joyKnob').style.transform = `translate(${kx}px,${ky}px)`; }
   if (e.pointerId === input.swId) { const dx = e.clientX - input.sw0[0], dy = e.clientY - input.sw0[1];
     if (stick() && S.phase === 'humanServe' && input.aim0) {          // drag the serve target, release to serve
-      const sx = S.serveX, a = S.serveAim; a.x = clamp(input.aim0.x + dx / 55, sx > 0 ? -5.2 : .2, sx > 0 ? -.2 : 5.2); a.z = clamp(input.aim0.z + dy / 55, -7.9, -.9);
+      const sx = S.serveX, a = S.serveAim; S.servePreset = null; a.x = clampServeX(input.aim0.x + dx / 55); a.z = clamp(input.aim0.z + dy / 55, -SVC_Z + .12, -.9);
       reticle.position.set(a.x, .012, a.z); input.aim = { x: 0, power: 0, kind: 'auto' }; }
     else (stick() ? aimFromSwipeStick : aimFromSwipe)(dx, dy); }
 });
 let dragCancels = 0;
 function endPointer(e) {
+  if(endDirectServe(e)) return;
   if (e.type === 'pointercancel' && (e.pointerId === input.joyId || (e.pointerId === GS.id && GS.mode === 'move')) && ++dragCancels === 2)
     call('Your phone interrupted the drag', EMBEDDED ? 'Tip: play at lowveldpadel.co.za/play in Chrome for full control' : 'Tip: tap full screen (top right) and try again', 4);
   if (stick() && e.pointerId === GS.id) {
     if (GS.mode === 'move' && GS.auto && !GS.moved && (GS.lastD || 0) < 12 && (e.timeStamp || performance.now()) - GS.t0 < 380) { stopSteer(); GS.mode = null; }   // a tap held through a slow frame is still a tap
-    if (GS.mode === null && (e.timeStamp || performance.now()) - GS.t0 < 450) { if (myServeReady(GS.t0) && !S.toss) startToss(); else if (S.phase === 'rally') { input.aim = { x: 0, power: 0, kind: 'tap' }; swingStart(); } }
+    if (e.type !== 'pointercancel' && GS.mode === null && (e.timeStamp || performance.now()) - GS.t0 < 450) {
+      const dx = e.clientX - GS.x0, dy = e.clientY - GS.y0, ms = (e.timeStamp || performance.now()) - GS.t0, dist = Math.hypot(dx, dy);
+      if (assistedSwipe() && S.phase === 'rally' && dist > 28 && ms < 280) { input.aim = aimFromFlick(dx, dy, ms); swingStart(); }
+      else if (dist < 12 || (!assistedSwipe() && S.phase === 'rally')) { if (myServeReady(GS.t0) && !S.toss) startToss(); else if (S.phase === 'rally') { input.aim = { x: 0, power: 0, kind: 'tap' }; swingStart(); } }
+    }
+    if (e.type === 'pointerup' && (GS.mode === 'serve' || (GS.mode === null && Math.hypot(e.clientX-GS.x0,e.clientY-GS.y0)>28)) && myServeReady(GS.t0) && S.toss) {
+      const dx=e.clientX-GS.x0, dy=e.clientY-GS.y0, ms=(e.timeStamp||performance.now())-GS.t0;
+      if (S.toss.t > .45) simpleServe(dx,dy,ms); else S.toss.queued=[dx,dy,ms];
+    }
     if (GS.mode === 'move') stopSteer();
     GS.id = null; GS.mode = null; $('swing').classList.remove('hot');
     if (e.pointerId !== input.swId) return; }
@@ -654,6 +809,7 @@ for (const t of ['touchstart', 'touchmove']) {
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#hud button'); if (b && e.detail > 0) b.blur(); }, true);   // mouse clicks don't leave focus on HUD buttons
 document.documentElement.style.overscrollBehavior = 'none'; document.body.style.overscrollBehavior = 'none';
 stageEl.addEventListener('pointerup', endPointer); stageEl.addEventListener('pointercancel', endPointer);
+stageEl.addEventListener('lostpointercapture',e=>{if(e.pointerId===DIRECT_SERVE.id)resetDirectServe(true);});
 addEventListener('contextmenu', e => e.preventDefault());
 for (const [id, kind] of [['btnLob', 'lob'], ['btnDrop', 'drop']]) {
   const b = $(id);
@@ -675,27 +831,63 @@ const slotX = p => slotOf(p) * 2.3;
 function chooseFormation(team, cross) {
   const f = FORM[team] || (FORM.pick ? FORM.pick(team, { cross, server: S.server, serveX: S.serveX, score: [S.pP, S.pC] }) : 'normal');
   return f === 'australian' ? 'australian' : 'normal'; }
-function placeForServe() {
+// Serve tactics are opt-in and only selectable before the ball is tossed.
+// The diagonal service box and receiver order do not change with formation.
+const SERVE_TARGETS = { t: .55, body: 2.5, wide: 4.35 };
+// One formation engine (FORM above). The user-facing Standard/Australian toggle feeds FORM.pick for our team;
+// 'standard' is the engine's 'normal', and Australian is only used when the server would otherwise be off his side.
+FORM.pick = (team, info) => team === 'P' && S.mode === 'match' && settings.formation === 'australian' && info.cross ? 'australian' : 'normal';
+const australianServe = () => !!(S.form && S.form.kind === 'australian' && players[S.server] && S.form.team === players[S.server].team);
+function serveOrigin() { const p = players[S.server], s = p.team === 'P' ? 1 : -1; return australianServe() ? [S.serveX * .85, s * 7.6] : [S.serveX * 2.4, s * 7.6]; }
+function clampServeX(x) { return -S.serveX * clamp(-S.serveX * x, .12, COURT_X - .12); }
+function pickServeTarget(k) {
+  if (S.phase !== 'serveWait' || S.server !== 'Player' || S.toss || S.paused || S.pendingServe || DIRECT_SERVE.id!==null || !(k==='free'||SERVE_TARGETS[k])) return false;
+  S.servePreset = k==='free' ? null : k;
+  S.serveAim.x = -S.serveX * (SERVE_TARGETS[S.servePreset] || 2.6);
+  S.serveAim.z = -5.6; reticle.position.set(S.serveAim.x, .012, S.serveAim.z); reticle.visible = true;
+  prompt(S.servePreset ? (k==='t'?'T · down the middle':k==='body'?'Body serve':'Wide serve')+' · Space to serve' : serveHelp());
+  refreshServeTactics(); return true;
+}
+function setServeFormation(k) {          // the player's choice (toggle / F key), persisted
+  if (S.mode !== 'match' || S.phase !== 'serveWait' || S.toss || S.paused || S.pendingServe || DIRECT_SERVE.id!==null || players[S.server]?.team !== 'P' || !['standard','australian'].includes(k)) return false;
+  if (settings.formation === k) return true;
+  settings.formation = k; store.set('formation',k);
+  placeForServe(true);
+  if (S.server === 'Partner') S.autoServe = Math.max(S.autoServe || 0, 1.25);
+  refreshServeTactics(); return true;
+}
+let tacticTeam, tacticFormation;
+function refreshServeTactics() {
+  const team=S.phase==='serveWait' && !S.toss && !S.paused && !S.pendingServe &&
+    S.mode==='match' && players[S.server]?.team==='P';
+  if(team===tacticTeam && settings.formation===tacticFormation)return;
+  tacticTeam=team;tacticFormation=settings.formation;
+  const b=$('serveFormationToggle');b.hidden=!team;
+  const aus=settings.formation==='australian';b.textContent=aus?'Formation: Australian':'Formation: Standard';b.setAttribute('aria-pressed',String(aus));
+}
+$('serveFormationToggle').addEventListener('click',()=>setServeFormation(settings.formation==='australian'?'standard':'australian'));
+function placeForServe(preserveAim = false) {
+  resetDirectServe(false);S.pendingServe=null;input.contraT=0;S.aimShow=0;
   const srv = players[S.server], team = srv.team, s = team === 'P' ? 1 : -1, sx = S.serveX;
   const cross = prefSide(srv) !== sx, kind = cross ? chooseFormation(team, cross) : 'normal', aus = kind === 'australian';   // Australian is the answer to a crossover: with nobody off his side there is nothing to fix
   S.form = { team, kind, cross, active: false, cancelled: false, t0: 0 };
   for (const [k, p] of Object.entries(players)) {
     p.slot = prefSide(p);
-    if (k === S.server) { p.target = aus ? [sx * .55, s * 7.7] : [sx * 2.4, s * 7.6]; p.slot = aus ? -sx : sx; }            // Australian: serve from beside the T
-    else if (p.team === team) { p.target = aus ? [sx * 2.2, s * 3.8] : [-sx * 2.4, s * 3.6]; p.slot = aus ? sx : -sx; }   // Australian: net player stays on the server's side
+    if (k === S.server) { p.target = aus ? [sx * .85, s * 7.6] : [sx * 2.4, s * 7.6]; p.slot = aus ? -sx : sx; }      // Australian: serve from beside the T
+    else if (p.team === team) { p.target = aus ? [p.home[0], s * 3.6] : [-sx * 2.4, s * 3.6]; p.slot = aus ? sx : -sx; }   // Australian: net player keeps his own side
     else { const zs = Math.sign(p.home[1]), rcv = k === receiverName();
       p.target = rcv ? [-sx * 2.7, zs * 9.0] : [sx * 2.4, zs * 6.6]; }
   }
   const oppSide = team === 'P' ? -1 : 1;
   boxHL.position.set(-sx * COURT_X / 2, .006, oppSide * SVC_Z / 2); boxHL.visible = true;
-  if (srv.human) { S.serveAim = { x: -sx * 2.6, z: oppSide * 5.6 }; reticle.visible = !stick(); } else reticle.visible = false; S.toss = null;
+  if (srv.human) { if (!preserveAim) { S.servePreset = null; S.serveAim = { x: -sx * 2.6, z: oppSide * 5.6 }; } reticle.position.set(S.serveAim.x, .012, S.serveAim.z); reticle.visible = true; } else { S.servePreset = null; reticle.visible = false; } S.toss = null;
 }
 function moveServeAim(dt) {
   const k = input.keys, sx = S.serveX;
   const wasd = mobile;                         // on a keyboard WASD walks the server, arrows aim
   const ax = (k.has('arrowright') || wasd && k.has('d') ? 1 : 0) - (k.has('arrowleft') || wasd && k.has('a') ? 1 : 0) + input.mx;
   const az = (k.has('arrowdown') || wasd && k.has('s') ? 1 : 0) - (k.has('arrowup') || wasd && k.has('w') ? 1 : 0) + input.mz;
-  const a = S.serveAim; a.x = clamp(a.x + ax * 3.4 * dt, sx > 0 ? -5.2 : .2, sx > 0 ? -.2 : 5.2); a.z = clamp(a.z + az * 3.4 * dt, -7.9, -.9);
+  const a = S.serveAim; if(DIRECT_SERVE.id!==null||S.pendingServe||(!ax&&!az))return; S.servePreset=null; a.x = clampServeX(a.x + ax * 3.4 * dt); a.z = clamp(a.z + az * 3.4 * dt, -SVC_Z + .12, -.9);
   reticle.position.set(a.x, .012, a.z);
 }
 function newPoint() {
@@ -703,15 +895,14 @@ function newPoint() {
   S.hitstop = 0; S.slowmo = 0;
   setupServer(); renderBoard(); placeForServe(); pressureBadge();
   { const el = $('pressure'); if (el && !el.hidden && settings.voice === '1' && el.dataset.k === 'mp') speak(el.textContent.startsWith('MATCH POINT') ? 'Match point' : ''); }
-  S.phase = 'serveWait'; S.rally.active = false; S.rally.serveState = 0; S.rally.youHit = false; S.rally.hits = {}; S.rally.swings = 0; S.rally.q = []; S.rally.toYou = 0; S.rally.toMate = 0; input.tap = false; S.autoServe = 2.2; S.serveStart = performance.now(); PRO.id = null; $('pwr').classList.remove('on'); document.querySelectorAll('.pb.hot').forEach(b => b.classList.remove('hot'));
-  prompt(S.server === 'Player' ? (mobile ? (pro() ? 'Your serve · move with the stick · hold SERVE, steer the target, release' : stick() ? 'Your serve · tap to bounce, then swipe up' : 'Left thumb places your serve · tap swing') : 'WASD move · arrows aim · space serve') : (mobile ? (pro() || stick() ? (S.server === 'Partner' ? PART[career.partner].short + ' serves' : 'Opponents serve') : 'Tap swing when ready') : 'Press space when ready'));
+  S.phase = 'serveWait'; S.rally.active = false; S.rally.serveState = 0; S.rally.youHit = false; S.rally.hits = {}; S.rally.swings = 0; S.rally.q = []; S.rally.toYou = 0; S.rally.toMate = 0; input.tap = false; S.autoServe = S.server === 'Partner' ? 3.2 : 2.2; S.serveStart = performance.now(); PRO.id = null; $('pwr').classList.remove('on'); document.querySelectorAll('.pb.hot').forEach(b => b.classList.remove('hot'));
+  prompt(S.server === 'Player' ? serveHelp() : (mobile ? (pro() || stick() ? (S.server === 'Partner' ? PART[career.partner].short + ' serves' : 'Opponents serve') : 'Tap swing when ready') : 'Press space when ready'));
 }
-function secondServe() { placeForServe(); S.phase = 'serveWait'; input.tap = false; S.serveStart = performance.now();
-  if (S.server === 'Player') prompt(mobile ? (pro() ? 'Second serve · hold SERVE and release' : stick() ? 'Second serve · tap to bounce the ball' : 'Second serve · tap swing') : 'Second serve · space'); else { prompt(''); S.phase = 'aiServe'; S.wait = .9; } }
+function secondServe() { placeForServe(true); S.phase = 'serveWait'; input.tap = false; S.serveStart = performance.now();
+  if (S.server === 'Player') prompt(serveHelp(true)); else { prompt(''); S.phase = 'aiServe'; S.wait = .9; } }
 // After the serve each player heads for the side they will cover: their preferred side in normal formation, the
 // opposite of the service side for the Australian server. Crossing players pass at different depths (the net player
 // stays forward, the back player stays deep until he is across), so they never run into each other.
-function inServeSpot(p) { const sx = S.serveX; return p.x * sx >= .25 && p.z >= 7.05; }
 function startCrossover() {
   const f = S.form; if (!f) return; const srv = players[S.server], mate = teammate(S.server), sx = S.serveX;
   if (f.kind === 'australian') { srv.slot = -sx; mate.slot = sx; } else { srv.slot = prefSide(srv); mate.slot = prefSide(mate); }
@@ -748,15 +939,15 @@ function doServe() {
   // a fastest flight that still clears the net. A server picks a pace between a safe looping serve and that limit;
   // execution error scatters the flight time and the landing point, so pushing the pace brings net and long faults.
   let tx = -S.serveX * rand(1.2, 4), tz = oppSide * rand(3.0, 6.3), pace, err;   // deeper serves when pushing the pace (set below)
-  if (srv.human) { tx = S.serveAim.x + rand(-M.serveScatter, M.serveScatter) * .6; tz = S.serveAim.z + rand(-M.serveScatter, M.serveScatter) * .6;
+  if (srv.human) { if(S.servePreset) S.serveAim.x=-S.serveX*SERVE_TARGETS[S.servePreset]; tx = S.serveAim.x + rand(-M.serveScatter, M.serveScatter) * .6; tz = S.serveAim.z + rand(-M.serveScatter, M.serveScatter) * .6;
     pace = clamp((M.serveSpeed - 9) / 4 + (input.aim.power || 0) * .5, .15, 1); err = .02 + M.serveScatter * .03 + Math.max(0, pace - .8) * .12; }
   else { const sk = clamp((.22 - srv.ai.err) / .17, 0, 1); pace = clamp(.2 + sk * .35 + (grand() - .5) * .25, .1, .85); err = .12 - sk * .07 + Math.max(0, pace - .7) * .12; }
-  tz = oppSide * Math.min(6.8, Math.abs(tz) + pace * .6);                                // a faster serve is aimed deeper, closer to the line
+  tz = oppSide * Math.min(6.8, Math.abs(tz) + (srv.human?0:pace*.6));                                // AI pace still biases depth; human aim is the requested landing point
   const gn = () => (grand() + grand() + grand() - 1.5) * 1.41;                           // roughly normal, from the seeded RNG
   const Tmin = serveTmin(tx, tz), Tplan = Tmin * (1 + (1 - pace) * .55);
   const T = Tplan * (1 + gn() * err * 1.5), tzE = tz + gn() * err * 12, txE = tx + gn() * err * 8;
   ball.vx = (txE - ball.x) / T; ball.vz = (tzE - ball.z) / T; ball.vy = (R - ball.y + .5 * G * T * T) / T;
-  ball.spin = null; ball.spinUsed = true; reticle.visible = false; S.lastKind = 'serve';
+  ball.spin = null; ball.spinUsed = true; reticle.visible = false; boxHL.visible=false; S.aimShow=0; S.lastKind = 'serve';
   if (!(srv.swing > .04)) srv.swing = .32; srv.swingType = 'serve'; sfx('hit'); if (srv.human) buzz(22);
   S.phase = 'rally'; prompt(''); $('legend').classList.add('gone'); trailPts.length = 0; players.Player.target = null; startCrossover(); replan();
   { const kmh = Math.round(Math.hypot(ball.vx, ball.vy, ball.vz) * 3.6);              // serve speed, as simulated
@@ -824,7 +1015,7 @@ function startMatch(ctx) {
   showScreen(null); $('hud').hidden = false; crowd(true);
   newPoint(); setCamera(true); warmShaders(); call(ctx.label || 'Quick match', (ctx.opp.full ? 'vs ' + ctx.opp.full.join(' & ') + ' · ' + ctx.opp.team + ' · ' : '') + 'First to ' + ctx.games + ' games', 2.6);
 }
-function togglePause() { if (!inMatch() || dialogOpen()) return; S.paused = !S.paused; $('pause').hidden = !S.paused;
+function togglePause() { if (!inMatch() || dialogOpen()) return; S.paused = !S.paused; if(S.paused)resetDirectServe(true); $('pause').hidden = !S.paused;
   $('pauseNote').textContent = S.ctx && S.ctx.mode === 'career' ? 'Quitting a championship match counts as a loss.' : ''; }
 
 // ------------------------------------------------------------------ AI
@@ -837,10 +1028,12 @@ function interceptFor(p, pts, fallback) {
   if (!pts) return fallback; const sp = p.human ? me().move : p.ai.speed, side = p.team === 'P' ? 1 : -1; let best = null, bestLate = 9, r = S.rally;
   for (let i = 0; i < pts.length; i += 2) { const q = pts[i]; if (sideOf(q.z) !== p.team || q.bounced > 1) continue;
     const okVolley = q.bounced === 0 && Math.abs(q.z) < (p.human ? 7 : 5.2) && q.y < 2.3 && q.y > .5 && r.serveState !== 1;
-    const okBounce = q.bounced === 1 && q.y < 1.6 && q.y > .3;
+    const outside=OUTSIDE_PLAY && S.mode!=='drill' && Math.abs(q.x)>COURT_X;
+    const okBounce = (outside ? r.bounces+q.bounced===1 : q.bounced===1) && q.y < 1.6 && q.y > .3;
+    if (outside && r.bounces+q.bounced!==1) continue;
     if (!okVolley && !okBounce) continue;
     if (overPast(p, q.z, q.y) || q.y > maxContactY(q.z)) continue;
-    const T = strokeTarget(p, q.x, q.y, q.z), late = Math.hypot(T[0] - p.x, T[1] - p.z) / sp + .15 + (p.react > 0 ? p.react : 0) - q.t;
+    const T = strokeTarget(p, q.x, q.y, q.z); if(outside) T[0]=Math.sign(q.x)*clamp(T[0]*Math.sign(q.x),COURT_X+BODY_RADIUS+.06,RUNOFF_X-BODY_RADIUS); const late = (outside ? gateDistance(p,T[0],T[1]) : Math.hypot(T[0] - p.x, T[1] - p.z)) / sp + .15 + (p.react > 0 ? p.react : 0) - q.t;
     if (late <= 0) { INTERCEPT.late = late; return q; } if (late < bestLate) { bestLate = late; best = q; } }
   INTERCEPT.late = best ? bestLate : 9; return best || fallback;
 }
@@ -859,6 +1052,20 @@ function ownerOf(team, contact) {
   if (mid) { if (Math.abs(L[0] - L[1]) < .08) return fhMiddle(ks[0]) ? ks[0] : fhMiddle(ks[1]) ? ks[1] : (L[0] <= L[1] ? ks[0] : ks[1]); return L[0] <= L[1] ? ks[0] : ks[1]; }
   const z = side(ks[0]) ? 0 : 1, o = 1 - z; return L[o] + .35 < L[z] ? ks[o] : ks[z];
 }
+function contraIntercept(p,pts) {
+  if(!input.contraT || !pts) return null;
+  let best=null, bestLate=Infinity;
+  for(let i=1;i<pts.length;i+=2){
+    const q=pts[i],prev=pts[i-1],s=p.team==='P'?1:-1;
+    if(q.t>input.contraT || q.z*s<7.4 || q.z*s>=COURT_Z-.15 || (q.z-prev.z)*s<=0 || q.y<.45 || q.y>1.65 || Math.abs(q.x)>4.6 || S.rally.bounces+q.bounced>1 || (S.rally.serveState===1&&q.bounced===0)) continue;
+    const t=strokeTarget(p,q.x,q.y,q.z,true);
+    if(t[1]*s<1.2 || t[1]*s>9.6 || Math.abs(t[0])>4.6) continue;
+    const late=Math.hypot(t[0]-p.x,t[1]-p.z)/me().move+.07-q.t;
+    if(late<=0)return t;
+    if(late<bestLate){best=t;bestLate=late;}
+  }
+  return bestLate<.16?best:null;
+}
 function plan() {
   const r = S.rally; const incoming = r.active ? other(r.lastHit) : null;
   let contact = null, bounceP = null;
@@ -868,6 +1075,7 @@ function plan() {
       const okVolley = q.bounced === 0 && Math.abs(q.z) < 5.2 && q.y < 2.3 && q.y > .6 && r.serveState !== 1;
       const okBounce = q.bounced === 1 && q.y < 1.35 && q.y > .12;
       if (okVolley || okBounce) { contact = q; break; } }
+    if (OUTSIDE_PLAY && r.bounces===1 && Math.abs(ball.x)>COURT_X) contact=pr.pts.find(q=>sideOf(q.z)===incoming && Math.abs(q.x)>COURT_X && q.bounced===0 && q.y>.3 && q.y<1.6)||contact;
     if (!contact) contact = pr.pts.find(q => sideOf(q.z) === incoming && q.bounced === 1) || null;
   }
   crossoverTick();
@@ -880,12 +1088,15 @@ function plan() {
     if (S.mode === 'drill' && !p.human) continue;
     if (!p.human && p.react > 0) continue;                       // still reacting to the last shot
     const s = p.team === 'P' ? 1 : -1;
+    if (p.human && incoming==='P' && input.contraT>0 && S.lvl.auto) { const t=contraIntercept(p,PLAN_PTS); if(t){p.target=t;continue;} }
     if (incoming === p.team && contact) {
       if (p.team === 'C' && PLAN_OWNER.team !== 'C') { PLAN_OWNER.team = 'C'; PLAN_OWNER.k = ownerOf('C', contact); crossoverCancel(players[PLAN_OWNER.k], contact); }
       if (p.team === 'P' && S.lvl.auto && PLAN_OWNER.team !== 'P') { PLAN_OWNER.team = 'P'; PLAN_OWNER.k = ownerOf('P', contact); crossoverCancel(players[PLAN_OWNER.k], contact); }
       const mine = S.mode === 'drill' ? true : isServeReturn() ? k === receiverName() : p.team === 'P' ? (S.lvl.auto && PLAN_OWNER.team === 'P' && PLAN_OWNER.k ? PLAN_OWNER.k === k : contact.x * slotOf(p) > -.3) : PLAN_OWNER.k ? PLAN_OWNER.k === k : (contact.x >= 0) === (p.zone[0] >= 0);
       if (mine) { const q = interceptFor(p, PLAN_PTS, contact), T = strokeTarget(p, q.x, q.y, q.z);   // the contact this player can actually get to in time
-        p.target = [clamp(T[0], -4.6, 4.6), clamp(T[1], s > 0 ? 1.2 : -9.6, s > 0 ? 9.6 : -1.2)]; continue; }   // stand so the racket, not the body, meets the ball
+        const chase=OUTSIDE_PLAY && S.mode!=='drill' && Math.abs(q.x)>COURT_X && r.bounces+q.bounced===1;
+        const limit=chase?RUNOFF_X-BODY_RADIUS:4.6, zMin=chase?.5:1.2; if(chase) T[0]=Math.sign(q.x)*clamp(T[0]*Math.sign(q.x),COURT_X+BODY_RADIUS+.06,limit);
+        p.target = [clamp(T[0],-limit,limit), clamp(T[1],s>0?zMin:-9.6,s>0?9.6:-zMin)]; continue; }   // stand so the racket, not the body, meets the ball
       const mate = teammate(k);                                  // partner of the player taking it: stay level, cover the middle
       p.target = [clamp(slotX(p) * .75 + clamp(contact.x * .25, -.8, .8) + shadeFor(p), -4, 4), S.lastKind === 'lob' ? s * 8.2 : clamp(Math.abs(mate.z), 4, 8.4) * s]; crossoverShape(p); continue;   // lean towards the ball: cover the middle
     }
@@ -917,6 +1128,7 @@ const BACKPEDAL = .6;
 const SMASH_Z = 5.8;   // a full smash only from in front of the service line; further back it is a bandeja or víbora   // share of full speed when running back towards your own glass      // press this long before the ball reaches you for a perfect hit
 function computeHumanContact() {
   const r = S.rally, P = players.Player;
+  if (input.contraT>0) { S.hc=null; return; }
   if (!(r.active && r.lastHit === 'C' && S.phase === 'rally') || (isServeReturn() && receiverName() !== 'Player')) { S.hc = null; return; }
   const b = ballCopy(HC_B), evs = AHEAD.evs; let best = false, bounced = r.bounces, bt = 0, bd = 9, bx = 0, bz = 0, by = 0, btype = 'fore', bdy = 0;
   for (let t = 0; t < 1.2; t += 1 / 60) { evs.length = 0; stepBall(b, 1 / 60, evs); for (let i = 0; i < evs.length; i++) if (evs[i].t === 'floor' && sideOf(b.z) === 'P') bounced++;
@@ -932,17 +1144,44 @@ function computeHumanContact() {
 }
 const MOVE_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'], WASD = ['a', 'd', 'w', 's'], TIMERS = ['split', 'lunge', 'celebrate', 'react'];
 function anyKey(list) { for (let i = 0; i < list.length; i++) if (input.keys.has(list[i])) return true; return false; }
+// Each team has its own opening to either side of the net. A finite wall
+// band prevents players passing through solid glass or mesh.
+function gateWaypoint(p,tx,tz) {
+  const ax=Math.abs(p.x), at=Math.abs(tx), sign=Math.sign(ax>COURT_X? p.x : tx)||1;
+  if ((ax<=COURT_X-BODY_RADIUS && at>COURT_X) ||
+      (ax>=COURT_X+BODY_RADIUS && at<COURT_X) ||
+      (ax>COURT_X-BODY_RADIUS && ax<COURT_X+BODY_RADIUS)) {
+    const toOutside=at>COURT_X; return [sign*(COURT_X+(toOutside?.48:-.48)), (p.team==='P'?1:-1)*.62];
+  }
+  return [tx,tz];
+}
+function gateDistance(p,tx,tz) {
+  const w=gateWaypoint(p,tx,tz);
+  return Math.hypot(w[0]-p.x,w[1]-p.z)+Math.hypot(tx-w[0],tz-w[1]);
+}
+function moveThroughGate(p,nx,nz) {
+  const inside=COURT_X-BODY_RADIUS, outside=COURT_X+BODY_RADIUS, ax=Math.abs(p.x);
+  nx=clamp(nx,-RUNOFF_X+BODY_RADIUS,RUNOFF_X-BODY_RADIUS);
+  nz=p.team==='P'?clamp(nz,.5,COURT_Z-BODY_RADIUS):clamp(nz,-COURT_Z+BODY_RADIUS,-.5);
+  if (ax<=inside && Math.abs(nx)>inside && !gateBody(nz)) nx=Math.sign(nx)*inside;
+  if (ax>=outside && Math.abs(nx)<outside && !gateBody(nz)) nx=Math.sign(p.x)*outside;
+  if ((Math.abs(nx)>inside && Math.abs(nx)<outside) || (ax>inside && ax<outside)) {
+    const side=p.team==='P'?1:-1;
+    nz=side*clamp(nz*side,Math.max(.5,GATE_LO+BODY_RADIUS),GATE_HI-BODY_RADIUS);
+  }
+  p.x=nx;p.z=nz;
+}
 function movePlayers(dt) {
   const M = me();
   for (let pi = 0; pi < PLIST.length; pi++) { const p = PLIST[pi];
     if (S.mode === 'drill' && !p.human) continue;
     const speed = p.human ? M.move * (S.mode === 'match' && pro() ? .78 + .22 * Math.min(1, (S.stamina ?? 1) / .35) : 1) : p.ai.speed;
-    const keysMove = p.human && anyKey(MOVE_KEYS);
+    const keysMove = p.human && anyKey(!mobile&&S.phase==='serveWait'&&S.server==='Player'?WASD:MOVE_KEYS);
     const deskWalk = p.human && !mobile && S.phase === 'serveWait' && S.server === 'Player' && anyKey(WASD);
     const preServe = ((S.phase === 'serveWait' || S.phase === 'aiServe') && !S.toss && !(S.server === 'Player' && PRO.id !== null)) || deskWalk;   // every control scheme can move before the point
-    const walkIn = p.human && S.server === 'Player' && S.phase === 'serveWait' && !inServeSpot(p);   // your serve: walk behind the line first (never snapped there)
-    if (walkIn && (!p.target || !(p.target[0] * S.serveX >= .3 && p.target[1] >= 7.1))) p.target = [S.serveX * 2.4, 7.6];
-    if (!walkIn && p.human && ((!S.lvl.auto && !returnAssist()) || input.steer || (stick() && keysMove) || deskWalk) && (S.phase === 'rally' || (preServe && (input.steer || keysMove || input.mx || input.mz)))) {
+    const walkIn = p.human && S.server === 'Player' && S.phase === 'serveWait' && !servePositionReady(p);   // your serve: walk to a legal spot first (never snapped there)
+    if (walkIn && (!p.target || !(p.target[0] * S.serveX >= .3 && Math.abs(p.target[1]) >= 7.1 && Math.abs(p.target[0]) <= COURT_X - BODY_RADIUS))) p.target = serveOrigin();
+    if (!walkIn && p.human && !(preServe && Math.abs(p.x)>COURT_X-BODY_RADIUS) && ((!S.lvl.auto && !returnAssist()) || input.steer || (stick() && keysMove) || deskWalk) && (S.phase === 'rally' || (preServe && (input.steer || keysMove || input.mx || input.mz)))) {
       const k2 = input.keys, ar = !deskWalk; const kx = (ar && k2.has('arrowright') || k2.has('d') ? 1 : 0) - (ar && k2.has('arrowleft') || k2.has('a') ? 1 : 0);
       const kz = (ar && k2.has('arrowdown') || k2.has('s') ? 1 : 0) - (ar && k2.has('arrowup') || k2.has('w') ? 1 : 0);
       let ax = kx + input.mx, az = kz + input.mz; const m = Math.hypot(ax, az); if (m > 1) { ax /= m; az /= m; }
@@ -952,14 +1191,16 @@ function movePlayers(dt) {
         if (d > .12) { const pull = Math.min(speed * .7, (d - .12) / Math.max(.12, S.hc.ttc)); p.vx += (dx / d * pull - p.vx) * .25; p.vz += (dz / d * pull - p.vz) * .25; } }
       if (Math.hypot(ovx - p.vx, ovz - p.vz) > 6 && (p.squeak = (p.squeak || 0) - 1) < 0) { sfx('squeak', .8); p.squeak = 25; }
     } else if (p.target) {
-      const dx = p.target[0] - p.x, dz = p.target[1] - p.z, d = Math.hypot(dx, dz), back = dz * (p.team === 'P' ? 1 : -1) > 0 ? BACKPEDAL + (1 - BACKPEDAL) * Math.abs(dx) / Math.max(d, 1e-3) : 1, sp = (S.phase === 'rally' ? speed : 7) * back;
+      const route=OUTSIDE_PLAY && S.mode!=='drill' ? gateWaypoint(p,p.target[0],p.target[1]):p.target;
+      const dx = route[0] - p.x, dz = route[1] - p.z, d = Math.hypot(dx, dz), back = dz * (p.team === 'P' ? 1 : -1) > 0 ? BACKPEDAL + (1 - BACKPEDAL) * Math.abs(dx) / Math.max(d, 1e-3) : 1, sp = (S.phase === 'rally' ? speed : 7) * back;
       const a = Math.min(1, dt * (p.human ? 20 : 11));                     // accelerate and brake instead of snapping
       if (d > .05) { p.vx += (dx / d * Math.min(sp, d * 5) - p.vx) * a; p.vz += (dz / d * Math.min(sp, d * 5) - p.vz) * a; } else { p.vx *= 1 - a; p.vz *= 1 - a; }
     } else { p.vx *= .8; p.vz *= .8; }
-    p.x = clamp(p.x + p.vx * dt, -COURT_X + .3, COURT_X - .3);
-    p.z = p.team === 'P' ? clamp(p.z + p.vz * dt, .5, COURT_Z - .3) : clamp(p.z + p.vz * dt, -COURT_Z + .3, -.5);
+    if (OUTSIDE_PLAY && S.mode!=='drill') moveThroughGate(p,p.x+p.vx*dt,p.z+p.vz*dt);
+    else { p.x = clamp(p.x + p.vx * dt, -COURT_X + .3, COURT_X - .3);
+      p.z = p.team === 'P' ? clamp(p.z + p.vz * dt, .5, COURT_Z - .3) : clamp(p.z + p.vz * dt, -COURT_Z + .3, -.5); }
     if (p.human && (pro() || stick() || S.server === 'Player') && (S.phase === 'serveWait' || S.phase === 'aiServe')) {          // free to take position before the serve
-      if (S.server === 'Player' && inServeSpot(p)) { const sx = S.serveX; p.x = sx > 0 ? clamp(p.x, .3, COURT_X - .3) : clamp(p.x, -COURT_X + .3, -.3); p.z = clamp(p.z, 7.1, COURT_Z - .4); }   // once there, you stay in the serving half (walking there, never jumped)
+      if (S.server === 'Player' && servePositionReady(p)) { const sx = S.serveX; p.x = sx > 0 ? clamp(p.x, .3, COURT_X - .3) : clamp(p.x, -COURT_X + .3, -.3); p.z = clamp(p.z, 7.1, COURT_Z - .4); }   // once there, you stay in the serving half
       if ((input.steer || deskWalk) && !walkIn) p.target = [p.x, p.z]; }
     p.run += Math.hypot(p.vx, p.vz) * dt * 3.2;
     if (p.human && S.stamina !== undefined && S.mode === 'match' && pro()) { const sp = Math.hypot(p.vx, p.vz) / speed;
@@ -1011,7 +1252,7 @@ function aiPreSwing() {
 // is yours. The partner leaves it and calls "Yours!" instead of taking every ball it can reach.
 function yourBall() {
   const hum = players.Player; if (S.mode === 'drill' || isServeReturn() || store.get('partnerOwn', '1') === '0') return false;   // partnerOwn=0: old behaviour, kept for A/B tests
-  if (!(ball.x * slotOf(hum) > -.3)) return false; OWN_CHECK = true; const r = inReach(hum, me().reach * 1.1 + (settings.assist === '1' ? .1 : 0)); OWN_CHECK = false; return r;
+  if (!(ball.x * slotOf(hum) > -.3)) return false; if (contraFit(hum) || input.contraT>0 && contraIntercept(hum,PLAN_PTS)) return true; OWN_CHECK = true; const r = inReach(hum, me().reach * 1.1 + (settings.assist === '1' ? .1 : 0)); OWN_CHECK = false; return r;
 }
 function partnerCall(text) { if (settings.calls === '0') return; const el = $('shotTag'); if (!el) return; el.textContent = 'Partner: ' + text; el.style.color = '#9fe7ff'; el.classList.add('show'); clearTimeout(shotTag.t); shotTag.t = setTimeout(() => el.classList.remove('show'), 900); }
 function tryHits() {
@@ -1019,8 +1260,8 @@ function tryHits() {
   const hum = players.Player;
   if (input.swingT > 0 && legal('P') && isServeReturn() && receiverName() !== 'Player' && inReach(hum, reachNow())) {   // not your serve to return
     input.swingT = 0; const el = $('shotTag'); el.textContent = "Partner's return"; el.style.color = '#ffb347'; el.classList.add('show'); clearTimeout(shotTag.t); shotTag.t = setTimeout(() => el.classList.remove('show'), 900); }
-  if (input.swingT > 0 && canHit('Player') && inReach(hum, reachNow())) { input.swingT = 0; shot('Player', { ...input.aim, quality: input.quality || 'good' }); return; }
-  if (input.swingT > 0 && canHit('Player') && contraFit(hum)) { input.swingT = 0; S.forceKind = 'contrapared'; shot('Player', { ...input.aim, quality: input.quality || 'good' }); return; }
+  if (input.swingT > 0 && !(input.contraT>0) && canHit('Player') && inReach(hum, reachNow())) { input.swingT = 0; shot('Player', { ...input.aim, quality: input.quality || 'good' }); return; }
+  if (input.swingT > 0 && canHit('Player') && contraFit(hum)) { input.swingT = 0; input.contraT=0; S.forceKind = 'contrapared'; shot('Player', { ...input.aim, quality: input.quality || 'good' }); return; }
   if (S.mode === 'drill') return;
   for (const k of ['Partner', 'CPU Left', 'CPU Right']) {
     const p = players[k]; if (p.cool > 0 || !canHit(k)) continue;
@@ -1038,14 +1279,14 @@ function tryHits() {
 
 // ------------------------------------------------------------------ camera + loop
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camLookS = new THREE.Vector3();
-// Fit the entire playing area to the actual viewport. The portrait frame uses a steeper
-// angle, not an excessively wide lens. Keep the court fixed during rallies; only expand
-// the frame for a high ball. No camera position jump when the player changes direction.
+// Portrait uses an original long-lens broadcast composition: less foreshortening,
+// larger player silhouettes, and the same full-court and high-ball visibility limits.
+// Keep the camera fixed during rallies except for high-ball framing.
 const CAM_BACK = new THREE.Vector3(), CAM_UP = new THREE.Vector3();
 function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0) {
   const portrait = aspect < 1, high = mode === 'high', behind = mode === 'behind';
-  const angle = (portrait ? (high ? 62 : 53) : high ? 55 : behind ? 34 : 43) * Math.PI / 180;
-  const fov = portrait ? 62 : 48;
+  const angle = (portrait ? (high ? 48 : behind ? 39 : 43) : high ? 55 : behind ? 34 : 43) * Math.PI / 180;
+  const fov = portrait ? (behind ? 32 : 36) : 48;
   const tanV = Math.tan(fov * Math.PI / 360), tanH = tanV * Math.max(.25, aspect);
   const h = Math.max(2.35, Math.min(8, ballY || 0));
   outLook.set(0, Math.min(h - 2.35, 3) * .22, .15);
@@ -1064,7 +1305,7 @@ function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0)
   // eight-metre-high box (which would unnecessarily shrink every player).
   const dy = h - outLook.y, dz = clamp(ballZ, -10.25, 10.25) - outLook.z;
   const depth = dy * CAM_BACK.y + dz * CAM_BACK.z, up = dy * CAM_UP.y + dz * CAM_UP.z;
-  distance = Math.max(distance, depth + Math.abs(clamp(ballX, -5.25, 5.25)) / (tanH * .88), depth + Math.abs(up) / (tanV * .76));
+  distance = Math.max(distance, depth + Math.abs(clamp(ballX, OUTSIDE_PLAY?-RUNOFF_X:-5.25, OUTSIDE_PLAY?RUNOFF_X:5.25)) / (tanH * .88), depth + Math.abs(up) / (tanV * .76));
   outPos.copy(outLook).addScaledVector(CAM_BACK, distance + .3);
   return fov;
 }
@@ -1139,15 +1380,18 @@ function stepFrame(dt) {
 }
 function update(dt, realDt) {
   if (S.callT > 0) { S.callT -= realDt; if (S.callT <= 0) $('call').classList.remove('show'); }
-  input.swingT = Math.max(0, input.swingT - dt); S.simT += dt;
-  computeHumanContact(); stickTick(); proTick(); diagTick(dt);
+  input.swingT = Math.max(0, input.swingT - dt); input.contraT=Math.max(0,(input.contraT||0)-dt); if(S.phase!=='rally'||S.rally.lastHit!=='C') input.contraT=0; S.simT += dt;
+  computeHumanContact(); stickTick(); proTick(); refreshServeTactics(); refreshContra(); diagTick(dt);
   { const P = players.Player; if (input.swingT > 0 && S.hc && S.hc.ttc <= .17 && P.swing <= 0 && S.phase === 'rally') { P.swing = .32; P.swingType = S.hc.type; } }
   if (S.phase === 'serveWait') {
+    if (S.pendingServe && S.server==='Player' && servePositionReady(players.Player)) {
+      const mode=S.pendingServe; S.pendingServe=null;
+      if(mode==='manual') startToss(); else input.tap=true;
+    }
     if ((pro() || stick()) && S.server !== 'Player' && (S.autoServe -= realDt) <= 0 && !(stick() && (GS.mode === 'walk' || input.joyId !== null))) input.tap = true;
-    if (input.tap && !(S.server === 'Player' && !inServeSpot(players.Player))) { input.tap = false; if (S.server === 'Player') { S.phase = 'humanServe'; S.wait = stick() && input.swId !== null ? 4 : .35; if (!stick() || input.swId === null) S.toss = { t: 0, auto: true }; } else { S.phase = 'aiServe'; S.wait = .55; prompt(''); } }
+    if (input.tap) { input.tap = false; if (S.server === 'Player') { if (!servePositionReady(players.Player)) { S.pendingServe='auto'; prompt('Moving to service position…'); } else { S.pendingServe=null; S.phase = 'humanServe'; S.wait = stick() && input.swId !== null ? 4 : .35; if (!stick() || input.swId === null) S.toss = { t: 0, auto: true }; } } else { S.phase = 'aiServe'; S.wait = .55; prompt(''); } }
   } else if (S.phase === 'humanServe') { S.wait -= realDt; if (!(S.toss && S.toss.auto) && (input.swId === null || S.wait <= 0)) doServe();
-  } else if (S.phase === 'aiServe') { S.wait -= dt; const sv = players[S.server], ready = !sv.target || Math.hypot(sv.target[0] - sv.x, sv.target[1] - sv.z) < .3;
-    if (S.wait <= 0 && !S.toss && (ready || S.wait < -2.5)) S.toss = { t: 0, auto: true }; }   // the server walks to his spot, then tosses
+  } else if (S.phase === 'aiServe') { S.wait -= dt; if (S.wait <= 0 && !S.toss) { const srv=players[S.server]; const near = !srv.target || Math.hypot(srv.x-srv.target[0],srv.z-srv.target[1]) < (australianServe() ? .16 : .3); if (servePositionReady(srv) && (near || S.wait < -2.5)) S.toss = { t: 0, auto: true }; } }
   if (S.mode === 'drill') drillTick(dt, realDt);
   if (['rally', 'after', 'between', 'over', 'drillWait'].includes(S.phase) && !(S.mode === 'drill' && D && D.park)) {   // tutorial run-to-spot: ball parked
     acc += dt; while (acc >= STEP) { acc -= STEP; const evs = []; ball.px = ball.x; ball.py = ball.y; ball.pz = ball.z; stepBall(ball, STEP, evs); if (evs.length) { if (S.phase === 'rally' || S.phase === 'after') ballImpactEvents(evs); rules(evs); if (evs.some(e => e.t !== 'cross')) replan(); }
@@ -1158,7 +1402,7 @@ function update(dt, realDt) {
   if (S.phase === 'after') { S.wait -= dt; if (S.wait <= 0) afterRally(); }
   else if (S.phase === 'between') { S.wait -= realDt; if (S.wait <= 0) newPoint(); }
   else if (S.phase === 'over') { S.wait -= realDt; if (S.wait <= 0) { S.phase = 'done'; S.mode === 'drill' ? finishDrill() : finishMatch(); } }
-  if (S.phase === 'serveWait' && S.server === 'Player' && (!pro() || PRO.id !== null)) moveServeAim(realDt);
+  if (S.phase === 'serveWait' && S.server === 'Player' && (!pro() || PRO.id !== null || !mobile)) moveServeAim(realDt);
   if (['serveWait', 'aiServe', 'humanServe'].includes(S.phase)) {
     const srv = players[S.server], t = S.simT, rs = (srv.team === 'P' ? 1 : -1) * (srv.mesh && srv.mesh.lefty ? -1 : 1), fw = srv.team === 'P' ? -1 : 1;
     let y = .9 + Math.sin(t * 2) * .015, lat = -.3, fo = .34, fire = false;          // ball held in the free hand, not the racket hand
@@ -1169,7 +1413,7 @@ function update(dt, realDt) {
         if (!S.toss) { Object.assign(ball, { x: srv.x + rs * lat, z: srv.z + fw * fo, y, vx: 0, vy: 0, vz: 0, out: false }); return; }
         if (S.toss.auto && tb > .1 && !S.toss.sw) { S.toss.sw = 1; srv.swing = .32; srv.swingType = 'serve'; }     // start the underhand swing as the ball comes up
         if (S.toss.auto && tb >= .3) fire = true;
-        if (!S.toss.auto && y < .06 && tb > .5) { S.toss = null; y = .9; prompt('Tap to bounce again'); } } }
+        if (!S.toss.auto && y < .06 && tb > .5) { S.toss = null; y = .9; prompt(serveHelp(!!S.faults)); } } }
     srv.holdBall = !(srv.swing > 0);                                  // racket stays low through the bounce until the swing
     Object.assign(ball, { x: srv.x + rs * lat, z: srv.z + fw * fo, y, vx: 0, vy: 0, vz: 0, out: false });
     if (fire) { S.tossY = y; doServe(); }
@@ -1186,7 +1430,7 @@ function draw(dt) {
   const bx = sampled ? hit.x : ball.x, by = sampled ? hit.y : ball.y, bz = sampled ? hit.z : ball.z;
   ballMesh.position.set(bx, by, bz);
   blob.position.set(bx, .007, bz); blob.material.opacity = clamp(.5 - by * .08, .12, .5); blob.scale.setScalar(1 + by * .15);
-  const showBall = inMatch(); ballMesh.visible = showBall; blob.visible = showBall && Math.abs(ball.x) < COURT_X + 1.4 && Math.abs(ball.z) < COURT_Z + 1.4;
+  const showBall = inMatch(); ballMesh.visible = showBall; blob.visible = showBall && Math.abs(ball.x) < (OUTSIDE_PLAY?RUNOFF_X:COURT_X+1.4) && Math.abs(ball.z) < COURT_Z + 1.4;
   fxTick(dt);
   if ((S.phase === 'rally' || S.phase === 'after') && showBall) { trailPush(bx, by, bz, dt); trailDraw(camera.position, S.superT > 0); } else if (RIB.n) trailReset();
   for (const p of Object.values(players)) {
@@ -1198,8 +1442,8 @@ function draw(dt) {
   }
   const hc = S.hc, P = players.Player;
   approach.visible = !!(hc && S.phase === 'rally' && hc.ttc < 1.1 && inMatch());
-  if (approach.visible) { const d = hc.ttc - LEAD; approach.scale.setScalar(.5 + Math.max(0, d) * 3.2); approach.position.set(P.x, .015, P.z);
-    approach.material.color.set(Math.abs(d) <= .06 ? 0xd8f23a : 0xf3f6fb); approach.material.opacity = Math.abs(d) <= .06 ? 1 : .7; }
+  if (approach.visible) { const d = hc.ttc - LEAD; approach.scale.setScalar(.5 + .65 * clamp(d / .68, 0, 1)); approach.position.set(P.x, .015, P.z);
+    approach.material.color.set(Math.abs(d) <= .06 ? 0xd8f23a : 0xb8d8ed); approach.material.opacity = Math.abs(d) <= .06 ? .95 : .44 + .22 * (1 - clamp(d / .68, 0, 1)); }
   setCamera(false); camera.position.lerp(camPos, 1 - Math.exp(-dt * 5)); camLookS.lerp(camLook, 1 - Math.exp(-dt * 5)); camera.lookAt(camLookS);
   if (S.shake > 0) S.shake = Math.max(0, S.shake - dt);
 }

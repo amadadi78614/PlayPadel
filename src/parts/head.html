@@ -345,3 +345,16 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
   .lb .rank { font-size: 17px; width: 24px; } .lb .dot { margin-right: 4px; }
   .bracket { grid-auto-flow: row; grid-auto-columns: auto; } }
 </style>
+
+<style>
+#serveFormationToggle { position:absolute; right:max(12px,env(safe-area-inset-right,0px)); top:calc(98px + env(safe-area-inset-top,0px)); min-height:44px; padding:6px 10px; background:#0c1726d9; color:#f1f6fa; border:1px solid #50667b; border-radius:7px; font:650 12px system-ui,sans-serif; z-index:8; cursor:pointer; }
+#serveFormationToggle[aria-pressed="true"] { border-color:#d8f23a; color:#d8f23a; }
+#serveFormationToggle:focus-visible { outline:2px solid white; outline-offset:2px; }
+body.srv-me #prompt { bottom:calc(28px + env(safe-area-inset-bottom,0px)); width:max-content; max-width:92vw; font:650 clamp(12px,1.9vw,16px)/1.4 system-ui,sans-serif; letter-spacing:normal; text-transform:none; text-align:center; white-space:normal; color:#eef6fe; background:#0a1522c9; border-radius:6px; padding:6px 10px; animation:none; }
+body.srv-me #legend { visibility:hidden; }
+body.srv-me #stage { cursor:crosshair; }
+body.srv-me #proPad { opacity:.8; }
+@media (max-width:520px) { #serveFormationToggle { top:calc(98px + env(safe-area-inset-top,0px)); font-size:11px; } }
+#btnContra { position:absolute; right:max(12px,env(safe-area-inset-right,0px)); bottom:calc(148px + env(safe-area-inset-bottom,0px)); max-width:160px; min-height:48px; padding:9px 13px; background:#17334b; color:#fff; border:1px solid #91b7ce; border-radius:8px; font:700 13px system-ui,sans-serif; z-index:9; touch-action:manipulation; }
+#btnContra[aria-pressed="true"] { background:#d8f23a; color:#14202b; }
+</style>

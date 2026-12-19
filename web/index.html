@@ -349,6 +349,19 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
   .bracket { grid-auto-flow: row; grid-auto-columns: auto; } }
 </style>
 
+<style>
+#serveFormationToggle { position:absolute; right:max(12px,env(safe-area-inset-right,0px)); top:calc(98px + env(safe-area-inset-top,0px)); min-height:44px; padding:6px 10px; background:#0c1726d9; color:#f1f6fa; border:1px solid #50667b; border-radius:7px; font:650 12px system-ui,sans-serif; z-index:8; cursor:pointer; }
+#serveFormationToggle[aria-pressed="true"] { border-color:#d8f23a; color:#d8f23a; }
+#serveFormationToggle:focus-visible { outline:2px solid white; outline-offset:2px; }
+body.srv-me #prompt { bottom:calc(28px + env(safe-area-inset-bottom,0px)); width:max-content; max-width:92vw; font:650 clamp(12px,1.9vw,16px)/1.4 system-ui,sans-serif; letter-spacing:normal; text-transform:none; text-align:center; white-space:normal; color:#eef6fe; background:#0a1522c9; border-radius:6px; padding:6px 10px; animation:none; }
+body.srv-me #legend { visibility:hidden; }
+body.srv-me #stage { cursor:crosshair; }
+body.srv-me #proPad { opacity:.8; }
+@media (max-width:520px) { #serveFormationToggle { top:calc(98px + env(safe-area-inset-top,0px)); font-size:11px; } }
+#btnContra { position:absolute; right:max(12px,env(safe-area-inset-right,0px)); bottom:calc(148px + env(safe-area-inset-bottom,0px)); max-width:160px; min-height:48px; padding:9px 13px; background:#17334b; color:#fff; border:1px solid #91b7ce; border-radius:8px; font:700 13px system-ui,sans-serif; z-index:9; touch-action:manipulation; }
+#btnContra[aria-pressed="true"] { background:#d8f23a; color:#14202b; }
+</style>
+
 <div id="stage" aria-label="Padel court"></div>
 
 <div class="hud" id="hud" hidden>
@@ -367,6 +380,8 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
   </div>
   <div id="call"></div>
   <div id="prompt" hidden></div>
+  <button id="serveFormationToggle" type="button" aria-label="Switch serving formation" aria-pressed="false" hidden>Formation: Standard</button>
+  <button id="btnContra" type="button" aria-label="Hit ball into your own back glass" aria-pressed="false" hidden>Hit back glass</button>
   <div id="joy" class="touchonly"><b id="joyKnob"></b><span>MOVE</span></div>
   <div id="swing" class="touchonly"><div>SWING<small>↑ SMASH</small></div></div>
   <button id="btnLob" class="shotbtn touchonly" aria-label="Lob">LOB</button>
@@ -385,7 +400,7 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
   <div id="chal" hidden></div>
   <pre id="dbg" hidden></pre>
   <canvas id="swipeFx"></canvas>
-  <div id="legend" class="touchonly"><span class="lg-stick"><b>TAP</b> anywhere = hit · <b>SWIPE</b> = aim, faster = harder · <b>SWIPE DOWN</b> = lob · short soft swipe = drop</span><span class="lg-stick"><b>DRAG</b> on the left to run · footwork help moves you when you let go · <b>HIGH BALL:</b> straight = bandeja · hard = smash · angled = víbora</span><span class="lg-pro"><b>LEFT THUMB</b> run + aim · <b>HOLD</b> a shot = power · <b>RELEASE</b> on the ring</span></div>
+  <div id="legend" class="touchonly"><span class="lg-stick"><b>TAP</b> anywhere = hit · <b>SWIPE</b> = aim, faster = harder · <b>SWIPE DOWN</b> = lob · short soft swipe = drop</span><span class="lg-stick"><b>HOLD, THEN DRAG</b> to move with footwork help · without help, drag on the left to run · <b>HIGH BALL:</b> straight = bandeja · hard = smash · angled = víbora</span><span class="lg-pro"><b>LEFT THUMB</b> run + aim · <b>HOLD</b> a shot = power · <b>RELEASE</b> on the ring</span></div>
 </div>
 
 <!-- HOME -->
@@ -493,6 +508,7 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
       <span class="lab">Court colour</span><div class="seg" id="optCourt" data-key="court"><button data-v="blue">Blue</button><button data-v="green">Green</button><button data-v="grey">Grey</button></div>
       <span class="lab">Players</span><div class="seg" id="optRoster" data-key="roster"><button data-v="lowveld">Lowveld Padel league</button><button data-v="world">World tour</button></div>
       <span class="lab">Aim assist</span><div class="seg" id="optAssist" data-key="assist"><button data-v="1">On</button><button data-v="0">Off</button></div>
+      <span class="lab">Serving formation</span><div class="seg" data-key="formation"><button data-v="standard">Standard</button><button data-v="australian">Australian</button></div>
       <span class="lab">Footwork</span><div class="seg" id="optAuto" data-key="auto"><button data-v="0">You run</button><button data-v="1">Help me</button></div>
       <span class="lab">Vibration</span><div class="seg" id="optHaptics" data-key="haptics"><button data-v="1">On</button><button data-v="0">Off</button></div>
       <span class="lab">Bounce marker</span><div class="seg" id="optRing" data-key="ring"><button data-v="1">On</button><button data-v="0">Off</button></div>
@@ -632,6 +648,12 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
 // ------------------------------------------------------------------ constants (metres, seconds)
 const COURT_X = 5, COURT_Z = 10, NET_H = 0.9, SVC_Z = 6.95, G = 9.81, R = 0.035;
 const SIDE_GLASS_Z = 6, BACK_H = 4, BACK_GLASS_H = 3, SIDE_H = 3;
+// Four symmetric, 1.00m x 2.1m side openings, padded frames and a 4m clear run-off.
+// Outside play is enabled on the test build; ?outside=0 disables retrieval for comparison.
+const GATE_LO = .06, GATE_HI = 1.06, GATE_H = 2.1, RUNOFF_X = COURT_X + 4, BODY_RADIUS = .30;
+const OUTSIDE_PLAY = new URLSearchParams(location.search).get('outside') !== '0';
+const gateBall = (z,y) => Math.abs(z) >= GATE_LO + R && Math.abs(z) <= GATE_HI - R && y + R <= GATE_H;
+const gateBody = z => Math.abs(z) >= GATE_LO + BODY_RADIUS && Math.abs(z) <= GATE_HI - BODY_RADIUS;
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // Random streams. Gameplay (physics, AI decisions, shot errors) draws only from RNG.game, which
@@ -647,7 +669,7 @@ const other = t => (t === 'P' ? 'C' : 'P');
 const store = { get(k, d) { try { const v = localStorage.getItem('padel3d.' + k); return v == null ? d : v; } catch (e) { return d; } },
                 set(k, v) { try { localStorage.setItem('padel3d.' + k, v); } catch (e) {} } };
 const settings = { games: +store.get('games', 3), diff: store.get('diff', 'easy'), cam: store.get('cam_v2', 'behind'), sound: store.get('sound', '1') === '1',
-  side: store.get('side', 'left'), first: store.get('first', 'you'), start: 'serve', auto: store.get('auto', matchMedia('(pointer: coarse)').matches ? '1' : '0'), haptics: store.get('haptics', '1'), ring: store.get('ring', '1'),
+  side: store.get('side', 'left'), formation: store.get('formation', 'standard'), first: store.get('first', 'you'), start: 'serve', auto: store.get('auto', matchMedia('(pointer: coarse)').matches ? '1' : '0'), haptics: store.get('haptics', '1'), ring: store.get('ring', '1'),
   controls: store.get('controls_v3', 'stick'), roster: store.get('roster', 'lowveld'), court: store.get('court', 'blue'), assist: store.get('assist', '1'), voice: store.get('voice', '1'), quality: store.get('quality', 'auto'), players: store.get('players', 'real'), deuce: store.get('deuce', 'adv') };
 
 // ------------------------------------------------------------------ look options
@@ -965,12 +987,13 @@ renderer.outputEncoding = THREE.sRGBEncoding;
 stageEl.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x070d1a);
-scene.fog = new THREE.Fog(0x070d1a, 30, 70);
+scene.fog = new THREE.Fog(0x070d1a, 78, 132); // long-lens match camera must not fog the playing area
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
 
-scene.add(new THREE.HemisphereLight(0xc8ddff, 0x111c30, 0.62));
-const sun = new THREE.DirectionalLight(0xfff5e8, 1.15);
-sun.position.set(-6, 14, 5); sun.castShadow = true;
+scene.add(new THREE.HemisphereLight(0xd5e5ff, 0x14223a, 0.55));
+const sun = new THREE.DirectionalLight(0xfff3e4, 1.30);
+// High arena floodlights instead of a low harsh sun: short shadows preserve ball/feet clarity.
+sun.position.set(-3, 20, 2); sun.castShadow = true; sun.shadow.normalBias = .018; sun.shadow.bias = -.00015;
 sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 13, bottom: -13, near: 1, far: 40 });
 scene.add(sun);
@@ -985,21 +1008,25 @@ function canvasTex(w, h, draw, repeat) {
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x070e1b, roughness: 1 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
 // court turf
-const COURT_COLOURS = { blue: ['#0840a6', 0x07152e], green: ['#086641', 0x092d20], grey: ['#465663', 0x1b2630] };
+const COURT_COLOURS = { blue: ['#07358c', 0x101c31], green: ['#07583c', 0x102a24], grey: ['#43515e', 0x202a36] };
 // One texture for the whole court (not tiled): fine turf grain plus a soft light falloff - brightest in the
 // middle under the floodlights, a little darker along the glass and in the corners - so the surface reads
 // as a deep, even professional court instead of a flat sheet.
 const makeTurf = hex => canvasTex(512, 1024, (g, w, h) => {
   g.fillStyle = hex; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 52000; i++) { g.fillStyle = Math.random() < .55 ? 'rgba(0,8,40,.13)' : 'rgba(60,120,255,.07)'; g.fillRect(Math.random() * w, Math.random() * h, 1, 2); }   // turf grain
-  const lit = g.createRadialGradient(w / 2, h / 2, w * .1, w / 2, h / 2, h * .62); lit.addColorStop(0, 'rgba(255,255,255,.07)'); lit.addColorStop(.6, 'rgba(255,255,255,0)'); lit.addColorStop(1, 'rgba(0,0,20,.22)');
-  g.fillStyle = lit; g.fillRect(0, 0, w, h);
-  for (const [x0, y0, x1, y1] of [[0, 0, 22, 0], [w, 0, w - 22, 0], [0, 0, 0, 22], [0, h, 0, h - 22]]) { const e = g.createLinearGradient(x0, y0, x1, y1); e.addColorStop(0, 'rgba(0,0,25,.28)'); e.addColorStop(1, 'rgba(0,0,25,0)'); g.fillStyle = e; g.fillRect(0, 0, w, h); }   // contact shade at the walls
+  // Original, deterministic microtexture; neutral grain also works for green/grey turf.
+  const rnd = mulberry32(0x50414445);
+  for (let i = 0; i < 52000; i++) { g.fillStyle = rnd() < .56 ? 'rgba(0,5,15,.16)' : 'rgba(215,230,245,.08)'; g.fillRect(rnd() * w, rnd() * h, 1, 2); }
+  // Two broad pools of court lighting, baked into the existing texture (no extra light/shadow pass).
+  for (const z of [.26, .74]) { const cy = h * z, pool = g.createRadialGradient(w * .5, cy, w * .06, w * .5, cy, w * .87);
+    pool.addColorStop(0, 'rgba(205,224,255,.12)'); pool.addColorStop(.5, 'rgba(205,224,255,.035)'); pool.addColorStop(1, 'rgba(205,224,255,0)');
+    g.fillStyle = pool; g.fillRect(0, 0, w, h); }
+  for (const [x0, y0, x1, y1] of [[0, 0, 36, 0], [w, 0, w - 36, 0], [0, 0, 0, 36], [0, h, 0, h - 36]]) { const e = g.createLinearGradient(x0, y0, x1, y1); e.addColorStop(0, 'rgba(0,0,20,.34)'); e.addColorStop(1, 'rgba(0,0,20,0)'); g.fillStyle = e; g.fillRect(0, 0, w, h); }
 });
 const turf = makeTurf((COURT_COLOURS[settings.court] || COURT_COLOURS.blue)[0]);
 const court = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X * 2, COURT_Z * 2), new THREE.MeshStandardMaterial({ map: turf, roughness: .95 }));
 court.rotation.x = -Math.PI / 2; court.receiveShadow = true; scene.add(court);
-const apron = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X * 2 + 3, COURT_Z * 2 + 3), new THREE.MeshStandardMaterial({ color: 0x173f86, roughness: 1 }));
+const apron = new THREE.Mesh(new THREE.PlaneGeometry(RUNOFF_X * 2, COURT_Z * 2 + 3), new THREE.MeshStandardMaterial({ color: 0x173f86, roughness: 1 }));
 apron.rotation.x = -Math.PI / 2; apron.position.y = -0.005; apron.receiveShadow = true; scene.add(apron);
 function setCourtColour(name) { const c = COURT_COLOURS[name] || COURT_COLOURS.blue; const old = court.material.map;
   court.material.map = makeTurf(c[0]); court.material.needsUpdate = true; if (old) old.dispose(); apron.material.color.setHex(c[1]); }
@@ -1027,7 +1054,21 @@ for (const s of [-1, 1]) {
   }
   if (s < 0) for (let k = -2; k <= 2; k++) post(k * 2.5, s * COURT_Z, BACK_H);
 }
-for (const sx of [-1, 1]) panel(SIDE_GLASS_Z * 2, SIDE_H, meshMaterial(30, 7.5), sx * COURT_X, SIDE_H / 2, 0, Math.PI / 2);
+// The fence is physically split around the access openings; no transparent mesh in the doorway.
+const gatePad = new THREE.MeshStandardMaterial({ color: 0x203b50, roughness: .88 });
+function gateFrame(x,z,w,h,y) { const m = new THREE.Mesh(new THREE.BoxGeometry(.12,h,w),gatePad); m.position.set(x,y,z); m.castShadow = true; scene.add(m); }
+for (const sx of [-1,1]) {
+  for (const s of [-1,1]) {
+    const width = SIDE_GLASS_Z-GATE_HI;
+    const fence = panel(width,SIDE_H,meshMaterial(width*2.5,7.5),sx*COURT_X,SIDE_H/2,s*(SIDE_GLASS_Z+GATE_HI)/2,Math.PI/2);
+    fence.name = 'entrance-side-fence';
+    gateFrame(sx*COURT_X,s*(GATE_HI+.06),.12,GATE_H+.12,(GATE_H+.12)/2);
+    // Opening above is fenced; 2.1m of actual clear headroom below.
+    panel(GATE_HI-GATE_LO,SIDE_H-GATE_H,meshMaterial(2.7,2.25),sx*COURT_X,(SIDE_H+GATE_H)/2,s*(GATE_LO+GATE_HI)/2,Math.PI/2).name='entrance-header-mesh';
+    gateFrame(sx*COURT_X,s*(GATE_LO+GATE_HI)/2,GATE_HI-GATE_LO,.12,GATE_H+.06);
+  }
+  gateFrame(sx*COURT_X,0,GATE_LO*2,SIDE_H,SIDE_H/2);
+}
 // back-glass branding
 for (const s of [-1, 1]) {
   const t = canvasTex(512, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = '800 64px "Saira Condensed", Arial Narrow, sans-serif';
@@ -1045,12 +1086,11 @@ for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(.08, .1, 8, 8), frameMat); pole.position.set(sx * 7.5, 4, sz * 11.5); scene.add(pole);
   const head = new THREE.Mesh(new THREE.BoxGeometry(1.2, .5, .25), new THREE.MeshBasicMaterial({ color: 0xfff6d6 })); head.position.set(sx * 7.2, 8, sz * 11.3); head.lookAt(0, 0, 0); scene.add(head);
 }
-const crowdTex = canvasTex(512, 128, (g, w, h) => { g.fillStyle = '#0d1729'; g.fillRect(0, 0, w, h);
-  const cols = ['#ff8a3d', '#e5484d', '#2a9d8f', '#ffd166', '#8ecae6', '#c9d3e6'];
-  for (let r = 0; r < 6; r++) for (let i = 0; i < 46; i++) { g.fillStyle = cols[(i * 7 + r * 3) % cols.length]; g.globalAlpha = .55;
-    g.beginPath(); g.arc(6 + i * 11 + (r % 2) * 5, 12 + r * 20, 4.2, 0, 7); g.fill(); } }, [3, 1]);
-for (const sx of [-1, 1]) { const st = new THREE.Mesh(new THREE.PlaneGeometry(26, 4), new THREE.MeshBasicMaterial({ map: crowdTex }));
-  st.position.set(sx * 9.5, 2.2, 0); st.rotation.y = -sx * Math.PI / 2; st.rotation.x = 0; scene.add(st); }
+// Dark stadium fascia behind the instanced audience. Do not render a second
+// brightly coloured, painted crowd behind the actual fan sprites.
+const standBack = new THREE.MeshBasicMaterial({ color: 0x0b1321 });
+for (const sx of [-1, 1]) { const st = new THREE.Mesh(new THREE.PlaneGeometry(26, 4), standBack);
+  st.position.set(sx * 12.1, 2.2, 0); st.rotation.y = -sx * Math.PI / 2; scene.add(st); }
 
 // serve box highlight + landing ring
 const boxHL = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X, SVC_Z), new THREE.MeshBasicMaterial({ color: 0xd8f23a, transparent: true, opacity: .24, depthWrite: false }));
@@ -1120,7 +1160,7 @@ const sponsorBoards = new THREE.Group(); scene.add(sponsorBoards);
 
 
 // ------------------------------------------------------------------ broadcast look: tone mapping, reflections, floodlight glow, glass hardware, court wear, crowd, ball effects
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .97;
 const envTex = (() => { try {
   const sky = canvasTex(256, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#22345a'); gr.addColorStop(.5, '#0a1222'); gr.addColorStop(1, '#173670');
     g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = '#fff6dc'; for (const x of [.12, .38, .62, .88]) g.fillRect(x * w - 7, h * .2, 14, 6); });
@@ -1142,10 +1182,10 @@ for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
 const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1, frame: 0 };
 { const rows = 6, cols = 42, n = rows * cols * 2, dummy = new THREE.Object3D();
   const step = new THREE.MeshStandardMaterial({ color: 0x141c2c, roughness: 1 });
-  for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) { const s = new THREE.Mesh(new THREE.BoxGeometry(.34, .5 + r * .5, 26), step); s.position.set(sx * (7.75 + r * .32), (.5 + r * .5) / 2 - .1, 0); scene.add(s); }
+  for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) { const s = new THREE.Mesh(new THREE.BoxGeometry(.34, .5 + r * .5, 26), step); s.position.set(sx * (RUNOFF_X + .55 + r * .32), (.5 + r * .5) / 2 - .1, 0); scene.add(s); }
   // Fans are flat painted figures (one textured quad each, turned to face the camera) instead of 3D capsules:
   // 1,000 triangles in one draw call instead of 175,000 in two, and they read as people, not bottles.
-  const CW = 64, CH = 96, COLS = 16, shirtsHex = ['#c47c46', '#a64250', '#32776d', '#c1a15c', '#7494ae', '#c1cbd8', '#3c659b', '#78638c', '#438d79', '#253348'];
+  const CW = 64, CH = 96, COLS = 16, shirtsHex = ['#9d7255', '#854655', '#436b66', '#a09471', '#627a93', '#acb5c2', '#3b587a', '#655b76', '#4f796f', '#263548'];
   const skins = LOOK.skin, hairs = ['#1b1410', '#3b2414', '#6b4423', '#c9a46a', '#2a2a2a', '#8a8f99'];
   const nCells = shirtsHex.length * skins.length * 2, ROWS = Math.ceil(nCells / COLS);
   const atlas = canvasTex(CW * COLS, CH * ROWS, (g) => { g.clearRect(0, 0, CW * COLS, CH * ROWS); let cell = 0;
@@ -1172,8 +1212,8 @@ const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1
   const fans = new THREE.InstancedMesh(geo, fm, n); fans.frustumCulled = false; fans.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const half = shirtsHex.length * skins.length; let i = 0;
   for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const x = sx * (7.75 + r * .32), y = .5 + r * .5 - .1, z = -12.3 + c * .6 + (Math.random() - .5) * .18, base = ((Math.random() * shirtsHex.length) | 0) * skins.length + ((Math.random() * skins.length) | 0);
-    CROWD.seeds.push({ x, y, z, ph: Math.random() * 6.3, sp: 2 + Math.random() * 2.5, fan: Math.random() < .35, base, up: 0, tint: .62 + .38 * Math.random() });
+    const x = sx * (RUNOFF_X + .55 + r * .32), y = .5 + r * .5 - .1, z = -12.3 + c * .6 + (Math.random() - .5) * .18, base = ((Math.random() * shirtsHex.length) | 0) * skins.length + ((Math.random() * skins.length) | 0);
+    CROWD.seeds.push({ x, y, z, ph: Math.random() * 6.3, sp: 2 + Math.random() * 2.5, fan: Math.random() < .35, base, up: 0, tint: .48 + .32 * Math.random() });
     cellAttr.setX(i, base); fans.setColorAt(i, new THREE.Color().setScalar(CROWD.seeds[i].tint)); dummy.position.set(x, y, z); dummy.updateMatrix(); fans.setMatrixAt(i, dummy.matrix); i++; }
   scene.add(fans); Object.assign(CROWD, { fans, cellAttr, half, n, dummy }); }
 // ball: squash on the bounce, stretch at speed, a flash where it hits the glass
@@ -1778,7 +1818,7 @@ const S = {
   pP: 0, pC: 0, gP: 0, gC: 0, tie: false, serverIdx: 0, server: 'Player', serveX: 1, faults: 0, games: 3,
   rally: { active: false, lastHit: 'P', hitter: null, bounces: 0, serveState: 0, shots: 0 },
   wait: 0, callT: 0, outcome: null, matchWinner: null, paused: false,
-  stats: null, order: ['Player', 'CPU Right', 'Partner', 'CPU Left'], serveAim: { x: 0, z: -5 }, lastKind: 'drive', ctx: null,
+  stats: null, order: ['Player', 'CPU Right', 'Partner', 'CPU Left'], serveAim: { x: 0, z: -5 }, servePreset: null, lastKind: 'drive', ctx: null,
   simT: 0, slowmo: 0, hitstop: 0, shake: 0, hc: null, humanAims: [],
 };
 const newStats = () => ({ winners: 0, errors: 0, aces: 0, longest: 0, yourShots: 0, smashes: 0, bandejas: 0, drops: 0, viboras: 0, chiquitas: 0, ptsWon: 0, ptsLost: 0,
@@ -1817,7 +1857,7 @@ function configureAI(ctx) {
 // ------------------------------------------------------------------ ball physics (pure)
 function glassE(b) { return b.spin === 'slice' || b.spin === 'drop' ? .5 : b.spin === 'vibora' ? .55 : b.spin === 'kick' ? .9 : .7; }
 function stepBall(b, dt, evs) {
-  const pz = b.z;
+  const px = b.x, pz = b.z, py = b.y;
   b.vy -= G * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
   if (pz * b.z <= 0 && pz !== b.z && Math.abs(b.x) <= COURT_X + .1) {
     if (b.y < NET_H) { b.z = Math.sign(pz) * .06; b.vz *= -.18; b.vx *= .3; b.vy = Math.min(b.vy, 0); evs && evs.push({ t: 'net' }); }
@@ -1832,13 +1872,29 @@ function stepBall(b, dt, evs) {
       b.spinUsed = true; }
     b.vy = imp * e; b.vx *= h; b.vz *= h; if (b.vy < .35) b.vy = 0; evs && evs.push({ t: 'floor', imp }); } }
   if (!b.out) {
-    if (Math.abs(b.x) > COURT_X - R && Math.abs(b.z) < COURT_Z) {
-      if (b.y < SIDE_H) { const glass = Math.abs(b.z) > SIDE_GLASS_Z, imp = Math.abs(b.vx); b.x = Math.sign(b.x) * (COURT_X - R);
-        b.vx *= glass ? -glassE(b) : -.3; if (!glass) { b.vz *= .6; b.vy *= .6; b.vz += rand(-.6, .6); } else { b.vz *= .92; }
-        evs && evs.push({ t: 'wall', kind: glass ? 'glass' : 'mesh', axis: 'x', imp, x: b.x, y: b.y, z: b.z });
-      } else if (Math.abs(b.x) > COURT_X + .2) { b.out = true; evs && evs.push({ t: 'out' }); }
+    // Sweep the side-plane crossing, including an outside return.
+    const lim = COURT_X - R, wasOutside = Math.abs(px) > lim, isOutside = Math.abs(b.x) > lim;
+    if (wasOutside !== isOutside && Math.abs(b.z) < COURT_Z) {
+      const xx = Math.sign(isOutside ? b.x : px) * lim;
+      const t = clamp((xx-px)/(b.x-px),0,1), z = pz+(b.z-pz)*t, y = py+(b.y-py)*t;
+      const open = gateBall(z,y) || y >= SIDE_H + R;
+      if (open) {
+        if (isOutside) {
+          if (OUTSIDE_PLAY) evs && evs.push({t:'sideExit',kind:gateBall(z,y)?'door':'side'});
+          else { b.out=true; evs && evs.push({t:'out'}); }
+        }
+      } else if (isOutside) {
+        const glass = Math.abs(z) > SIDE_GLASS_Z, imp = Math.abs(b.vx); b.x = xx;
+        b.vx *= glass ? -glassE(b) : -.3; if (!glass) { b.vz *= .6; b.vy *= .6; b.vz += rand(-.6, .6); } else b.vz *= .92;
+        evs && evs.push({t:'wall',kind:glass?'glass':'mesh',axis:'x',imp,x:b.x,y:b.y,z:b.z});
+      } else {
+        b.out=true; evs && evs.push({t:'out',kind:'exteriorWall'});
+      }
     }
-    if (Math.abs(b.z) > COURT_Z - R && Math.abs(b.x) < COURT_X) {
+    if (Math.abs(b.x) > RUNOFF_X - R || (Math.abs(b.x)>lim && Math.abs(b.z)>COURT_Z)) {
+      b.out=true; evs && evs.push({t:'out',kind:'exteriorLimit'});
+    }
+    if (!b.out && Math.abs(b.z) > COURT_Z - R && Math.abs(b.x) < COURT_X) {
       if (b.y < BACK_H) { const glass = b.y < BACK_GLASS_H, imp = Math.abs(b.vz); b.z = Math.sign(b.z) * (COURT_Z - R);
         b.vz *= glass ? -glassE(b) : -.3; if (!glass) { b.vx += rand(-.6, .6); b.vy *= .5; }
         evs && evs.push({ t: 'wall', kind: glass ? 'glass' : 'mesh', axis: 'z', imp, x: b.x, y: b.y, z: b.z });
@@ -1865,7 +1921,11 @@ function launchTo(tx, tz, T, netErr) {
     const vx = (tx - from.x) / T, vz = (tz - from.z) / T, vy = (R - from.y + .5 * G * T * T) / T;
     const tn = vz !== 0 ? -from.z / vz : -1;
     const yn = tn > 0 && tn < T ? from.y + vy * tn - .5 * G * tn * tn : 9;
-    if (yn > NET_H + .22 || i === 7) { ball.vx = vx; ball.vy = vy; ball.vz = vz; break; }
+    const sideT = Math.abs(from.x) > COURT_X && vx !== 0 ? (Math.sign(from.x)*(COURT_X-R)-from.x)/vx : -1;
+    const sideY = sideT>0 && sideT<T ? from.y+vy*sideT-.5*G*sideT*sideT : 9;
+    const sideZ = sideT>0 && sideT<T ? from.z+vz*sideT : 0;
+    const clearSide = sideT<0 || sideY>SIDE_H+.15 || gateBall(sideZ,sideY);
+    if ((yn > NET_H + .22 && clearSide) || i === 7) { ball.vx = vx; ball.vy = vy; ball.vz = vz; break; }
     T *= 1.12;
   }
   if (netErr) ball.vy *= .45;
@@ -1885,6 +1945,7 @@ function swingTypeFor(p) {
 const isSuperKind = k => k === 'superdrive' || k === 'supersmash';
 function shot(who, aim) {
   const p = players[who], team = p.team, dir = team === 'P' ? -1 : 1;
+  if (OUTSIDE_PLAY && Math.abs(ball.x)>COURT_X) prompt('');
   S.prevShot = { who: S.rally.hitter, kind: S.lastKind };          // the shot before this one (forced errors)
   if (who === 'Partner') S.stats.partnerShots++; if (who === 'Player') S.rally.youHit = true;
   S.rally.hits = S.rally.hits || {}; S.rally.hits[who] = (S.rally.hits[who] || 0) + 1;
@@ -2027,14 +2088,14 @@ function endRally(winner, reason, isFault) {
   const r = S.rally; if (!r.active) return; r.active = false;
   if (GS.mode === 'move') { stopSteer(); GS.mode = 'done'; }
   if (++DIAG.rallies === 3 || DIAG.rallies === 10) diagSend('auto after ' + DIAG.rallies + ' points');
-  S.outcome = { winner, reason, fault: !!isFault }; S.phase = 'after'; S.wait = .9; ring.visible = false; boxHL.visible = false;
+  input.contraT=0; input.swingT=0; S.outcome = { winner, reason, fault: !!isFault }; S.phase = 'after'; S.wait = .9; ring.visible = false; boxHL.visible = false;
 }
 const pointOther = reason => endRally(other(S.rally.lastHit), reason);
 const pointLast = reason => endRally(S.rally.lastHit, reason);
 const serveAware = (fr, pr) => (S.rally.serveState > 0 ? endRally(null, fr, true) : pointOther(pr));
-function inBox(b) { return b.x * S.serveX < 0 && Math.abs(b.z) <= SVC_Z + .02 && Math.abs(b.x) <= COURT_X; }
+function inBox(b) { return b.x * S.serveX <= .025 && Math.abs(b.z) <= SVC_Z + .025 && Math.abs(b.x) <= COURT_X; } // 5 cm service lines are in
 function rules(evs) {
-  if (S.mode === 'drill') return drillRules(evs);
+  if (S.mode === 'drill') return drillRules(evs.some(e=>e.t==='sideExit')?evs.map(e=>e.t==='sideExit'?{t:'out'}:e):evs);
   const r = S.rally;
   for (const e of evs) {
     if (e.t === 'floor') sfx('bounce', clamp(e.imp / 8, .2, 1));
@@ -2046,6 +2107,11 @@ function rules(evs) {
       if (r.bounces > 0) pointLast(S.lastKind === 'kick' ? 'Smash por cuatro!' : 'It bounced back over the net');
       else if (e.t === 'net') serveAware('Fault · serve in the net', 'Into the net');
     } else if (e.t === 'floor') {
+      if (Math.abs(ball.x)>COURT_X || Math.abs(ball.z)>COURT_Z) {
+        if (r.bounces>=1) pointLast('Out of court · double bounce');
+        else serveAware('Fault · serve out','Out · first bounce outside');
+        continue;
+      }
       if (side === r.lastHit) serveAware('Fault · serve did not clear the net', r.netTouch ? 'Into the net' : 'Didn\'t reach the net');
       else { r.bounces++; r.bounceT = S.simT;
         if (r.serveState === 1) { if (inBox(ball)) r.serveState = 2; else { endRally(null, 'Fault · outside the service box', true); continue; } }
@@ -2053,6 +2119,10 @@ function rules(evs) {
     } else if (e.t === 'wall') {
       if (r.bounces === 0 && side !== r.lastHit) serveAware('Fault · serve hit the ' + (e.kind === 'glass' ? 'glass' : 'fence') + ' first', 'Out · hit the ' + (e.kind === 'glass' ? 'glass' : 'fence') + ' before bouncing');
       else if (r.serveState === 2 && e.kind === 'mesh') endRally(null, 'Fault · serve hit the fence', true);
+    } else if (e.t === 'sideExit') {
+      if (r.bounces>=1 && side!==r.lastHit) {
+        if (side==='P') prompt('Run through the side entrance to save it!');
+      } else serveAware('Fault · serve out','Out · left the enclosure before bouncing');
     } else if (e.t === 'out') {
       if (r.bounces >= 1 && side !== r.lastHit) pointLast(r.serveState === 2 ? 'Ace! Out of the court' : /kick|smash/.test(S.lastKind) ? 'Smash por tres!' : 'Out of the court · winner');
       else serveAware('Fault · serve out', 'Out');
@@ -2081,7 +2151,16 @@ function canHit(who) {
   if (isServeReturn() && who !== receiverName()) return false;
   return offFloor();
 }
+function contactPathClear(p,b) {
+  const a=Math.abs(p.x), c=Math.abs(b.x);
+  if ((a>COURT_X)===(c>COURT_X)) return true;
+  const side=Math.sign(c>COURT_X?b.x:p.x), dx=b.x-p.x;
+  if (Math.abs(dx)<1e-6) return false;
+  const t=clamp((side*COURT_X-p.x)/dx,0,1);
+  return gateBall(p.z+(b.z-p.z)*t,1.25+(b.y-1.25)*t) || 1.25+(b.y-1.25)*t>SIDE_H+R;
+}
 function inReach(p, reach) {
+  if (!contactPathClear(p,ball)) return false;
   if (!(ball.y < maxContactY(p.z)) || overPast(p, ball.z, ball.y)) return false;
   const nominal = p.human ? reachNow() : p.ai ? p.ai.reach : reach, tol = CONTACT_TOL + Math.max(0, reach / nominal - 1) * 1.5;   // callers asking a looser question pass a larger reach
   let f = contactFit(p, ball.x, ball.y, ball.z, FIT);
@@ -2150,20 +2229,21 @@ function contactFit(p, bx, by, bz, out, arcs = CONTACT_ARC, onlyType = null) {
 // Contrapared: the ball has gone past you towards your own back glass. Turned to face that glass you can still
 // meet it and hit it into the glass so it rebounds over the net. Same contact model, body turned round.
 function contraFit(p, out) {
+  if (!contactPathClear(p,ball)) return null;
   const s = p.team === 'P' ? 1 : -1;
   if (!(ball.vz * s > 0 && (ball.z - p.z) * s > .2 && Math.abs(ball.z) > 7.4 && ball.y > .35 && ball.y < 2.1 && sideOf(ball.z) === p.team)) return null;
   const y0 = p.yaw; p.yaw = (s > 0 ? Math.PI : 0) + Math.PI; const f = contactFit(p, ball.x, ball.y, ball.z, out || FIT_B); p.yaw = y0;   // facing the own glass
   return f.type !== 'over' && f.res <= CONTACT_TOL ? f : null;
 }
 // Where the body should stand for the racket (stroke `type`, no extra turn) to meet a ball at (cx, cy, cz).
-function bodyTargetFor(p, cx, cz, type) {
-  const A = CONTACT_ARC[type][type === 'over' ? 2 : type === 'back' ? 2 : 3], mir = p.mesh && p.mesh.lefty ? -1 : 1, yaw = p.team === 'P' ? Math.PI : 0;
+function bodyTargetFor(p, cx, cz, type, reverse=false) {
+  const A = CONTACT_ARC[type][type === 'over' ? 2 : type === 'back' ? 2 : 3], mir = p.mesh && p.mesh.lefty ? -1 : 1, yaw = (p.team === 'P' ? Math.PI : 0)+(reverse?Math.PI:0);
   const ox = A[1] * mir * Math.cos(yaw) + A[3] * Math.sin(yaw), oz = -A[1] * mir * Math.sin(yaw) + A[3] * Math.cos(yaw);
   return [cx - ox, cz - oz];
 }
-function strokeTarget(p, cx, cy, cz) {        // the nearer of the forehand and backhand stance (forehand preferred by 0.3 m)
-  if (cy > 1.75) return bodyTargetFor(p, cx, cz, 'over');
-  const f = bodyTargetFor(p, cx, cz, 'fore'), b = bodyTargetFor(p, cx, cz, 'back');
+function strokeTarget(p, cx, cy, cz, reverse=false) {        // the nearer of the forehand and backhand stance (forehand preferred by 0.3 m)
+  if (cy > 1.75) return bodyTargetFor(p, cx, cz, 'over',reverse);
+  const f = bodyTargetFor(p, cx, cz, 'fore',reverse), b = bodyTargetFor(p, cx, cz, 'back',reverse);
   return Math.hypot(f[0] - p.x, f[1] - p.z) - .3 <= Math.hypot(b[0] - p.x, b[1] - p.z) ? f : b;
 }
 
@@ -2225,7 +2305,30 @@ function prompt(t) { const el = $('prompt'); if (!t) { el.hidden = true; return;
 // ------------------------------------------------------------------ input
 const input = { mx: 0, mz: 0, swingT: 0, aim: { x: 0, power: 0, kind: 'auto' }, tap: false, keys: new Set(), joyId: null, joy0: null, swId: null, sw0: null };
 const inMatch = () => !['menu', 'done'].includes(S.phase);
+function contraAvailable() {
+  const r=S.rally,p=players.Player;
+  return S.phase==='rally' && r.active && !S.paused && r.lastHit==='C' &&
+    (!isServeReturn() || receiverName()==='Player') && Math.abs(ball.x)<COURT_X &&
+    ball.z>5.3 && ball.vz>0 && (ball.z>p.z-.6) && Math.abs(ball.x-p.x)<3.1;
+}
+function requestContra() {
+  if (!contraAvailable()) return false;
+  input.contraT=1.5; input.swingT=1.5; input.quality='good'; input.aim={x:0,power:.45,kind:'contra'};
+  S.rally.swings=(S.rally.swings||0)+1; S.rally.lastInput=S.simT; replan();
+  const el=$('shotTag'); el.textContent='Back-glass shot queued · meet it before the glass'; el.style.color='var(--ball)'; el.classList.add('show');
+  clearTimeout(shotTag.t); shotTag.t=setTimeout(()=>el.classList.remove('show'),850);
+  return true;
+}
+$('btnContra').addEventListener('click',()=>{audio();requestContra();});
+let lastContraVisible=false,lastContraQueued=false;
+function refreshContra() {
+  const visible=contraAvailable(), queued=input.contraT>0 && visible;
+  if(visible===lastContraVisible && queued===lastContraQueued) return;
+  lastContraVisible=visible;lastContraQueued=queued;
+  const b=$('btnContra');b.hidden=!visible;b.textContent=queued?'Back glass queued':mobile?'Hit back glass':'Hit back glass · G';b.setAttribute('aria-pressed',String(queued));
+}
 function swingStart() {
+  if(input.contraT>0){input.contraT=0;input.swingT=0;}
   input.tap = true; $('swing').classList.add('hot'); if (S.phase === 'rally') { S.rally.swings = (S.rally.swings || 0) + 1; S.rally.lastInput = S.simT; }
   if (S.phase !== 'rally') { input.swingT = .45; return; }
   const P = players.Player; if (input.swingT > 0 || P.swing > .2) return;      // already mid-swing
@@ -2242,6 +2345,9 @@ function swingStart() {
 }
 addEventListener('error', e => { const el = $('errBox'); if (!el) return; el.hidden = false; el.textContent = 'Game error: ' + (e.message || e) + (e.lineno ? ' @' + e.lineno : '') + ' · screenshot this for support'; });
 const stick = () => settings.controls === 'stick';
+// Assisted mobile play uses the same gesture grammar across the whole court.
+// Manual footwork retains the existing left-hand stick.
+const assistedSwipe = () => mobile && stick() && !!S.lvl?.auto;
 const returnAssist = () => settings.assist === '1' && S.phase === 'rally' && S.rally.serveState > 0 && S.rally.lastHit !== 'P';   // returning serve: assist steps you in
 const pro = () => settings.controls === 'pro';
 // Console controls: left thumb = run + aim, right = DRIVE / LOB / DROP / SMASH. Hold to build power, release as the ring closes.
@@ -2296,12 +2402,15 @@ function aimFromFlick(dx, dy, ms) {
   return a;
 }
 // swipe trail so you can see your stroke
-const fx = { pts: [] };
-function fxAdd(x, y) { fx.pts.push([x, y, performance.now()]); if (fx.pts.length > 40) fx.pts.shift(); }
+const fx = { pts: [], drawn: false };
+function fxAdd(x, y) { if (assistedSwipe()) return; fx.pts.push([x, y, performance.now()]); if (fx.pts.length > 40) fx.pts.shift(); }
 function fxDraw() {
-  const c = $('swipeFx'); if (!c) return; const now = performance.now(); fx.pts = fx.pts.filter(p => now - p[2] < 320);
+  const c = $('swipeFx'); if (!c) return;
+  if (assistedSwipe()) { fx.pts.length = 0; if (fx.drawn) c.getContext('2d').clearRect(0, 0, c.width, c.height); fx.drawn = false; return; }
+  if (!fx.pts.length && !fx.drawn) return;
+  const now = performance.now(); fx.pts = fx.pts.filter(p => now - p[2] < 320);
   const dpr = Math.min(devicePixelRatio || 1, 2); if (c.width !== innerWidth * dpr) { c.width = innerWidth * dpr; c.height = innerHeight * dpr; }
-  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, innerWidth, innerHeight); if (fx.pts.length < 2) return;
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, innerWidth, innerHeight); fx.drawn = fx.pts.length >= 2; if (!fx.drawn) return;
   g.lineCap = 'round'; g.lineJoin = 'round';
   for (let i = 1; i < fx.pts.length; i++) { const a = fx.pts[i - 1], b = fx.pts[i], age = (now - b[2]) / 320;
     g.strokeStyle = `rgba(216,242,58,${(1 - age) * .85})`; g.lineWidth = 3 + 9 * (1 - age) * (i / fx.pts.length); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
@@ -2311,25 +2420,96 @@ function stickVec(dx, dy, m) { const d = Math.hypot(dx, dy); if (d < 1) return [
   return [dx / d * k, dy / d * k, dx / d * Math.min(d, m), dy / d * Math.min(d, m)]; }
 function steerTo(x, y) { const [mx, mz, kx, ky] = stickVec(x - GS.ax, y - GS.ay, 46);
   input.mx = mx; input.mz = mz; input.steer = true; $('joyKnob').style.transform = `translate(${kx}px,${ky}px)`; }
-function startSteer(x, y) { GS.mode = 'move'; GS.ax = x; GS.ay = y; const j = $('joy'); j.classList.add('active'); j.style.left = (x - 60) + 'px'; j.style.top = (y - 60) + 'px'; j.style.bottom = 'auto'; }
+function startSteer(x, y) { GS.mode = 'move'; GS.ax = x; GS.ay = y; if (assistedSwipe()) return; const j = $('joy'); j.classList.add('active'); j.style.left = (x - 60) + 'px'; j.style.top = (y - 60) + 'px'; j.style.bottom = 'auto'; }
 function stopSteer() { input.steer = false; input.mx = input.mz = 0; const j = $('joy'); j.classList.remove('active'); j.style.left = j.style.top = j.style.bottom = ''; $('joyKnob').style.transform = ''; }
 function stickTick() { fxDraw();             // touch and hold on the right, then drag = run (same as the left thumb)
-  if (stick() && GS.id !== null && GS.mode === null && S.phase === 'rally' && performance.now() - GS.t0 > 260 && (GS.lastD || 0) < 12) { startSteer(GS.x0, GS.y0); GS.auto = true; GS.moved = false; } }
+  if (stick() && !assistedSwipe() && GS.id !== null && GS.mode === null && S.phase === 'rally' && performance.now() - GS.t0 > 260 && (GS.lastD || 0) < 12) { startSteer(GS.x0, GS.y0); GS.auto = true; GS.moved = false; } }
 // Serve input: any touch that starts after the serve prompt appears is accepted at once (no silent
 // 400 ms rejection). A finger still down from the previous point (touch began before the prompt)
 // is ignored, so a late rally tap can never fire the serve.
 const myServeReady = t0 => S.phase === 'serveWait' && S.server === 'Player' && (t0 != null ? t0 >= (S.serveStart || 0) - 50 : performance.now() - (S.serveStart || 0) > 150);
 const preServePhase = () => (S.phase === 'serveWait' || S.phase === 'aiServe') && S.mode === 'match';
+// Direct court targeting uses the actual rendered camera, not arbitrary screen offsets.
+const SERVE_RAY = new THREE.Raycaster(), SERVE_NDC = new THREE.Vector2(), SERVE_PLANE = new THREE.Plane(new THREE.Vector3(0,1,0),0), SERVE_HIT = new THREE.Vector3();
+const DIRECT_SERVE = { id:null, epoch:0, x:0, z:0, preset:null, accepted:false };
+function serveCourtAt(e) {
+  const rect=stageEl.getBoundingClientRect();
+  if(!rect.width||!rect.height)return null;
+  SERVE_NDC.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);
+  camera.updateMatrixWorld(true); SERVE_RAY.setFromCamera(SERVE_NDC,camera);
+  const hit=SERVE_RAY.ray.intersectPlane(SERVE_PLANE,SERVE_HIT);
+  return hit&&Number.isFinite(hit.x)&&Number.isFinite(hit.z)?hit:null;
+}
+function serveTargetLegal(hit) {
+  // Include the painted service lines. Keep the intended bounce just inside
+  // the line, allowing the existing execution error to produce real faults.
+  return hit && hit.z<=.025 && hit.z>=-SVC_Z-.025 &&
+    hit.x*S.serveX<=.025 && Math.abs(hit.x)<=COURT_X+.025;
+}
+function showServeAim() {
+  reticle.position.set(S.serveAim.x,.012,S.serveAim.z); reticle.visible=true;
+}
+function aimServeAt(hit) {
+  S.servePreset=null; S.serveAim.x=clampServeX(hit.x);
+  S.serveAim.z=clamp(hit.z,-SVC_Z+.12,-.9); showServeAim();
+}
+function serveHelp(second=false) {
+  const action=mobile?'Tap or drag in the highlighted box to serve':'Click or drag in the highlighted box • arrows aim, Space serves';
+  return (second?'Second serve · ':'')+action;
+}
+function resetDirectServe(restore=false) {
+  if(DIRECT_SERVE.id===null)return;
+  const id=DIRECT_SERVE.id;DIRECT_SERVE.id=null;
+  if(restore && S.phase==='serveWait' && S.server==='Player' && DIRECT_SERVE.epoch===S.serveStart){
+    S.serveAim.x=DIRECT_SERVE.x;S.serveAim.z=DIRECT_SERVE.z;S.servePreset=DIRECT_SERVE.preset;showServeAim();
+  }
+  try{if(stageEl.hasPointerCapture(id))stageEl.releasePointerCapture(id);}catch(_){}
+}
+function beginDirectServe(e) {
+  if(DIRECT_SERVE.id!==null)return true; // do not accept extra fingers
+  if(S.paused || !myServeReady(e.timeStamp||performance.now()) || S.pendingServe || (e.button!=null&&e.button!==0))return false;
+  if(GS.id!==null || input.joyId!==null || input.swId!==null || PRO.id!==null)return false;
+  const hit=serveCourtAt(e);
+  if(!hit || hit.z>.025 || hit.z < -COURT_Z || Math.abs(hit.x)>COURT_X+.025)return false;
+  // Opposite half but wrong service box: consume, do not accidentally start a toss.
+  Object.assign(DIRECT_SERVE,{id:e.pointerId,epoch:S.serveStart,x:S.serveAim.x,z:S.serveAim.z,preset:S.servePreset,accepted:serveTargetLegal(hit)});
+  try{stageEl.setPointerCapture(e.pointerId);}catch(_){}
+  if(DIRECT_SERVE.accepted){aimServeAt(hit);prompt('Release to serve');}
+  else prompt('Aim inside the highlighted service box');
+  if(e.preventDefault)e.preventDefault();return true;
+}
+function updateDirectServe(e) {
+  if(e.pointerId!==DIRECT_SERVE.id)return false;
+  if(S.paused || S.phase!=='serveWait'||S.server!=='Player'||S.serveStart!==DIRECT_SERVE.epoch){resetDirectServe(false);return true;}
+  const hit=serveCourtAt(e);
+  const valid=!!serveTargetLegal(hit);
+  if(valid)aimServeAt(hit);
+  if(valid!==DIRECT_SERVE.accepted)prompt(valid?'Release to serve':'Aim inside the highlighted service box');
+  DIRECT_SERVE.accepted=valid;
+  return true;
+}
+function endDirectServe(e) {
+  if(e.pointerId!==DIRECT_SERVE.id)return false;
+  const hit=e.type==='pointerup'&&serveCourtAt(e);
+  const valid=e.type==='pointerup' && !S.paused && S.phase==='serveWait' && S.server==='Player' && S.serveStart===DIRECT_SERVE.epoch && serveTargetLegal(hit);
+  if(!valid){resetDirectServe(true);if(S.phase==='serveWait'&&S.server==='Player')prompt(serveHelp(!!S.faults));return true;}
+  aimServeAt(hit);resetDirectServe(false);
+  // Preserve the honest underarm bounce, swing and serve-scatter model.
+  // A release selects landing location; the automatic bounce handles timing.
+  S.toss=null;S.pendingServe='auto';input.tap=true;input.aim={x:0,power:.45,kind:'auto'};
+  prompt('Serving…');return true;
+}
 function walkTo(dx, dy) {                   // drag before the serve: walk to a new spot (server stays behind the service line, in his half)
   const P = players.Player, srv = S.server === 'Player', sx = S.serveX;
   let x = GS.px + dx / 40, z = GS.pz + dy / 55;
   if (srv) { x = sx > 0 ? clamp(x, .4, COURT_X - .4) : clamp(x, -COURT_X + .4, -.4); z = clamp(z, 7.2, COURT_Z - .4); }
-  else { x = clamp(x, -COURT_X + .4, COURT_X - .4); z = clamp(z, 5, COURT_Z - .4); }
+  else { x = clamp(x, -COURT_X + .4, COURT_X - .4); z = clamp(z, S.server === 'Partner' ? 1.2 : 5, COURT_Z - .4); }
   P.target = [x, z]; }
-function startToss() { S.toss = { t: 0 }; players.Player.swing = 0; prompt('Swipe up after the bounce'); }
+function servePositionReady(p) { return Math.abs(p.x)<=COURT_X-BODY_RADIUS && p.x*S.serveX>=.25 && Math.abs(p.z)>=7.0; }
+function startToss() { if (!servePositionReady(players.Player)) { S.pendingServe='manual'; prompt('Moving to service position…'); return; } S.pendingServe=null; S.toss = { t: 0 }; players.Player.swing = 0; prompt('Swipe up after the bounce, or aim in the highlighted box'); }
 function simpleServe(dx, dy, ms) {          // swipe during the toss: sideways aims inside the box, speed adds pace, top of the toss = best
   const sx = S.serveX, a = S.serveAim, speed = Math.hypot(dx, dy) / Math.max(ms, 16), t = S.toss ? S.toss.t - .43 : .38;
-  a.x = clamp(-sx * 2.6 + clamp(dx / 90, -1, 1) * 2.1, sx > 0 ? -4.8 : .4, sx > 0 ? -.4 : 4.8); reticle.position.set(a.x, .012, a.z);
+  if (!S.servePreset) { const normal = 390 / clamp(Math.min(innerWidth, innerHeight),320,500); a.x = clampServeX(-sx * 2.5 + clamp(dx * normal / 90,-1,1) * 2.45); } reticle.position.set(a.x, .012, a.z);
   const top = t > .22 && t < .58; if (top) shotTag('', 'P', 'perfect');
   input.aim = { x: 0, power: clamp((speed - .4) * .8, 0, 1) * (top ? 1 : .6), kind: 'auto' }; input.swId = null; S.aimShow = 1.1;
   S.tossY = ball.y; S.toss = null; S.phase = 'humanServe'; S.wait = .02; }      // simple mode: the player runs by himself, you only swipe
@@ -2339,26 +2519,31 @@ function keyAim(kind) { const k = input.keys;
 const dialogOpen = () => !$('feedback').hidden || !$('retireAsk').hidden;
 addEventListener('keydown', e => {
   if (!inMatch()) return;
-  if (dialogOpen() || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) return;   // typing feedback never steers or unpauses
+  if (dialogOpen() || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test((e.target && e.target.tagName) || '')) return;   // typing feedback never steers or unpauses
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   input.keys.add(e.key.toLowerCase());
   const proKey = { j: 'drive', k: 'lob', l: 'drop', i: 'smash', u: 'super' }[e.key.toLowerCase()];
   if (proKey === 'super' && !(S.energy >= 1 && S.stamina >= .3)) return;
   if (pro() && proKey && !e.repeat && PRO.id === null) { Object.assign(PRO, { id: 'key:' + e.key.toLowerCase(), shot: proKey, t0: performance.now(), btn: null }); $('pwr').classList.add('on'); }
-  if (e.key === ' ' && !e.repeat) { const k = input.keys;
+  if (e.key === ' ' && !e.repeat) { if(DIRECT_SERVE.id!==null||S.pendingServe==='auto')return; const k = input.keys;
     if (stick()) { const sx = (k.has('arrowright') || k.has('d') ? 1 : 0) - (k.has('arrowleft') || k.has('a') ? 1 : 0);
       input.aim = k.has('shift') ? { x: sx, power: 0, kind: 'lob' } : k.has('z') ? { x: sx, power: 0, kind: 'flick', touch: true } : { x: sx * .9, power: k.has('arrowup') || k.has('w') ? 1 : .45, kind: sx || k.has('arrowup') || k.has('w') ? 'flick' : 'tap' }; }
     else input.aim = keyAim(k.has('shift') ? 'lob' : 'auto');
     swingStart(); }
+  if (e.key.toLowerCase()==='f' && !e.repeat) setServeFormation(settings.formation==='australian'?'standard':'australian');
+  if (['1','2','3'].includes(e.key) && !e.repeat) pickServeTarget({1:'t',2:'body',3:'wide'}[e.key]);
+  if (e.key.toLowerCase()==='g' && !e.repeat) { e.preventDefault(); requestContra(); }
   if ((e.key === 'z' || e.key === 'Z') && !e.repeat) { input.aim = keyAim('drop'); swingStart(); }
   if (e.key.toLowerCase() === 'p' || e.key === 'Escape') togglePause();
 });
 addEventListener('keyup', e => { if (PRO.id === 'key:' + e.key.toLowerCase()) proRelease(false); input.keys.delete(e.key.toLowerCase()); if (e.key === ' ') $('swing').classList.remove('hot'); });
-addEventListener('blur', () => input.keys.clear());
+addEventListener('blur', () => {input.keys.clear();resetDirectServe(true);});
 stageEl.addEventListener('pointerdown', e => {
-  audio(); if (!inMatch()) return;
+  audio(); if (!inMatch() || S.paused) return;
+  if (beginDirectServe(e)) return;
+  if (S.phase==='serveWait' && S.server==='Player' && S.pendingServe) return;
   if (stick()) {
-    if (e.clientX < innerWidth * .45 && input.joyId === null && (S.phase === 'rally' || preServePhase())) {      // left thumb: run
+    if (!assistedSwipe() && e.clientX < innerWidth * .45 && input.joyId === null && (S.phase === 'rally' || (preServePhase() && S.server !== 'Player'))) {      // left thumb: run; own serve uses the whole court for tap/drag/swipe
       input.joyId = e.pointerId; input.joy0 = [e.clientX, e.clientY]; input.joyT0 = e.timeStamp || performance.now(); input.joyMax = 0; input.steer = true;
       const j = $('joy'); j.classList.add('active'); j.style.left = (e.clientX - 60) + 'px'; j.style.top = (e.clientY - 60) + 'px'; j.style.bottom = 'auto'; return; }
     if (GS.id !== null) return;
@@ -2374,13 +2559,14 @@ stageEl.addEventListener('pointerdown', e => {
     input.aim0 = S.serveAim ? { ...S.serveAim } : null; swingStart(); }
 });
 stageEl.addEventListener('pointermove', e => {
+  if(updateDirectServe(e)) return;
   if (stick() && e.pointerId === input.joyId) { input.joyMax = Math.max(input.joyMax || 0, Math.hypot(e.clientX - input.joy0[0], e.clientY - input.joy0[1])); const [mx, mz, kx, ky] = stickVec(e.clientX - input.joy0[0], e.clientY - input.joy0[1], 34);
     input.mx = mx; input.mz = mz; input.steer = true; $('joyKnob').style.transform = `translate(${kx}px,${ky}px)`; return; }
   if (stick()) { if (e.pointerId !== GS.id) return;
     const dx = e.clientX - GS.x0, dy = e.clientY - GS.y0, ms = (e.timeStamp || performance.now()) - GS.t0; GS.lastD = Math.hypot(dx, dy); fxAdd(e.clientX, e.clientY);
     if (preServePhase() && !S.toss && (GS.mode === 'walk' || (GS.mode === null && GS.lastD > 10))) { GS.mode = 'walk'; walkTo(dx, dy); return; }
     if (GS.mode === null && GS.lastD > 28) {
-      if (myServeReady(GS.t0) && S.toss) { GS.mode = 'serve'; if (S.toss.t > .45) simpleServe(dx, dy, ms); else S.toss.queued = [dx, dy, ms]; }
+      if (myServeReady(GS.t0) && S.toss) { GS.mode = 'serve'; } // finish the gesture on release, including its final direction
       else if (S.phase === 'rally' && ms < 280) { GS.mode = 'flick'; input.aim = aimFromFlick(dx, dy, ms); swingStart(); }     // quick swipe = shot
       else if (S.phase === 'rally') { startSteer(GS.x0, GS.y0); GS.auto = false; GS.moved = true; steerTo(e.clientX, e.clientY); } }                            // slow drag = run
     else if (GS.mode === 'move' && GS.auto && !GS.moved && ms < 280 && GS.lastD > 28 && S.phase === 'rally') {   // a slow frame started 'run' before the flick arrived: it was a shot
@@ -2392,17 +2578,26 @@ stageEl.addEventListener('pointermove', e => {
     input.mx = mx; input.mz = mz; if (pro()) input.steer = true; $('joyKnob').style.transform = `translate(${kx}px,${ky}px)`; }
   if (e.pointerId === input.swId) { const dx = e.clientX - input.sw0[0], dy = e.clientY - input.sw0[1];
     if (stick() && S.phase === 'humanServe' && input.aim0) {          // drag the serve target, release to serve
-      const sx = S.serveX, a = S.serveAim; a.x = clamp(input.aim0.x + dx / 55, sx > 0 ? -5.2 : .2, sx > 0 ? -.2 : 5.2); a.z = clamp(input.aim0.z + dy / 55, -7.9, -.9);
+      const sx = S.serveX, a = S.serveAim; S.servePreset = null; a.x = clampServeX(input.aim0.x + dx / 55); a.z = clamp(input.aim0.z + dy / 55, -SVC_Z + .12, -.9);
       reticle.position.set(a.x, .012, a.z); input.aim = { x: 0, power: 0, kind: 'auto' }; }
     else (stick() ? aimFromSwipeStick : aimFromSwipe)(dx, dy); }
 });
 let dragCancels = 0;
 function endPointer(e) {
+  if(endDirectServe(e)) return;
   if (e.type === 'pointercancel' && (e.pointerId === input.joyId || (e.pointerId === GS.id && GS.mode === 'move')) && ++dragCancels === 2)
     call('Your phone interrupted the drag', EMBEDDED ? 'Tip: play at lowveldpadel.co.za/play in Chrome for full control' : 'Tip: tap full screen (top right) and try again', 4);
   if (stick() && e.pointerId === GS.id) {
     if (GS.mode === 'move' && GS.auto && !GS.moved && (GS.lastD || 0) < 12 && (e.timeStamp || performance.now()) - GS.t0 < 380) { stopSteer(); GS.mode = null; }   // a tap held through a slow frame is still a tap
-    if (GS.mode === null && (e.timeStamp || performance.now()) - GS.t0 < 450) { if (myServeReady(GS.t0) && !S.toss) startToss(); else if (S.phase === 'rally') { input.aim = { x: 0, power: 0, kind: 'tap' }; swingStart(); } }
+    if (e.type !== 'pointercancel' && GS.mode === null && (e.timeStamp || performance.now()) - GS.t0 < 450) {
+      const dx = e.clientX - GS.x0, dy = e.clientY - GS.y0, ms = (e.timeStamp || performance.now()) - GS.t0, dist = Math.hypot(dx, dy);
+      if (assistedSwipe() && S.phase === 'rally' && dist > 28 && ms < 280) { input.aim = aimFromFlick(dx, dy, ms); swingStart(); }
+      else if (dist < 12 || (!assistedSwipe() && S.phase === 'rally')) { if (myServeReady(GS.t0) && !S.toss) startToss(); else if (S.phase === 'rally') { input.aim = { x: 0, power: 0, kind: 'tap' }; swingStart(); } }
+    }
+    if (e.type === 'pointerup' && (GS.mode === 'serve' || (GS.mode === null && Math.hypot(e.clientX-GS.x0,e.clientY-GS.y0)>28)) && myServeReady(GS.t0) && S.toss) {
+      const dx=e.clientX-GS.x0, dy=e.clientY-GS.y0, ms=(e.timeStamp||performance.now())-GS.t0;
+      if (S.toss.t > .45) simpleServe(dx,dy,ms); else S.toss.queued=[dx,dy,ms];
+    }
     if (GS.mode === 'move') stopSteer();
     GS.id = null; GS.mode = null; $('swing').classList.remove('hot');
     if (e.pointerId !== input.swId) return; }
@@ -2418,6 +2613,7 @@ for (const t of ['touchstart', 'touchmove']) {
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#hud button'); if (b && e.detail > 0) b.blur(); }, true);   // mouse clicks don't leave focus on HUD buttons
 document.documentElement.style.overscrollBehavior = 'none'; document.body.style.overscrollBehavior = 'none';
 stageEl.addEventListener('pointerup', endPointer); stageEl.addEventListener('pointercancel', endPointer);
+stageEl.addEventListener('lostpointercapture',e=>{if(e.pointerId===DIRECT_SERVE.id)resetDirectServe(true);});
 addEventListener('contextmenu', e => e.preventDefault());
 for (const [id, kind] of [['btnLob', 'lob'], ['btnDrop', 'drop']]) {
   const b = $(id);
@@ -2439,27 +2635,63 @@ const slotX = p => slotOf(p) * 2.3;
 function chooseFormation(team, cross) {
   const f = FORM[team] || (FORM.pick ? FORM.pick(team, { cross, server: S.server, serveX: S.serveX, score: [S.pP, S.pC] }) : 'normal');
   return f === 'australian' ? 'australian' : 'normal'; }
-function placeForServe() {
+// Serve tactics are opt-in and only selectable before the ball is tossed.
+// The diagonal service box and receiver order do not change with formation.
+const SERVE_TARGETS = { t: .55, body: 2.5, wide: 4.35 };
+// One formation engine (FORM above). The user-facing Standard/Australian toggle feeds FORM.pick for our team;
+// 'standard' is the engine's 'normal', and Australian is only used when the server would otherwise be off his side.
+FORM.pick = (team, info) => team === 'P' && S.mode === 'match' && settings.formation === 'australian' && info.cross ? 'australian' : 'normal';
+const australianServe = () => !!(S.form && S.form.kind === 'australian' && players[S.server] && S.form.team === players[S.server].team);
+function serveOrigin() { const p = players[S.server], s = p.team === 'P' ? 1 : -1; return australianServe() ? [S.serveX * .85, s * 7.6] : [S.serveX * 2.4, s * 7.6]; }
+function clampServeX(x) { return -S.serveX * clamp(-S.serveX * x, .12, COURT_X - .12); }
+function pickServeTarget(k) {
+  if (S.phase !== 'serveWait' || S.server !== 'Player' || S.toss || S.paused || S.pendingServe || DIRECT_SERVE.id!==null || !(k==='free'||SERVE_TARGETS[k])) return false;
+  S.servePreset = k==='free' ? null : k;
+  S.serveAim.x = -S.serveX * (SERVE_TARGETS[S.servePreset] || 2.6);
+  S.serveAim.z = -5.6; reticle.position.set(S.serveAim.x, .012, S.serveAim.z); reticle.visible = true;
+  prompt(S.servePreset ? (k==='t'?'T · down the middle':k==='body'?'Body serve':'Wide serve')+' · Space to serve' : serveHelp());
+  refreshServeTactics(); return true;
+}
+function setServeFormation(k) {          // the player's choice (toggle / F key), persisted
+  if (S.mode !== 'match' || S.phase !== 'serveWait' || S.toss || S.paused || S.pendingServe || DIRECT_SERVE.id!==null || players[S.server]?.team !== 'P' || !['standard','australian'].includes(k)) return false;
+  if (settings.formation === k) return true;
+  settings.formation = k; store.set('formation',k);
+  placeForServe(true);
+  if (S.server === 'Partner') S.autoServe = Math.max(S.autoServe || 0, 1.25);
+  refreshServeTactics(); return true;
+}
+let tacticTeam, tacticFormation;
+function refreshServeTactics() {
+  const team=S.phase==='serveWait' && !S.toss && !S.paused && !S.pendingServe &&
+    S.mode==='match' && players[S.server]?.team==='P';
+  if(team===tacticTeam && settings.formation===tacticFormation)return;
+  tacticTeam=team;tacticFormation=settings.formation;
+  const b=$('serveFormationToggle');b.hidden=!team;
+  const aus=settings.formation==='australian';b.textContent=aus?'Formation: Australian':'Formation: Standard';b.setAttribute('aria-pressed',String(aus));
+}
+$('serveFormationToggle').addEventListener('click',()=>setServeFormation(settings.formation==='australian'?'standard':'australian'));
+function placeForServe(preserveAim = false) {
+  resetDirectServe(false);S.pendingServe=null;input.contraT=0;S.aimShow=0;
   const srv = players[S.server], team = srv.team, s = team === 'P' ? 1 : -1, sx = S.serveX;
   const cross = prefSide(srv) !== sx, kind = cross ? chooseFormation(team, cross) : 'normal', aus = kind === 'australian';   // Australian is the answer to a crossover: with nobody off his side there is nothing to fix
   S.form = { team, kind, cross, active: false, cancelled: false, t0: 0 };
   for (const [k, p] of Object.entries(players)) {
     p.slot = prefSide(p);
-    if (k === S.server) { p.target = aus ? [sx * .55, s * 7.7] : [sx * 2.4, s * 7.6]; p.slot = aus ? -sx : sx; }            // Australian: serve from beside the T
-    else if (p.team === team) { p.target = aus ? [sx * 2.2, s * 3.8] : [-sx * 2.4, s * 3.6]; p.slot = aus ? sx : -sx; }   // Australian: net player stays on the server's side
+    if (k === S.server) { p.target = aus ? [sx * .85, s * 7.6] : [sx * 2.4, s * 7.6]; p.slot = aus ? -sx : sx; }      // Australian: serve from beside the T
+    else if (p.team === team) { p.target = aus ? [p.home[0], s * 3.6] : [-sx * 2.4, s * 3.6]; p.slot = aus ? sx : -sx; }   // Australian: net player keeps his own side
     else { const zs = Math.sign(p.home[1]), rcv = k === receiverName();
       p.target = rcv ? [-sx * 2.7, zs * 9.0] : [sx * 2.4, zs * 6.6]; }
   }
   const oppSide = team === 'P' ? -1 : 1;
   boxHL.position.set(-sx * COURT_X / 2, .006, oppSide * SVC_Z / 2); boxHL.visible = true;
-  if (srv.human) { S.serveAim = { x: -sx * 2.6, z: oppSide * 5.6 }; reticle.visible = !stick(); } else reticle.visible = false; S.toss = null;
+  if (srv.human) { if (!preserveAim) { S.servePreset = null; S.serveAim = { x: -sx * 2.6, z: oppSide * 5.6 }; } reticle.position.set(S.serveAim.x, .012, S.serveAim.z); reticle.visible = true; } else { S.servePreset = null; reticle.visible = false; } S.toss = null;
 }
 function moveServeAim(dt) {
   const k = input.keys, sx = S.serveX;
   const wasd = mobile;                         // on a keyboard WASD walks the server, arrows aim
   const ax = (k.has('arrowright') || wasd && k.has('d') ? 1 : 0) - (k.has('arrowleft') || wasd && k.has('a') ? 1 : 0) + input.mx;
   const az = (k.has('arrowdown') || wasd && k.has('s') ? 1 : 0) - (k.has('arrowup') || wasd && k.has('w') ? 1 : 0) + input.mz;
-  const a = S.serveAim; a.x = clamp(a.x + ax * 3.4 * dt, sx > 0 ? -5.2 : .2, sx > 0 ? -.2 : 5.2); a.z = clamp(a.z + az * 3.4 * dt, -7.9, -.9);
+  const a = S.serveAim; if(DIRECT_SERVE.id!==null||S.pendingServe||(!ax&&!az))return; S.servePreset=null; a.x = clampServeX(a.x + ax * 3.4 * dt); a.z = clamp(a.z + az * 3.4 * dt, -SVC_Z + .12, -.9);
   reticle.position.set(a.x, .012, a.z);
 }
 function newPoint() {
@@ -2467,15 +2699,14 @@ function newPoint() {
   S.hitstop = 0; S.slowmo = 0;
   setupServer(); renderBoard(); placeForServe(); pressureBadge();
   { const el = $('pressure'); if (el && !el.hidden && settings.voice === '1' && el.dataset.k === 'mp') speak(el.textContent.startsWith('MATCH POINT') ? 'Match point' : ''); }
-  S.phase = 'serveWait'; S.rally.active = false; S.rally.serveState = 0; S.rally.youHit = false; S.rally.hits = {}; S.rally.swings = 0; S.rally.q = []; S.rally.toYou = 0; S.rally.toMate = 0; input.tap = false; S.autoServe = 2.2; S.serveStart = performance.now(); PRO.id = null; $('pwr').classList.remove('on'); document.querySelectorAll('.pb.hot').forEach(b => b.classList.remove('hot'));
-  prompt(S.server === 'Player' ? (mobile ? (pro() ? 'Your serve · move with the stick · hold SERVE, steer the target, release' : stick() ? 'Your serve · tap to bounce, then swipe up' : 'Left thumb places your serve · tap swing') : 'WASD move · arrows aim · space serve') : (mobile ? (pro() || stick() ? (S.server === 'Partner' ? PART[career.partner].short + ' serves' : 'Opponents serve') : 'Tap swing when ready') : 'Press space when ready'));
+  S.phase = 'serveWait'; S.rally.active = false; S.rally.serveState = 0; S.rally.youHit = false; S.rally.hits = {}; S.rally.swings = 0; S.rally.q = []; S.rally.toYou = 0; S.rally.toMate = 0; input.tap = false; S.autoServe = S.server === 'Partner' ? 3.2 : 2.2; S.serveStart = performance.now(); PRO.id = null; $('pwr').classList.remove('on'); document.querySelectorAll('.pb.hot').forEach(b => b.classList.remove('hot'));
+  prompt(S.server === 'Player' ? serveHelp() : (mobile ? (pro() || stick() ? (S.server === 'Partner' ? PART[career.partner].short + ' serves' : 'Opponents serve') : 'Tap swing when ready') : 'Press space when ready'));
 }
-function secondServe() { placeForServe(); S.phase = 'serveWait'; input.tap = false; S.serveStart = performance.now();
-  if (S.server === 'Player') prompt(mobile ? (pro() ? 'Second serve · hold SERVE and release' : stick() ? 'Second serve · tap to bounce the ball' : 'Second serve · tap swing') : 'Second serve · space'); else { prompt(''); S.phase = 'aiServe'; S.wait = .9; } }
+function secondServe() { placeForServe(true); S.phase = 'serveWait'; input.tap = false; S.serveStart = performance.now();
+  if (S.server === 'Player') prompt(serveHelp(true)); else { prompt(''); S.phase = 'aiServe'; S.wait = .9; } }
 // After the serve each player heads for the side they will cover: their preferred side in normal formation, the
 // opposite of the service side for the Australian server. Crossing players pass at different depths (the net player
 // stays forward, the back player stays deep until he is across), so they never run into each other.
-function inServeSpot(p) { const sx = S.serveX; return p.x * sx >= .25 && p.z >= 7.05; }
 function startCrossover() {
   const f = S.form; if (!f) return; const srv = players[S.server], mate = teammate(S.server), sx = S.serveX;
   if (f.kind === 'australian') { srv.slot = -sx; mate.slot = sx; } else { srv.slot = prefSide(srv); mate.slot = prefSide(mate); }
@@ -2512,15 +2743,15 @@ function doServe() {
   // a fastest flight that still clears the net. A server picks a pace between a safe looping serve and that limit;
   // execution error scatters the flight time and the landing point, so pushing the pace brings net and long faults.
   let tx = -S.serveX * rand(1.2, 4), tz = oppSide * rand(3.0, 6.3), pace, err;   // deeper serves when pushing the pace (set below)
-  if (srv.human) { tx = S.serveAim.x + rand(-M.serveScatter, M.serveScatter) * .6; tz = S.serveAim.z + rand(-M.serveScatter, M.serveScatter) * .6;
+  if (srv.human) { if(S.servePreset) S.serveAim.x=-S.serveX*SERVE_TARGETS[S.servePreset]; tx = S.serveAim.x + rand(-M.serveScatter, M.serveScatter) * .6; tz = S.serveAim.z + rand(-M.serveScatter, M.serveScatter) * .6;
     pace = clamp((M.serveSpeed - 9) / 4 + (input.aim.power || 0) * .5, .15, 1); err = .02 + M.serveScatter * .03 + Math.max(0, pace - .8) * .12; }
   else { const sk = clamp((.22 - srv.ai.err) / .17, 0, 1); pace = clamp(.2 + sk * .35 + (grand() - .5) * .25, .1, .85); err = .12 - sk * .07 + Math.max(0, pace - .7) * .12; }
-  tz = oppSide * Math.min(6.8, Math.abs(tz) + pace * .6);                                // a faster serve is aimed deeper, closer to the line
+  tz = oppSide * Math.min(6.8, Math.abs(tz) + (srv.human?0:pace*.6));                                // AI pace still biases depth; human aim is the requested landing point
   const gn = () => (grand() + grand() + grand() - 1.5) * 1.41;                           // roughly normal, from the seeded RNG
   const Tmin = serveTmin(tx, tz), Tplan = Tmin * (1 + (1 - pace) * .55);
   const T = Tplan * (1 + gn() * err * 1.5), tzE = tz + gn() * err * 12, txE = tx + gn() * err * 8;
   ball.vx = (txE - ball.x) / T; ball.vz = (tzE - ball.z) / T; ball.vy = (R - ball.y + .5 * G * T * T) / T;
-  ball.spin = null; ball.spinUsed = true; reticle.visible = false; S.lastKind = 'serve';
+  ball.spin = null; ball.spinUsed = true; reticle.visible = false; boxHL.visible=false; S.aimShow=0; S.lastKind = 'serve';
   if (!(srv.swing > .04)) srv.swing = .32; srv.swingType = 'serve'; sfx('hit'); if (srv.human) buzz(22);
   S.phase = 'rally'; prompt(''); $('legend').classList.add('gone'); trailPts.length = 0; players.Player.target = null; startCrossover(); replan();
   { const kmh = Math.round(Math.hypot(ball.vx, ball.vy, ball.vz) * 3.6);              // serve speed, as simulated
@@ -2588,7 +2819,7 @@ function startMatch(ctx) {
   showScreen(null); $('hud').hidden = false; crowd(true);
   newPoint(); setCamera(true); warmShaders(); call(ctx.label || 'Quick match', (ctx.opp.full ? 'vs ' + ctx.opp.full.join(' & ') + ' · ' + ctx.opp.team + ' · ' : '') + 'First to ' + ctx.games + ' games', 2.6);
 }
-function togglePause() { if (!inMatch() || dialogOpen()) return; S.paused = !S.paused; $('pause').hidden = !S.paused;
+function togglePause() { if (!inMatch() || dialogOpen()) return; S.paused = !S.paused; if(S.paused)resetDirectServe(true); $('pause').hidden = !S.paused;
   $('pauseNote').textContent = S.ctx && S.ctx.mode === 'career' ? 'Quitting a championship match counts as a loss.' : ''; }
 
 // ------------------------------------------------------------------ AI
@@ -2601,10 +2832,12 @@ function interceptFor(p, pts, fallback) {
   if (!pts) return fallback; const sp = p.human ? me().move : p.ai.speed, side = p.team === 'P' ? 1 : -1; let best = null, bestLate = 9, r = S.rally;
   for (let i = 0; i < pts.length; i += 2) { const q = pts[i]; if (sideOf(q.z) !== p.team || q.bounced > 1) continue;
     const okVolley = q.bounced === 0 && Math.abs(q.z) < (p.human ? 7 : 5.2) && q.y < 2.3 && q.y > .5 && r.serveState !== 1;
-    const okBounce = q.bounced === 1 && q.y < 1.6 && q.y > .3;
+    const outside=OUTSIDE_PLAY && S.mode!=='drill' && Math.abs(q.x)>COURT_X;
+    const okBounce = (outside ? r.bounces+q.bounced===1 : q.bounced===1) && q.y < 1.6 && q.y > .3;
+    if (outside && r.bounces+q.bounced!==1) continue;
     if (!okVolley && !okBounce) continue;
     if (overPast(p, q.z, q.y) || q.y > maxContactY(q.z)) continue;
-    const T = strokeTarget(p, q.x, q.y, q.z), late = Math.hypot(T[0] - p.x, T[1] - p.z) / sp + .15 + (p.react > 0 ? p.react : 0) - q.t;
+    const T = strokeTarget(p, q.x, q.y, q.z); if(outside) T[0]=Math.sign(q.x)*clamp(T[0]*Math.sign(q.x),COURT_X+BODY_RADIUS+.06,RUNOFF_X-BODY_RADIUS); const late = (outside ? gateDistance(p,T[0],T[1]) : Math.hypot(T[0] - p.x, T[1] - p.z)) / sp + .15 + (p.react > 0 ? p.react : 0) - q.t;
     if (late <= 0) { INTERCEPT.late = late; return q; } if (late < bestLate) { bestLate = late; best = q; } }
   INTERCEPT.late = best ? bestLate : 9; return best || fallback;
 }
@@ -2623,6 +2856,20 @@ function ownerOf(team, contact) {
   if (mid) { if (Math.abs(L[0] - L[1]) < .08) return fhMiddle(ks[0]) ? ks[0] : fhMiddle(ks[1]) ? ks[1] : (L[0] <= L[1] ? ks[0] : ks[1]); return L[0] <= L[1] ? ks[0] : ks[1]; }
   const z = side(ks[0]) ? 0 : 1, o = 1 - z; return L[o] + .35 < L[z] ? ks[o] : ks[z];
 }
+function contraIntercept(p,pts) {
+  if(!input.contraT || !pts) return null;
+  let best=null, bestLate=Infinity;
+  for(let i=1;i<pts.length;i+=2){
+    const q=pts[i],prev=pts[i-1],s=p.team==='P'?1:-1;
+    if(q.t>input.contraT || q.z*s<7.4 || q.z*s>=COURT_Z-.15 || (q.z-prev.z)*s<=0 || q.y<.45 || q.y>1.65 || Math.abs(q.x)>4.6 || S.rally.bounces+q.bounced>1 || (S.rally.serveState===1&&q.bounced===0)) continue;
+    const t=strokeTarget(p,q.x,q.y,q.z,true);
+    if(t[1]*s<1.2 || t[1]*s>9.6 || Math.abs(t[0])>4.6) continue;
+    const late=Math.hypot(t[0]-p.x,t[1]-p.z)/me().move+.07-q.t;
+    if(late<=0)return t;
+    if(late<bestLate){best=t;bestLate=late;}
+  }
+  return bestLate<.16?best:null;
+}
 function plan() {
   const r = S.rally; const incoming = r.active ? other(r.lastHit) : null;
   let contact = null, bounceP = null;
@@ -2632,6 +2879,7 @@ function plan() {
       const okVolley = q.bounced === 0 && Math.abs(q.z) < 5.2 && q.y < 2.3 && q.y > .6 && r.serveState !== 1;
       const okBounce = q.bounced === 1 && q.y < 1.35 && q.y > .12;
       if (okVolley || okBounce) { contact = q; break; } }
+    if (OUTSIDE_PLAY && r.bounces===1 && Math.abs(ball.x)>COURT_X) contact=pr.pts.find(q=>sideOf(q.z)===incoming && Math.abs(q.x)>COURT_X && q.bounced===0 && q.y>.3 && q.y<1.6)||contact;
     if (!contact) contact = pr.pts.find(q => sideOf(q.z) === incoming && q.bounced === 1) || null;
   }
   crossoverTick();
@@ -2644,12 +2892,15 @@ function plan() {
     if (S.mode === 'drill' && !p.human) continue;
     if (!p.human && p.react > 0) continue;                       // still reacting to the last shot
     const s = p.team === 'P' ? 1 : -1;
+    if (p.human && incoming==='P' && input.contraT>0 && S.lvl.auto) { const t=contraIntercept(p,PLAN_PTS); if(t){p.target=t;continue;} }
     if (incoming === p.team && contact) {
       if (p.team === 'C' && PLAN_OWNER.team !== 'C') { PLAN_OWNER.team = 'C'; PLAN_OWNER.k = ownerOf('C', contact); crossoverCancel(players[PLAN_OWNER.k], contact); }
       if (p.team === 'P' && S.lvl.auto && PLAN_OWNER.team !== 'P') { PLAN_OWNER.team = 'P'; PLAN_OWNER.k = ownerOf('P', contact); crossoverCancel(players[PLAN_OWNER.k], contact); }
       const mine = S.mode === 'drill' ? true : isServeReturn() ? k === receiverName() : p.team === 'P' ? (S.lvl.auto && PLAN_OWNER.team === 'P' && PLAN_OWNER.k ? PLAN_OWNER.k === k : contact.x * slotOf(p) > -.3) : PLAN_OWNER.k ? PLAN_OWNER.k === k : (contact.x >= 0) === (p.zone[0] >= 0);
       if (mine) { const q = interceptFor(p, PLAN_PTS, contact), T = strokeTarget(p, q.x, q.y, q.z);   // the contact this player can actually get to in time
-        p.target = [clamp(T[0], -4.6, 4.6), clamp(T[1], s > 0 ? 1.2 : -9.6, s > 0 ? 9.6 : -1.2)]; continue; }   // stand so the racket, not the body, meets the ball
+        const chase=OUTSIDE_PLAY && S.mode!=='drill' && Math.abs(q.x)>COURT_X && r.bounces+q.bounced===1;
+        const limit=chase?RUNOFF_X-BODY_RADIUS:4.6, zMin=chase?.5:1.2; if(chase) T[0]=Math.sign(q.x)*clamp(T[0]*Math.sign(q.x),COURT_X+BODY_RADIUS+.06,limit);
+        p.target = [clamp(T[0],-limit,limit), clamp(T[1],s>0?zMin:-9.6,s>0?9.6:-zMin)]; continue; }   // stand so the racket, not the body, meets the ball
       const mate = teammate(k);                                  // partner of the player taking it: stay level, cover the middle
       p.target = [clamp(slotX(p) * .75 + clamp(contact.x * .25, -.8, .8) + shadeFor(p), -4, 4), S.lastKind === 'lob' ? s * 8.2 : clamp(Math.abs(mate.z), 4, 8.4) * s]; crossoverShape(p); continue;   // lean towards the ball: cover the middle
     }
@@ -2681,6 +2932,7 @@ const BACKPEDAL = .6;
 const SMASH_Z = 5.8;   // a full smash only from in front of the service line; further back it is a bandeja or víbora   // share of full speed when running back towards your own glass      // press this long before the ball reaches you for a perfect hit
 function computeHumanContact() {
   const r = S.rally, P = players.Player;
+  if (input.contraT>0) { S.hc=null; return; }
   if (!(r.active && r.lastHit === 'C' && S.phase === 'rally') || (isServeReturn() && receiverName() !== 'Player')) { S.hc = null; return; }
   const b = ballCopy(HC_B), evs = AHEAD.evs; let best = false, bounced = r.bounces, bt = 0, bd = 9, bx = 0, bz = 0, by = 0, btype = 'fore', bdy = 0;
   for (let t = 0; t < 1.2; t += 1 / 60) { evs.length = 0; stepBall(b, 1 / 60, evs); for (let i = 0; i < evs.length; i++) if (evs[i].t === 'floor' && sideOf(b.z) === 'P') bounced++;
@@ -2696,17 +2948,44 @@ function computeHumanContact() {
 }
 const MOVE_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'], WASD = ['a', 'd', 'w', 's'], TIMERS = ['split', 'lunge', 'celebrate', 'react'];
 function anyKey(list) { for (let i = 0; i < list.length; i++) if (input.keys.has(list[i])) return true; return false; }
+// Each team has its own opening to either side of the net. A finite wall
+// band prevents players passing through solid glass or mesh.
+function gateWaypoint(p,tx,tz) {
+  const ax=Math.abs(p.x), at=Math.abs(tx), sign=Math.sign(ax>COURT_X? p.x : tx)||1;
+  if ((ax<=COURT_X-BODY_RADIUS && at>COURT_X) ||
+      (ax>=COURT_X+BODY_RADIUS && at<COURT_X) ||
+      (ax>COURT_X-BODY_RADIUS && ax<COURT_X+BODY_RADIUS)) {
+    const toOutside=at>COURT_X; return [sign*(COURT_X+(toOutside?.48:-.48)), (p.team==='P'?1:-1)*.62];
+  }
+  return [tx,tz];
+}
+function gateDistance(p,tx,tz) {
+  const w=gateWaypoint(p,tx,tz);
+  return Math.hypot(w[0]-p.x,w[1]-p.z)+Math.hypot(tx-w[0],tz-w[1]);
+}
+function moveThroughGate(p,nx,nz) {
+  const inside=COURT_X-BODY_RADIUS, outside=COURT_X+BODY_RADIUS, ax=Math.abs(p.x);
+  nx=clamp(nx,-RUNOFF_X+BODY_RADIUS,RUNOFF_X-BODY_RADIUS);
+  nz=p.team==='P'?clamp(nz,.5,COURT_Z-BODY_RADIUS):clamp(nz,-COURT_Z+BODY_RADIUS,-.5);
+  if (ax<=inside && Math.abs(nx)>inside && !gateBody(nz)) nx=Math.sign(nx)*inside;
+  if (ax>=outside && Math.abs(nx)<outside && !gateBody(nz)) nx=Math.sign(p.x)*outside;
+  if ((Math.abs(nx)>inside && Math.abs(nx)<outside) || (ax>inside && ax<outside)) {
+    const side=p.team==='P'?1:-1;
+    nz=side*clamp(nz*side,Math.max(.5,GATE_LO+BODY_RADIUS),GATE_HI-BODY_RADIUS);
+  }
+  p.x=nx;p.z=nz;
+}
 function movePlayers(dt) {
   const M = me();
   for (let pi = 0; pi < PLIST.length; pi++) { const p = PLIST[pi];
     if (S.mode === 'drill' && !p.human) continue;
     const speed = p.human ? M.move * (S.mode === 'match' && pro() ? .78 + .22 * Math.min(1, (S.stamina ?? 1) / .35) : 1) : p.ai.speed;
-    const keysMove = p.human && anyKey(MOVE_KEYS);
+    const keysMove = p.human && anyKey(!mobile&&S.phase==='serveWait'&&S.server==='Player'?WASD:MOVE_KEYS);
     const deskWalk = p.human && !mobile && S.phase === 'serveWait' && S.server === 'Player' && anyKey(WASD);
     const preServe = ((S.phase === 'serveWait' || S.phase === 'aiServe') && !S.toss && !(S.server === 'Player' && PRO.id !== null)) || deskWalk;   // every control scheme can move before the point
-    const walkIn = p.human && S.server === 'Player' && S.phase === 'serveWait' && !inServeSpot(p);   // your serve: walk behind the line first (never snapped there)
-    if (walkIn && (!p.target || !(p.target[0] * S.serveX >= .3 && p.target[1] >= 7.1))) p.target = [S.serveX * 2.4, 7.6];
-    if (!walkIn && p.human && ((!S.lvl.auto && !returnAssist()) || input.steer || (stick() && keysMove) || deskWalk) && (S.phase === 'rally' || (preServe && (input.steer || keysMove || input.mx || input.mz)))) {
+    const walkIn = p.human && S.server === 'Player' && S.phase === 'serveWait' && !servePositionReady(p);   // your serve: walk to a legal spot first (never snapped there)
+    if (walkIn && (!p.target || !(p.target[0] * S.serveX >= .3 && Math.abs(p.target[1]) >= 7.1 && Math.abs(p.target[0]) <= COURT_X - BODY_RADIUS))) p.target = serveOrigin();
+    if (!walkIn && p.human && !(preServe && Math.abs(p.x)>COURT_X-BODY_RADIUS) && ((!S.lvl.auto && !returnAssist()) || input.steer || (stick() && keysMove) || deskWalk) && (S.phase === 'rally' || (preServe && (input.steer || keysMove || input.mx || input.mz)))) {
       const k2 = input.keys, ar = !deskWalk; const kx = (ar && k2.has('arrowright') || k2.has('d') ? 1 : 0) - (ar && k2.has('arrowleft') || k2.has('a') ? 1 : 0);
       const kz = (ar && k2.has('arrowdown') || k2.has('s') ? 1 : 0) - (ar && k2.has('arrowup') || k2.has('w') ? 1 : 0);
       let ax = kx + input.mx, az = kz + input.mz; const m = Math.hypot(ax, az); if (m > 1) { ax /= m; az /= m; }
@@ -2716,14 +2995,16 @@ function movePlayers(dt) {
         if (d > .12) { const pull = Math.min(speed * .7, (d - .12) / Math.max(.12, S.hc.ttc)); p.vx += (dx / d * pull - p.vx) * .25; p.vz += (dz / d * pull - p.vz) * .25; } }
       if (Math.hypot(ovx - p.vx, ovz - p.vz) > 6 && (p.squeak = (p.squeak || 0) - 1) < 0) { sfx('squeak', .8); p.squeak = 25; }
     } else if (p.target) {
-      const dx = p.target[0] - p.x, dz = p.target[1] - p.z, d = Math.hypot(dx, dz), back = dz * (p.team === 'P' ? 1 : -1) > 0 ? BACKPEDAL + (1 - BACKPEDAL) * Math.abs(dx) / Math.max(d, 1e-3) : 1, sp = (S.phase === 'rally' ? speed : 7) * back;
+      const route=OUTSIDE_PLAY && S.mode!=='drill' ? gateWaypoint(p,p.target[0],p.target[1]):p.target;
+      const dx = route[0] - p.x, dz = route[1] - p.z, d = Math.hypot(dx, dz), back = dz * (p.team === 'P' ? 1 : -1) > 0 ? BACKPEDAL + (1 - BACKPEDAL) * Math.abs(dx) / Math.max(d, 1e-3) : 1, sp = (S.phase === 'rally' ? speed : 7) * back;
       const a = Math.min(1, dt * (p.human ? 20 : 11));                     // accelerate and brake instead of snapping
       if (d > .05) { p.vx += (dx / d * Math.min(sp, d * 5) - p.vx) * a; p.vz += (dz / d * Math.min(sp, d * 5) - p.vz) * a; } else { p.vx *= 1 - a; p.vz *= 1 - a; }
     } else { p.vx *= .8; p.vz *= .8; }
-    p.x = clamp(p.x + p.vx * dt, -COURT_X + .3, COURT_X - .3);
-    p.z = p.team === 'P' ? clamp(p.z + p.vz * dt, .5, COURT_Z - .3) : clamp(p.z + p.vz * dt, -COURT_Z + .3, -.5);
+    if (OUTSIDE_PLAY && S.mode!=='drill') moveThroughGate(p,p.x+p.vx*dt,p.z+p.vz*dt);
+    else { p.x = clamp(p.x + p.vx * dt, -COURT_X + .3, COURT_X - .3);
+      p.z = p.team === 'P' ? clamp(p.z + p.vz * dt, .5, COURT_Z - .3) : clamp(p.z + p.vz * dt, -COURT_Z + .3, -.5); }
     if (p.human && (pro() || stick() || S.server === 'Player') && (S.phase === 'serveWait' || S.phase === 'aiServe')) {          // free to take position before the serve
-      if (S.server === 'Player' && inServeSpot(p)) { const sx = S.serveX; p.x = sx > 0 ? clamp(p.x, .3, COURT_X - .3) : clamp(p.x, -COURT_X + .3, -.3); p.z = clamp(p.z, 7.1, COURT_Z - .4); }   // once there, you stay in the serving half (walking there, never jumped)
+      if (S.server === 'Player' && servePositionReady(p)) { const sx = S.serveX; p.x = sx > 0 ? clamp(p.x, .3, COURT_X - .3) : clamp(p.x, -COURT_X + .3, -.3); p.z = clamp(p.z, 7.1, COURT_Z - .4); }   // once there, you stay in the serving half
       if ((input.steer || deskWalk) && !walkIn) p.target = [p.x, p.z]; }
     p.run += Math.hypot(p.vx, p.vz) * dt * 3.2;
     if (p.human && S.stamina !== undefined && S.mode === 'match' && pro()) { const sp = Math.hypot(p.vx, p.vz) / speed;
@@ -2775,7 +3056,7 @@ function aiPreSwing() {
 // is yours. The partner leaves it and calls "Yours!" instead of taking every ball it can reach.
 function yourBall() {
   const hum = players.Player; if (S.mode === 'drill' || isServeReturn() || store.get('partnerOwn', '1') === '0') return false;   // partnerOwn=0: old behaviour, kept for A/B tests
-  if (!(ball.x * slotOf(hum) > -.3)) return false; OWN_CHECK = true; const r = inReach(hum, me().reach * 1.1 + (settings.assist === '1' ? .1 : 0)); OWN_CHECK = false; return r;
+  if (!(ball.x * slotOf(hum) > -.3)) return false; if (contraFit(hum) || input.contraT>0 && contraIntercept(hum,PLAN_PTS)) return true; OWN_CHECK = true; const r = inReach(hum, me().reach * 1.1 + (settings.assist === '1' ? .1 : 0)); OWN_CHECK = false; return r;
 }
 function partnerCall(text) { if (settings.calls === '0') return; const el = $('shotTag'); if (!el) return; el.textContent = 'Partner: ' + text; el.style.color = '#9fe7ff'; el.classList.add('show'); clearTimeout(shotTag.t); shotTag.t = setTimeout(() => el.classList.remove('show'), 900); }
 function tryHits() {
@@ -2783,8 +3064,8 @@ function tryHits() {
   const hum = players.Player;
   if (input.swingT > 0 && legal('P') && isServeReturn() && receiverName() !== 'Player' && inReach(hum, reachNow())) {   // not your serve to return
     input.swingT = 0; const el = $('shotTag'); el.textContent = "Partner's return"; el.style.color = '#ffb347'; el.classList.add('show'); clearTimeout(shotTag.t); shotTag.t = setTimeout(() => el.classList.remove('show'), 900); }
-  if (input.swingT > 0 && canHit('Player') && inReach(hum, reachNow())) { input.swingT = 0; shot('Player', { ...input.aim, quality: input.quality || 'good' }); return; }
-  if (input.swingT > 0 && canHit('Player') && contraFit(hum)) { input.swingT = 0; S.forceKind = 'contrapared'; shot('Player', { ...input.aim, quality: input.quality || 'good' }); return; }
+  if (input.swingT > 0 && !(input.contraT>0) && canHit('Player') && inReach(hum, reachNow())) { input.swingT = 0; shot('Player', { ...input.aim, quality: input.quality || 'good' }); return; }
+  if (input.swingT > 0 && canHit('Player') && contraFit(hum)) { input.swingT = 0; input.contraT=0; S.forceKind = 'contrapared'; shot('Player', { ...input.aim, quality: input.quality || 'good' }); return; }
   if (S.mode === 'drill') return;
   for (const k of ['Partner', 'CPU Left', 'CPU Right']) {
     const p = players[k]; if (p.cool > 0 || !canHit(k)) continue;
@@ -2802,14 +3083,14 @@ function tryHits() {
 
 // ------------------------------------------------------------------ camera + loop
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camLookS = new THREE.Vector3();
-// Fit the entire playing area to the actual viewport. The portrait frame uses a steeper
-// angle, not an excessively wide lens. Keep the court fixed during rallies; only expand
-// the frame for a high ball. No camera position jump when the player changes direction.
+// Portrait uses an original long-lens broadcast composition: less foreshortening,
+// larger player silhouettes, and the same full-court and high-ball visibility limits.
+// Keep the camera fixed during rallies except for high-ball framing.
 const CAM_BACK = new THREE.Vector3(), CAM_UP = new THREE.Vector3();
 function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0) {
   const portrait = aspect < 1, high = mode === 'high', behind = mode === 'behind';
-  const angle = (portrait ? (high ? 62 : 53) : high ? 55 : behind ? 34 : 43) * Math.PI / 180;
-  const fov = portrait ? 62 : 48;
+  const angle = (portrait ? (high ? 48 : behind ? 39 : 43) : high ? 55 : behind ? 34 : 43) * Math.PI / 180;
+  const fov = portrait ? (behind ? 32 : 36) : 48;
   const tanV = Math.tan(fov * Math.PI / 360), tanH = tanV * Math.max(.25, aspect);
   const h = Math.max(2.35, Math.min(8, ballY || 0));
   outLook.set(0, Math.min(h - 2.35, 3) * .22, .15);
@@ -2828,7 +3109,7 @@ function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0)
   // eight-metre-high box (which would unnecessarily shrink every player).
   const dy = h - outLook.y, dz = clamp(ballZ, -10.25, 10.25) - outLook.z;
   const depth = dy * CAM_BACK.y + dz * CAM_BACK.z, up = dy * CAM_UP.y + dz * CAM_UP.z;
-  distance = Math.max(distance, depth + Math.abs(clamp(ballX, -5.25, 5.25)) / (tanH * .88), depth + Math.abs(up) / (tanV * .76));
+  distance = Math.max(distance, depth + Math.abs(clamp(ballX, OUTSIDE_PLAY?-RUNOFF_X:-5.25, OUTSIDE_PLAY?RUNOFF_X:5.25)) / (tanH * .88), depth + Math.abs(up) / (tanV * .76));
   outPos.copy(outLook).addScaledVector(CAM_BACK, distance + .3);
   return fov;
 }
@@ -2903,15 +3184,18 @@ function stepFrame(dt) {
 }
 function update(dt, realDt) {
   if (S.callT > 0) { S.callT -= realDt; if (S.callT <= 0) $('call').classList.remove('show'); }
-  input.swingT = Math.max(0, input.swingT - dt); S.simT += dt;
-  computeHumanContact(); stickTick(); proTick(); diagTick(dt);
+  input.swingT = Math.max(0, input.swingT - dt); input.contraT=Math.max(0,(input.contraT||0)-dt); if(S.phase!=='rally'||S.rally.lastHit!=='C') input.contraT=0; S.simT += dt;
+  computeHumanContact(); stickTick(); proTick(); refreshServeTactics(); refreshContra(); diagTick(dt);
   { const P = players.Player; if (input.swingT > 0 && S.hc && S.hc.ttc <= .17 && P.swing <= 0 && S.phase === 'rally') { P.swing = .32; P.swingType = S.hc.type; } }
   if (S.phase === 'serveWait') {
+    if (S.pendingServe && S.server==='Player' && servePositionReady(players.Player)) {
+      const mode=S.pendingServe; S.pendingServe=null;
+      if(mode==='manual') startToss(); else input.tap=true;
+    }
     if ((pro() || stick()) && S.server !== 'Player' && (S.autoServe -= realDt) <= 0 && !(stick() && (GS.mode === 'walk' || input.joyId !== null))) input.tap = true;
-    if (input.tap && !(S.server === 'Player' && !inServeSpot(players.Player))) { input.tap = false; if (S.server === 'Player') { S.phase = 'humanServe'; S.wait = stick() && input.swId !== null ? 4 : .35; if (!stick() || input.swId === null) S.toss = { t: 0, auto: true }; } else { S.phase = 'aiServe'; S.wait = .55; prompt(''); } }
+    if (input.tap) { input.tap = false; if (S.server === 'Player') { if (!servePositionReady(players.Player)) { S.pendingServe='auto'; prompt('Moving to service position…'); } else { S.pendingServe=null; S.phase = 'humanServe'; S.wait = stick() && input.swId !== null ? 4 : .35; if (!stick() || input.swId === null) S.toss = { t: 0, auto: true }; } } else { S.phase = 'aiServe'; S.wait = .55; prompt(''); } }
   } else if (S.phase === 'humanServe') { S.wait -= realDt; if (!(S.toss && S.toss.auto) && (input.swId === null || S.wait <= 0)) doServe();
-  } else if (S.phase === 'aiServe') { S.wait -= dt; const sv = players[S.server], ready = !sv.target || Math.hypot(sv.target[0] - sv.x, sv.target[1] - sv.z) < .3;
-    if (S.wait <= 0 && !S.toss && (ready || S.wait < -2.5)) S.toss = { t: 0, auto: true }; }   // the server walks to his spot, then tosses
+  } else if (S.phase === 'aiServe') { S.wait -= dt; if (S.wait <= 0 && !S.toss) { const srv=players[S.server]; const near = !srv.target || Math.hypot(srv.x-srv.target[0],srv.z-srv.target[1]) < (australianServe() ? .16 : .3); if (servePositionReady(srv) && (near || S.wait < -2.5)) S.toss = { t: 0, auto: true }; } }
   if (S.mode === 'drill') drillTick(dt, realDt);
   if (['rally', 'after', 'between', 'over', 'drillWait'].includes(S.phase) && !(S.mode === 'drill' && D && D.park)) {   // tutorial run-to-spot: ball parked
     acc += dt; while (acc >= STEP) { acc -= STEP; const evs = []; ball.px = ball.x; ball.py = ball.y; ball.pz = ball.z; stepBall(ball, STEP, evs); if (evs.length) { if (S.phase === 'rally' || S.phase === 'after') ballImpactEvents(evs); rules(evs); if (evs.some(e => e.t !== 'cross')) replan(); }
@@ -2922,7 +3206,7 @@ function update(dt, realDt) {
   if (S.phase === 'after') { S.wait -= dt; if (S.wait <= 0) afterRally(); }
   else if (S.phase === 'between') { S.wait -= realDt; if (S.wait <= 0) newPoint(); }
   else if (S.phase === 'over') { S.wait -= realDt; if (S.wait <= 0) { S.phase = 'done'; S.mode === 'drill' ? finishDrill() : finishMatch(); } }
-  if (S.phase === 'serveWait' && S.server === 'Player' && (!pro() || PRO.id !== null)) moveServeAim(realDt);
+  if (S.phase === 'serveWait' && S.server === 'Player' && (!pro() || PRO.id !== null || !mobile)) moveServeAim(realDt);
   if (['serveWait', 'aiServe', 'humanServe'].includes(S.phase)) {
     const srv = players[S.server], t = S.simT, rs = (srv.team === 'P' ? 1 : -1) * (srv.mesh && srv.mesh.lefty ? -1 : 1), fw = srv.team === 'P' ? -1 : 1;
     let y = .9 + Math.sin(t * 2) * .015, lat = -.3, fo = .34, fire = false;          // ball held in the free hand, not the racket hand
@@ -2933,7 +3217,7 @@ function update(dt, realDt) {
         if (!S.toss) { Object.assign(ball, { x: srv.x + rs * lat, z: srv.z + fw * fo, y, vx: 0, vy: 0, vz: 0, out: false }); return; }
         if (S.toss.auto && tb > .1 && !S.toss.sw) { S.toss.sw = 1; srv.swing = .32; srv.swingType = 'serve'; }     // start the underhand swing as the ball comes up
         if (S.toss.auto && tb >= .3) fire = true;
-        if (!S.toss.auto && y < .06 && tb > .5) { S.toss = null; y = .9; prompt('Tap to bounce again'); } } }
+        if (!S.toss.auto && y < .06 && tb > .5) { S.toss = null; y = .9; prompt(serveHelp(!!S.faults)); } } }
     srv.holdBall = !(srv.swing > 0);                                  // racket stays low through the bounce until the swing
     Object.assign(ball, { x: srv.x + rs * lat, z: srv.z + fw * fo, y, vx: 0, vy: 0, vz: 0, out: false });
     if (fire) { S.tossY = y; doServe(); }
@@ -2950,7 +3234,7 @@ function draw(dt) {
   const bx = sampled ? hit.x : ball.x, by = sampled ? hit.y : ball.y, bz = sampled ? hit.z : ball.z;
   ballMesh.position.set(bx, by, bz);
   blob.position.set(bx, .007, bz); blob.material.opacity = clamp(.5 - by * .08, .12, .5); blob.scale.setScalar(1 + by * .15);
-  const showBall = inMatch(); ballMesh.visible = showBall; blob.visible = showBall && Math.abs(ball.x) < COURT_X + 1.4 && Math.abs(ball.z) < COURT_Z + 1.4;
+  const showBall = inMatch(); ballMesh.visible = showBall; blob.visible = showBall && Math.abs(ball.x) < (OUTSIDE_PLAY?RUNOFF_X:COURT_X+1.4) && Math.abs(ball.z) < COURT_Z + 1.4;
   fxTick(dt);
   if ((S.phase === 'rally' || S.phase === 'after') && showBall) { trailPush(bx, by, bz, dt); trailDraw(camera.position, S.superT > 0); } else if (RIB.n) trailReset();
   for (const p of Object.values(players)) {
@@ -2962,8 +3246,8 @@ function draw(dt) {
   }
   const hc = S.hc, P = players.Player;
   approach.visible = !!(hc && S.phase === 'rally' && hc.ttc < 1.1 && inMatch());
-  if (approach.visible) { const d = hc.ttc - LEAD; approach.scale.setScalar(.5 + Math.max(0, d) * 3.2); approach.position.set(P.x, .015, P.z);
-    approach.material.color.set(Math.abs(d) <= .06 ? 0xd8f23a : 0xf3f6fb); approach.material.opacity = Math.abs(d) <= .06 ? 1 : .7; }
+  if (approach.visible) { const d = hc.ttc - LEAD; approach.scale.setScalar(.5 + .65 * clamp(d / .68, 0, 1)); approach.position.set(P.x, .015, P.z);
+    approach.material.color.set(Math.abs(d) <= .06 ? 0xd8f23a : 0xb8d8ed); approach.material.opacity = Math.abs(d) <= .06 ? .95 : .44 + .22 * (1 - clamp(d / .68, 0, 1)); }
   setCamera(false); camera.position.lerp(camPos, 1 - Math.exp(-dt * 5)); camLookS.lerp(camLook, 1 - Math.exp(-dt * 5)); camera.lookAt(camLookS);
   if (S.shake > 0) S.shake = Math.max(0, S.shake - dt);
 }
@@ -2999,6 +3283,8 @@ const DRILLS = [
     desc: 'Ten serves, alternating right and left box. Land on the orange target: T, body or wide. 3 points on target, 2 close, 1 in the box.' },
   { id: 'glass', name: 'Back-glass defence', start: [-.6, 6.6], zone: 6.5,
     desc: 'Fast balls into your back corner. Let them bounce and come off the glass, then return deep: 3 points off the glass into the deep zone.' },
+  { id: 'contrapared', name: 'Hit your own back glass', start: [-.6, 7.1], zone: 0,
+    desc: 'Contrapared rescue: a ball has bounced past you towards the back glass. Press G or Hit back glass before it reaches the glass, and rebound it over the net.' },
   { id: 'bandeja', name: 'Bandeja', start: [-.8, 5.3], zone: 6.5,
     desc: 'Lobs over your head. Hit the high ball for a bandeja (aim wide for a víbora) into the deep zone: 3 points.' },
   { id: 'smash', name: 'Smash', start: [-.6, 3.2], zone: 5,
@@ -3070,15 +3356,15 @@ function nextBall() {
   resetBallFX();
   if (D.id === 'basics') return tutNext();
   if (D.ball >= BALLS) { S.phase = 'over'; S.wait = 1.2; prompt(''); target.visible = false; return; }
-  D.ball++; D.glassHit = false; drillBoard(); input.tap = false;
+  D.ball++; D.glassHit = false; D.ownGlass=false; drillBoard(); input.tap = false; input.contraT=0; input.swingT=0;
   if (D.id === 'serve') {
     S.server = 'Player'; S.serveX = D.ball % 2 ? 1 : -1; S.faults = 0;
     const kind = ['T', 'body', 'wide'][(D.ball - 1) % 3], ax = { T: .55, body: 2.5, wide: 4.3 }[kind];
     D.target = { x: -S.serveX * ax, z: -5.9, kind }; target.scale.setScalar(1); target.position.set(D.target.x, .01, D.target.z); target.visible = true;
     placeForServe(); S.phase = 'serveWait';
-    prompt('Aim at the ' + kind + ' target · ' + (mobile ? (stick() ? 'tap to bounce, swipe up (left/right aims)' : pro() ? 'steer the target, hold and release SERVE' : 'tap swing') : 'space'));
+    S.serveStart=performance.now();prompt('Aim at the '+kind+' marker · '+serveHelp());
   } else {
-    players.Player.target = DRILL[D.id].start.slice(); S.phase = 'feed'; S.wait = 1.0; prompt('');
+    players.Player.target = DRILL[D.id].start.slice(); S.phase = 'feed'; S.wait = 1.0; prompt(D.id==='contrapared'?'Get ready · press G or Hit back glass before the ball reaches it':'');
   }
 }
 function tutNext() {
@@ -3099,7 +3385,12 @@ function tutNext() {
 function launchFeed() {
   Object.assign(ball, { x: rand(-1.5, 1.5), y: 1.0, z: -8.3, out: false, spin: null, spinUsed: true });
   Object.assign(S.rally, { active: true, lastHit: 'C', hitter: 'Machine', bounces: 0, serveState: 0, shots: 0 });
-  if (D.id === 'basics') { const t = tutStep().id;                     // gentle, predictable balls to the forehand side
+  if (D.id==='contrapared') {
+    // Staged rescue after the first bounce; alternate forehand and backhand feeds.
+    const p=players.Player, hand=p.mesh?.lefty?-1:1;
+    Object.assign(ball,{x:p.x+(D.ball%2?-.55:.55)*hand,y:1.15,z:Math.max(7.55,p.z+.8),vx:0,vy:.2,vz:3.1});
+    S.rally.bounces=1; S.rally.bounceT=S.simT-.14;
+  } else if (D.id === 'basics') { const t = tutStep().id;                     // gentle, predictable balls to the forehand side
     if (t === 'glass') launchTo(rand(-2.2, -.4), rand(7.6, 8.4), 1.0); else launchTo(rand(-1.6, -.2), rand(5.6, 6.6), 1.25); }
   else if (D.id === 'glass') launchTo(rand(-3.2, 3.2), rand(7.5, 8.6), rand(.95, 1.12));
   else if (D.id === 'bandeja') launchTo(rand(-3, 3), rand(7.2, 8.3), rand(1.7, 1.95));
@@ -3152,12 +3443,14 @@ function drillRules(evs) {
       continue;
     }
     // your return
+    if (D.id==='contrapared' && e.t==='wall' && e.axis==='z' && e.kind==='glass' && side==='P') D.ownGlass=true;
     if (e.t === 'net' || (e.t === 'floor' && side === 'P')) { endBall(0, 'Into the net'); continue; }
     if (e.t === 'wall' && side === 'C') { endBall(0, 'Out · hit the ' + (e.kind === 'glass' ? 'glass' : 'fence') + ' first'); continue; }
     if (e.t === 'out') { endBall(0, 'Out'); continue; }
     if (e.t === 'floor' && side === 'C') {
       const deep = Math.abs(ball.z) >= D.zone, k = S.lastKind;
-      if (D.id === 'glass') endBall(D.glassHit ? (deep ? 3 : 2) : 1, D.glassHit ? (deep ? 'Off the glass, deep!' : 'Off the glass') : 'Returned · let it reach the glass');
+      if (D.id==='contrapared') endBall(k==='contrapared'&&D.ownGlass?3:1,k==='contrapared'&&D.ownGlass?'Contrapared · off your glass and in!':'In · try hitting your own glass');
+      else if (D.id === 'glass') endBall(D.glassHit ? (deep ? 3 : 2) : 1, D.glassHit ? (deep ? 'Off the glass, deep!' : 'Off the glass') : 'Returned · let it reach the glass');
       else if (D.id === 'bandeja') endBall(k === 'bandeja' || k === 'vibora' ? (deep ? 3 : 2) : 1, k === 'bandeja' || k === 'vibora' ? (deep ? SHOT_NAMES[k] + ' into the zone!' : SHOT_NAMES[k] + ' · short') : 'In · try a bandeja');
       else endBall(k === 'kick' ? 3 : k === 'smash' ? (deep ? 2 : 1) : 1, k === 'kick' ? 'Por cuatro!' : k === 'smash' ? (deep ? 'Smash into the zone' : 'Smash · short') : 'In · smash it');
     }
@@ -3220,7 +3513,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '03963c3', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = 'b90ca00', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

@@ -1435,11 +1435,7 @@ function makePlayer(look, num, marker, slot) {
   const head = new THREE.Group(); head.position.y = .71; torso.add(head); J.head = head;
   const skull = new THREE.Mesh(GEO.skull, skin); skull.scale.set(.9, 1.06, 1); head.add(skull);
   const jaw = new THREE.Mesh(GEO.skull, skin); jaw.scale.set(.62, .5, .7); jaw.position.set(0, -.062, .022); head.add(jaw);
-  for (const s of [-1, 1]) { const b = new THREE.Mesh(GEO.brow, hairM); b.rotation.z = Math.PI / 2 + s * .12; b.position.set(s * .04, .045, .104); head.add(b); }
-  const mouth = new THREE.Mesh(GEO.brow, mat('#7a3b2e', .6)); mouth.rotation.z = Math.PI / 2; mouth.scale.set(.8, .9, .6); mouth.position.set(0, -.058, .1); head.add(mouth);
-  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.014, 8, 6), mat('#14161c', .3)); e.position.set(s * .038, .015, .1); head.add(e);
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(.025, 8, 6), skin); ear.position.set(s * .108, 0, 0); ear.scale.set(.5, 1, .8); head.add(ear); }
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(.016, .04, 6), skin); nose.rotation.x = Math.PI / 2; nose.position.set(0, -.012, .115); head.add(nose);
+  for (const s of [-1, 1]) { const ear = new THREE.Mesh(new THREE.SphereGeometry(.025, 8, 6), skin); ear.position.set(s * .108, 0, 0); ear.scale.set(.5, 1, .8); head.add(ear); }
   const hairCap = (sc = 1) => { const m = new THREE.Mesh(new THREE.SphereGeometry(.126 * sc, 20, 12, 0, Math.PI * 2, 0, Math.PI * .58), hairM); m.position.set(0, .016, -.012); m.scale.set(.98, 1.08, 1.08); return m; };
   const st = look.hair;
   if (st === 'short' || st === 'long' || st === 'ponytail' || st === 'headband') head.add(hairCap());
@@ -1597,6 +1593,54 @@ function motionAsset(n) {
   return 'a_' + n;
 }
 const MOTION_LAYER = (() => { try { return new URLSearchParams(location.search).get('motion') !== 'off'; } catch (e) { return true; } })();
+// Faces are left blank on purpose (no eyes, eyebrows, nose or mouth), as the owner asked. At load, for each body:
+// eye and eyelash meshes are hidden, and a smooth skin-coloured shell is fitted over the front of the head (from chin
+// to hairline, ear to ear) and attached to the head bone, so it moves with the head. The skin colour is sampled from
+// the cheeks of the body's own texture. Clones copy the shell, so this runs once per body.
+const comp = (A, i, k) => k === 0 ? A.getX(i) : k === 1 ? A.getY(i) : k === 2 ? A.getZ(i) : A.getW(i);   // r149 has no getComponent
+function blankFaces(root) {
+  root.traverse(o => { if (o.isMesh && /eye|lash|teeth|tongue/i.test(o.name)) o.visible = false; });
+  let done = false;
+  root.updateMatrixWorld(true);
+  root.traverse(o => {
+    if (done || !o.isSkinnedMesh || !/body/i.test(o.name)) return;
+    const g = o.geometry, P = g.attributes.position, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, UV = g.attributes.uv;
+    if (!P || !SI || !SW) return;
+    const hb = o.skeleton.bones.findIndex(b => /Head$/.test(b.name)); if (hb < 0) return;
+    const bone = o.skeleton.bones[hb], toBone = new THREE.Matrix4().multiplyMatrices(o.skeleton.boneInverses[hb], o.bindMatrix);
+    const v = new THREE.Vector3(), pts = [], uvs = [];
+    for (let i = 0; i < P.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (comp(SI, i, k) === hb) w += comp(SW, i, k);
+      if (w > .5) { v.fromBufferAttribute(P, i).applyMatrix4(toBone); pts.push(v.clone()); uvs.push(UV ? [UV.getX(i), UV.getY(i)] : null); } }
+    if (pts.length < 50) return;
+    const box = new THREE.Box3().setFromPoints(pts), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+    // which bone axis points out of the face: the bind pose faces +Z in model space
+    const fwd = new THREE.Vector3(0, 0, 1).transformDirection(new THREE.Matrix4().extractRotation(toBone)).normalize();
+    const ax = Math.abs(fwd.x) > Math.abs(fwd.y) && Math.abs(fwd.x) > Math.abs(fwd.z) ? 'x' : Math.abs(fwd.y) > Math.abs(fwd.z) ? 'y' : 'z';
+    // skin colour from the cheeks: points on the front, at mid height, off-centre
+    let col = new THREE.Color(0xd9a58a);
+    const map = o.material && o.material.map, img = map && map.image;
+    try { if (img && img.width && UV) { const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height; const c2 = cv.getContext('2d'); c2.drawImage(img, 0, 0);
+      const up = ax === 'y' ? 'z' : 'y', side = ax === 'x' ? 'z' : 'x', samp = [];
+      pts.forEach((q, i) => { const f = (q[ax] - c[ax]) * Math.sign(fwd[ax]) / (sz[ax] / 2), h = (q[up] - c[up]) / (sz[up] / 2), sd = Math.abs(q[side] - c[side]) / (sz[side] / 2);
+        if (f > .45 && Math.abs(h + .15) < .25 && sd > .3 && sd < .6 && uvs[i]) { const [u, w] = uvs[i]; const d = c2.getImageData(Math.min(cv.width - 1, u * cv.width | 0), Math.min(cv.height - 1, (map.flipY ? 1 - w : w) * cv.height | 0), 1, 1).data; samp.push(d); } });
+      if (samp.length) { samp.sort((p, q) => (p[0] + p[1] + p[2]) - (q[0] + q[1] + q[2])); const s0 = samp[Math.floor(samp.length * .7)]; col = new THREE.Color(`rgb(${s0[0]},${s0[1]},${s0[2]})`); } } } catch (e) {}
+    col.convertSRGBToLinear();   // texture pixels are sRGB; material colours are linear
+    // the shell: the front part of an ellipsoid a little larger than the head, chin to hairline
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24, Math.PI * .18, Math.PI * .64, Math.PI * .28, Math.PI * .67),
+      new THREE.MeshStandardMaterial({ color: col, emissive: col.clone().multiplyScalar(.28), roughness: .8, metalness: 0 }));   // a little self-light keeps the shell as even as real skin
+    shell.name = 'blankFace';
+    // SphereGeometry: phi around Y starting at -X... front (+Z) is phi = PI/2. Orient its +Z along the face direction.
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), fwd); shell.quaternion.copy(q);
+    const upv = new THREE.Vector3(0, 1, 0).transformDirection(new THREE.Matrix4().extractRotation(toBone)).normalize();
+    const curUp = new THREE.Vector3(0, 1, 0).applyQuaternion(q); const tw = new THREE.Quaternion().setFromUnitVectors(curUp, upv.clone().projectOnPlane(fwd).normalize()); shell.quaternion.premultiply(tw);
+    const half = sz.clone().multiplyScalar(.5);
+    const sx = (ax === 'x' ? half.z : half.x), sy = (ax === 'y' ? half.z : half.y), sf = half[ax];
+    shell.scale.set(sx * .96, sy * 1.1, sf * 1.13);   // deep enough to cover the nose tip, low enough for the chin
+    shell.position.copy(c).addScaledVector(fwd, -sf * .02).addScaledVector(upv, -sy * .1);
+    shell.castShadow = false; shell.receiveShadow = false; shell.frustumCulled = false;
+    bone.add(shell); done = true;
+  });
+}
 function loadRealPlayers(done) {
   if (REAL.tried || !realWanted()) return; REAL.tried = true;
   const L = new THREE.GLTFLoader(), get = u => new Promise((res, rej) => L.load('models/' + u + '.glb', res, undefined, rej));
@@ -1604,7 +1648,7 @@ function loadRealPlayers(done) {
   const extra = MOTION_LAYER ? ['shuffle_pos', 'shuffle_neg', 'backpedal', 'serve_procedural'] : [];
   Promise.all([...REAL_BODIES.map(get), ...normal.map(n => get(motionAsset(n)).catch(e => { if (motionAsset(n) !== 'a_' + n) return get('a_' + n); throw e; })),
     ...extra.map(n => get('a_' + n).catch(() => null))]).then(list => {
-    REAL_BODIES.forEach((b, i) => { const g = list[i].scene; normaliseRig(g); g.updateMatrixWorld(true);
+    REAL_BODIES.forEach((b, i) => { const g = list[i].scene; normaliseRig(g); try { blankFaces(g); } catch (e) { (window.__faceErr = window.__faceErr || []).push(b + ': ' + e.message); } g.updateMatrixWorld(true);
       let lo = 1e9, hi = -1e9; const v = new THREE.Vector3();
       g.traverse(o => { if (o.isSkinnedMesh) { o.skeleton.update(); const pos = o.geometry.attributes.position;
         for (let k = 0; k < pos.count; k += 5) { v.fromBufferAttribute(pos, k); o.boneTransform(k, v); v.applyMatrix4(o.matrixWorld); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); } } });
@@ -3666,7 +3710,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '1193334', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '28f642a', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

@@ -37,3 +37,16 @@ assert(actual.portraitMean>=before.portraitMean*1.18,'portrait silhouettes did n
 assert(actual.near390>=before.near390*1.35,'near player is not sufficiently larger');
 assert(actual.far390>=before.far390*1.1,'opponent silhouette did not improve');
 assert(actual.maxTimingDiameter<=2.31,'timing circle obscures the court');
+// Exercise the smoothing path with moving lobs, not only the target camera.
+const phone=load(read('web/index.html'),[390,844],true),P=phone.__padel,Q=phone.__qa;
+P.startMatch({mode:'quick',partner:'sipho',games:3,opp:P.makeOpp([.3,.5]),label:'QA',seed:2});
+const ballProjection=new THREE.Vector3();let projected=0;
+for(const peak of [3,5,7,8])for(const sx of [-1,1])for(const direction of [-1,1]){
+ P.S.phase='serveWait';P.ball.y=1;Q.setCamera(true);P.S.phase='rally';
+ const T=2*Math.sqrt(2*(peak-1)/9.81);
+ for(let t=0;t<=T;t+=1/60){const a=t/T;P.ball.x=sx*(4.6-9.2*a);P.ball.z=direction*(9.5-19*a);P.ball.y=1+(peak-1)*4*a*(1-a);
+  P.draw(1/60);Q.camera.updateMatrixWorld(true);ballProjection.set(P.ball.x,P.ball.y,P.ball.z).project(Q.camera);
+  assert(Math.abs(ballProjection.x)<1&&Math.abs(ballProjection.y)<1&&ballProjection.z<1,'moving lob left the actual smoothed camera');projected++;
+ }
+}
+console.log('Moving lob projections:',projected,'frames; zero clipped');

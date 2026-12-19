@@ -127,36 +127,13 @@ function canvasTex(w, h, draw, repeat) {
   if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1]); }
   return t;
 }
-// Lowveld dusk backdrop: an original painted panorama around the arena - evening sky, layered Lowveld hills,
-// a tree line with palms and jacarandas, and the warm lights of a clubhouse. One unlit textured cylinder.
-const backdrop = (() => {
-  const W = 2048, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), rnd = mulberry32(0x4c4f5756);
-  const sky = g.createLinearGradient(0, 0, 0, H * .72); sky.addColorStop(0, '#0d1b3d'); sky.addColorStop(.45, '#2b4c86'); sky.addColorStop(.78, '#c98a6a'); sky.addColorStop(1, '#f2b77a');
-  g.fillStyle = sky; g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 60; i++) { g.fillStyle = 'rgba(255,255,255,' + (.25 + rnd() * .5) + ')'; g.fillRect(rnd() * W, rnd() * H * .25, 1.5, 1.5); }
-  for (let i = 0; i < 7; i++) { const y = H * (.38 + rnd() * .14), x = rnd() * W, cw = 120 + rnd() * 260; const q = g.createRadialGradient(x, y, 0, x, y, cw);
-    q.addColorStop(0, 'rgba(255,190,160,.22)'); q.addColorStop(1, 'rgba(255,190,160,0)'); g.fillStyle = q; g.fillRect(x - cw, y - cw / 3, cw * 2, cw / 1.5); }
-  const ridge = (base, amp, col, seed) => { const r = mulberry32(seed); g.fillStyle = col; g.beginPath(); g.moveTo(0, H);
-    let y = base; for (let x = 0; x <= W; x += 8) { y += (r() - .5) * amp * .35; y = Math.max(base - amp, Math.min(base + amp * .3, y)); g.lineTo(x, y + Math.sin(x / W * Math.PI * 6 + seed) * amp * .35); }
-    g.lineTo(W, H); g.closePath(); g.fill(); };
-  ridge(H * .56, 46, '#4b4f7a', 11); ridge(H * .63, 34, '#33395d', 23); ridge(H * .70, 22, '#1f2740', 37);
-  g.fillStyle = '#0f1a1c'; g.fillRect(0, H * .76, W, H);
-  for (let x = 0; x < W; x += 6 + rnd() * 10) { const h = 14 + rnd() * 26, kind = rnd();
-    if (kind < .12) { g.strokeStyle = '#0f1a1c'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, H * .77); g.lineTo(x + 2, H * .77 - h * 1.8); g.stroke();
-      for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; g.beginPath(); g.moveTo(x + 2, H * .77 - h * 1.8); g.quadraticCurveTo(x + 2 + Math.cos(a) * 9, H * .77 - h * 1.8 - 6, x + 2 + Math.cos(a) * 16, H * .77 - h * 1.8 + Math.abs(Math.sin(a)) * 8 + 4); g.stroke(); } }
-    else { g.fillStyle = kind < .3 ? '#3d2d5c' : (kind < .6 ? '#13241f' : '#172b24'); g.beginPath(); g.ellipse(x, H * .77 - h * .5, 7 + rnd() * 10, h * .6, 0, 0, Math.PI * 2); g.fill(); } }
-  for (const cx of [W * .25, W * .75]) { g.fillStyle = '#2a2420'; g.fillRect(cx - 90, H * .7, 180, H * .08); g.fillStyle = '#3a2f28'; g.beginPath(); g.moveTo(cx - 100, H * .7); g.lineTo(cx, H * .65); g.lineTo(cx + 100, H * .7); g.fill();
-    for (let k = 0; k < 7; k++) { g.fillStyle = 'rgba(255,196,120,.95)'; g.fillRect(cx - 80 + k * 24, H * .715, 14, 16); } }
-  for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(255,214,150,' + (.5 + rnd() * .5) + ')'; g.fillRect(rnd() * W, H * (.74 + rnd() * .04), 2, 2); }
-  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.wrapS = THREE.RepeatWrapping; t.repeat.set(2, 1);
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(70, 70, 46, 48, 1, true), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, fog: false, toneMapped: false, depthWrite: false }));
-  m.position.y = 14; m.renderOrder = -1; scene.add(m); return m; })();
 scene.background = new THREE.Color(0x0d1b3d);
 // surroundings
 // Surround colours are authored in sRGB and converted: r149 takes hex colours as linear, which turned the
 // dark arena floor, runoff and stands into a pale slate grey that washed out the whole picture.
 const srgb = hex => new THREE.Color(hex).convertSRGBToLinear();
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: srgb(0x070b12), roughness: 1 }));
+ground.visible = false; // the painted Lowveld backdrop shows beyond the court surround and stands
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
 // court turf
 const COURT_COLOURS = { blue: ['#0836b4', 0x1a2433], midnight: ['#0b2a66', 0x171f2b], green: ['#0c5a45', 0x18241f], grey: ['#45566c', 0x222d3a] };

@@ -1339,8 +1339,26 @@ function setCamera(snap) {
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   if (snap) { camera.position.copy(camPos); camLookS.copy(camLook); camera.lookAt(camLookS); }
 }
+// Lowveld backdrop (owner's Big Five / escarpment painting): a screen-space background, as in a broadcast game with a
+// fixed camera. The painting is scaled so its horizon and wildlife band sit above the far wall (seen through the
+// glass), with mirrored copies filling wide screens; no extra geometry or draw calls.
+const BACKDROP = { img: null, tex: null };
+{ const im = new Image(); im.onload = () => { BACKDROP.img = im; drawBackdrop(); }; im.src = 'backdrop-lowveld.jpg'; }
+function drawBackdrop() { const im = BACKDROP.img; if (!im) return;
+  const w = Math.min(2048, Math.round(innerWidth * Math.min(devicePixelRatio || 1, 1.5))), h = Math.max(1, Math.round(w * innerHeight / innerWidth));
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  const v = new THREE.Vector3(0, 0, -COURT_Z).project(camera), yFloor = Math.max(h * .12, (1 - v.y) / 2 * h);
+  const ih = yFloor / .7, iw = ih * im.width / im.height, top = yFloor - .85 * ih, x0 = (w - iw) / 2;
+  const sky = g.createLinearGradient(0, 0, 0, Math.max(1, top + ih * .3)); sky.addColorStop(0, '#5a4a6e'); sky.addColorStop(1, '#e9a877');
+  g.fillStyle = sky; g.fillRect(0, 0, w, h); const low = g.createLinearGradient(0, top + ih * .85, 0, h); low.addColorStop(0, '#1d1c10'); low.addColorStop(1, '#07090b'); g.fillStyle = low; g.fillRect(0, top + ih * .85, w, h);
+  for (let k = -3; k <= 3; k++) { const x = x0 + k * iw; if (x > w || x + iw < 0) continue;
+    g.save(); if (k % 2) { g.translate(x + iw, top); g.scale(-1, 1); g.drawImage(im, 0, 0, iw, ih); } else g.drawImage(im, x, top, iw, ih); g.restore(); }
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+  if (BACKDROP.tex) BACKDROP.tex.dispose(); BACKDROP.tex = t; scene.background = t; }
+let backdropTimer = 0;
 function resize() { const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
-  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); setCamera(true); }
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); setCamera(true);
+  clearTimeout(backdropTimer); backdropTimer = setTimeout(drawBackdrop, 150); }
 addEventListener('resize', resize); resize();
 let last = performance.now(), acc = 0;
 const STEP = 1 / 120;

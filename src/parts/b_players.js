@@ -214,10 +214,13 @@ const REAL_STRIKE = { fore: .90, back: 1.10, smash: .76 };    // measured racket
 // poses per bone, so a shared skeleton would distort them.)
 function normaliseRig(root) { root.traverse(o => { if (o.isBone) o.name = o.name.replace(/^mixamorig\d*:?/, 'mixamorig'); }); }
 function realWanted() { return settings.players !== 'classic' && typeof THREE.GLTFLoader === 'function' && typeof THREE.SkeletonUtils === 'object' && settings.quality !== 'low' && (typeof qLevel === 'undefined' || qLevel !== 'low'); }
+// Test-only motion trial: ?mocap=cmu swaps in clips retargeted from the CMU Graphics Lab Motion Capture Database
+// (free, commercial use allowed; tools/bvh2mixamo.py). ?mocap=cmu-jog / cmu-side swap one. Default: unchanged.
+const MOCAP_ALT = (() => { try { const m = new URLSearchParams(location.search).get('mocap') || ''; return m === 'cmu' ? ['jog', 'side'] : m.startsWith('cmu-') ? [m.slice(4)] : []; } catch (e) { return []; } })();
 function loadRealPlayers(done) {
   if (REAL.tried || !realWanted()) return; REAL.tried = true;
   const L = new THREE.GLTFLoader(), get = u => new Promise((res, rej) => L.load('models/' + u + '.glb', res, undefined, rej));
-  Promise.all([...REAL_BODIES.map(get), ...['idle', 'jog', 'side', 'fore', 'back', 'smash', 'win', 'cheer'].map(n => get('a_' + n))]).then(list => {
+  Promise.all([...REAL_BODIES.map(get), ...['idle', 'jog', 'side', 'fore', 'back', 'smash', 'win', 'cheer'].map(n => get('a_' + n + (MOCAP_ALT.includes(n) ? '_cmu' : '')))]).then(list => {
     REAL_BODIES.forEach((b, i) => { const g = list[i].scene; normaliseRig(g); g.updateMatrixWorld(true);
       let lo = 1e9, hi = -1e9; const v = new THREE.Vector3();
       g.traverse(o => { if (o.isSkinnedMesh) { o.skeleton.update(); const pos = o.geometry.attributes.position;

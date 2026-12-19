@@ -215,8 +215,9 @@ const REAL_STRIKE = { fore: .90, back: 1.10, smash: .76 };    // measured racket
 function normaliseRig(root) { root.traverse(o => { if (o.isBone) o.name = o.name.replace(/^mixamorig\d*:?/, 'mixamorig'); }); }
 function realWanted() { return settings.players !== 'classic' && typeof THREE.GLTFLoader === 'function' && typeof THREE.SkeletonUtils === 'object' && settings.quality !== 'low' && (typeof qLevel === 'undefined' || qLevel !== 'low'); }
 // Test-only motion trial: ?mocap=cmu swaps in clips retargeted from the CMU Graphics Lab Motion Capture Database
-// (free, commercial use allowed; tools/bvh2mixamo.py). ?mocap=cmu-jog / cmu-side swap one. Default: unchanged.
-const MOCAP_ALT = (() => { try { const m = new URLSearchParams(location.search).get('mocap') || ''; return m === 'cmu' ? ['jog', 'side'] : m.startsWith('cmu-') ? [m.slice(4)] : []; } catch (e) { return []; } })();
+// (free, commercial use allowed; tools/bvh2mixamo.py). Default: the CMU run (better stride and arm swing); the side-step
+// stays the original (the CMU one is a casual crossover, not a padel shuffle). ?mocap=off = original clips, ?mocap=cmu = both.
+const MOCAP_ALT = (() => { try { const m = new URLSearchParams(location.search).get('mocap') || ''; return m === 'off' ? [] : m === 'cmu' ? ['jog', 'side'] : m.startsWith('cmu-') ? [m.slice(4)] : ['jog']; } catch (e) { return []; } })();
 function loadRealPlayers(done) {
   if (REAL.tried || !realWanted()) return; REAL.tried = true;
   const L = new THREE.GLTFLoader(), get = u => new Promise((res, rej) => L.load('models/' + u + '.glb', res, undefined, rej));

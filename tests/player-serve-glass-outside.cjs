@@ -1,6 +1,6 @@
 // Verify the actual new button event handlers, legal first-bounce rules and
 // side-door recovery in the real simulation, with a mocked renderer.
-const {load,read}=require('./headless-candidate.cjs'),assert=require('node:assert/strict');
+const {load,read,THREE}=require('./headless-candidate.cjs'),assert=require('node:assert/strict');
 const html=read('web/index.html');
 let pass=0,fail=0;
 function test(n,f){try{f();console.log('PASS',n);pass++}catch(e){console.error('FAIL',n,e.message);fail++}}
@@ -8,15 +8,16 @@ for(const [w,h,touch] of [[1280,720,false],[390,844,true],[844,390,true]]){
  const c=load(html,[w,h],touch),P=c.__padel,Q=c.__qa,S=P.S,pl=P.players.Player;
  const click=id=>{const el=c.document.getElementById(id);assert(el.handlers.has('click'),id);for(const cb of el.handlers.get('click'))cb({});};
  const start=(seed=42)=>{P.settings.controls='stick';P.settings.formation='standard';P.startMatch({mode:'quick',partner:'sipho',games:3,opp:P.makeOpp([.3,.5]),label:'QA',seed});P.setAuto(true);P.input.swingT=0;P.input.contraT=0;P.input.keys.clear();};
- for(const sx of [-1,1])test(w+'x'+h+' T button -> Serve button -> actual bounce '+sx,()=>{
+ for(const sx of [-1,1])test(w+'x'+h+' Direct T tap -> actual bounce '+sx,()=>{
   let legal=0,xs=[];
   for(let n=0;n<10;n++){
    start(180+n);Object.assign(S,{phase:'serveWait',server:'Player',serveX:sx,toss:null,faults:0});Q.placeForServe();
    Object.assign(pl,{x:-sx*2.4,z:5.7,vx:0,vz:0});P.advance(.016);
-   assert(!c.document.getElementById('serveTargets').hidden);click('serveTarget-t');click('serveTarget-t');assert.equal(S.servePreset,'t');
-   P.input.keys.add('arrowright');P.advance(.05);P.input.keys.clear();assert.equal(S.servePreset,'t');click('serveGo');
+   Q.setCamera(true);Q.camera.updateMatrixWorld(true);const v=new THREE.Vector3(-sx*.55,0,-5.6).project(Q.camera),stage=c.document.getElementById('stage'),time=performance.now()+2000;
+   for(const type of ['pointerdown','pointerup'])for(const cb of stage.handlers.get(type)||[])cb({type,clientX:(v.x+1)*w/2,clientY:(1-v.y)*h/2,pointerId:1,timeStamp:time,preventDefault(){}});
+   assert.equal(S.pendingServe,'auto');
    let served=false,maxStep=0;for(let f=0;f<400;f++){const px=pl.x,pz=pl.z;P.advance(1/60);maxStep=Math.max(maxStep,Math.hypot(pl.x-px,pl.z-pz));if(S.phase==='rally'&&S.rally.hitter==='Player'){served=true;break;}}
-   assert(served,'serve button never released a serve');assert(maxStep<.25,'server teleported');assert.equal(S.serveAim.x,-sx*.55);
+   assert(served,'serve button never released a serve');assert(maxStep<.25,'server teleported');assert(Math.abs(S.serveAim.x+sx*.55)<1e-6);
    const b={...P.ball};for(let k=0;k<400;k++){const ev=[];Q.stepBall(b,1/120,ev);if(ev.some(e=>e.t==='floor')){if(b.z<0&&Q.inBox(b))legal++;xs.push(Math.abs(b.x));break;}}
   }
   xs.sort((a,b)=>a-b);assert(legal>=8,'legal '+legal+'/10');assert(xs[5]<1,'median '+xs[5]);console.log('  first bounce',legal+'/10','median',xs[5].toFixed(2));

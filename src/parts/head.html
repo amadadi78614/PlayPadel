@@ -347,16 +347,14 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
 </style>
 
 <style>
-#serveTactics { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(27px + env(safe-area-inset-bottom,0px)); display:flex; flex-direction:column; gap:5px; padding:5px 7px; background:#0c1726ed; border:1px solid #526779; border-radius:10px; z-index:8; max-width:96vw; }
-#serveTactics .tacticRow { display:flex; align-items:center; justify-content:flex-end; gap:4px; }
-#serveTactics .tacticRow > span { color:#bbccdc; flex:1; margin-right:4px; font:600 11px system-ui,sans-serif; }
-#serveTactics button { min-height:44px; min-width:44px; border:1px solid #50667b; border-radius:6px; padding:4px 9px; background:#142538; color:#f5f8fc; font:650 12px system-ui,sans-serif; cursor:pointer; }
-#serveTactics button[aria-pressed="true"] { background:#d8f23a; color:#111827; border-color:#d8f23a; }
-#serveGo { width:100%; background:#d8f23a!important; color:#14202b!important; }
+#serveFormationToggle { position:absolute; right:max(12px,env(safe-area-inset-right,0px)); top:calc(98px + env(safe-area-inset-top,0px)); min-height:44px; padding:6px 10px; background:#0c1726d9; color:#f1f6fa; border:1px solid #50667b; border-radius:7px; font:650 12px system-ui,sans-serif; z-index:8; cursor:pointer; }
+#serveFormationToggle[aria-pressed="true"] { border-color:#d8f23a; color:#d8f23a; }
+#serveFormationToggle:focus-visible { outline:2px solid white; outline-offset:2px; }
+body.srv-me #prompt { bottom:calc(28px + env(safe-area-inset-bottom,0px)); width:max-content; max-width:92vw; font:650 clamp(12px,1.9vw,16px)/1.4 system-ui,sans-serif; letter-spacing:normal; text-transform:none; text-align:center; white-space:normal; color:#eef6fe; background:#0a1522c9; border-radius:6px; padding:6px 10px; animation:none; }
+body.srv-me #legend { visibility:hidden; }
+body.srv-me #stage { cursor:crosshair; }
+body.srv-me #proPad { opacity:.8; }
+@media (max-width:520px) { #serveFormationToggle { top:calc(98px + env(safe-area-inset-top,0px)); font-size:11px; } }
 #btnContra { position:absolute; right:max(12px,env(safe-area-inset-right,0px)); bottom:calc(148px + env(safe-area-inset-bottom,0px)); max-width:160px; min-height:48px; padding:9px 13px; background:#17334b; color:#fff; border:1px solid #91b7ce; border-radius:8px; font:700 13px system-ui,sans-serif; z-index:9; touch-action:manipulation; }
 #btnContra[aria-pressed="true"] { background:#d8f23a; color:#14202b; }
-#serveTactics button:focus-visible { outline:2px solid white; outline-offset:2px; }
-#hud:has(#serveTactics:not([hidden])) #prompt { bottom:calc(192px + env(safe-area-inset-bottom,0px)); }
-#hud:has(#serveTactics:not([hidden])) #legend { visibility:hidden; }
-@media (orientation:landscape) { #serveTactics { bottom:calc(25px + env(safe-area-inset-bottom,0px)); } #hud:has(#serveTactics:not([hidden])) #prompt { bottom:calc(192px + env(safe-area-inset-bottom,0px)); } }
 </style>

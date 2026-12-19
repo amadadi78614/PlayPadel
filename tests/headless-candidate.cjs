@@ -7,11 +7,12 @@ const { createCanvas } = require('@napi-rs/canvas');
 const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 function load(html, viewport = [1280, 720], touch = false, search = '') {
+  const winHandlers = new Map();
   const ctx = vm.createContext({ console, performance, Math: Object.create(Math), Date, URLSearchParams, URL, TextDecoder,
     innerWidth: viewport[0], innerHeight: viewport[1], devicePixelRatio: 1, navigator: { maxTouchPoints: touch ? 1 : 0 },
     location: { hostname: 'localhost', search, href: 'http://localhost/index.html' }, matchMedia: () => ({ matches: touch }),
     localStorage: { getItem: k => ({ 'padel3d.players': 'classic', 'padel3d.quality': 'medium', 'padel3d.sound': '0', 'padel3d.roster': 'fictional' }[k] ?? null), setItem() {} },
-    addEventListener() {}, removeEventListener() {}, requestAnimationFrame() {}, setTimeout() {}, clearTimeout() {},
+    addEventListener(type,fn) {const l=winHandlers.get(type)||[];l.push(fn);winHandlers.set(type,l);}, removeEventListener() {}, requestAnimationFrame() {}, setTimeout() {}, clearTimeout() {},
     fetch() { throw Error('Network prohibited in headless test'); },
     THREE: { ...THREE, TextureLoader: class { load() { return new THREE.Texture(); } }, WebGLRenderer: class {
       constructor() { this.domElement = elem(); this.shadowMap = {}; this.info = { programs: [], render: {}, memory: {} }; }
@@ -27,7 +28,7 @@ function load(html, viewport = [1280, 720], touch = false, search = '') {
   ctx.document = { createElement(tag) { if (tag === 'canvas') return createCanvas(1, 1); return elem(); },
     getElementById(id) { if (!elements.has(id)) elements.set(id, elem()); return elements.get(id); },
     body: elem(), documentElement: elem(), addEventListener() {}, querySelectorAll() { return []; }, querySelector() { return elem(); } };
-  ctx.window = ctx; ctx.self = ctx; ctx.__testDOM = elements;
+  ctx.window = ctx; ctx.self = ctx; ctx.__testDOM = elements; ctx.__testWindowHandlers = winHandlers;
   const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]).find(s=>s.includes('const COURT_X'));
   assert(script);
   // Export private functions only inside the test VM, not in the shipped page.

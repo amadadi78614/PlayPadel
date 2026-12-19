@@ -86,7 +86,7 @@ function nextBall() {
     const kind = ['T', 'body', 'wide'][(D.ball - 1) % 3], ax = { T: .55, body: 2.5, wide: 4.3 }[kind];
     D.target = { x: -S.serveX * ax, z: -5.9, kind }; target.scale.setScalar(1); target.position.set(D.target.x, .01, D.target.z); target.visible = true;
     placeForServe(); S.phase = 'serveWait';
-    prompt('Aim at the ' + kind + ' target · ' + (mobile ? (stick() ? 'tap to bounce, swipe up (left/right aims)' : pro() ? 'steer the target, hold and release SERVE' : 'tap swing') : 'space'));
+    S.serveStart=performance.now();prompt('Aim at the '+kind+' marker · '+serveHelp());
   } else {
     players.Player.target = DRILL[D.id].start.slice(); S.phase = 'feed'; S.wait = 1.0; prompt(D.id==='contrapared'?'Get ready · press G or Hit back glass before the ball reaches it':'');
   }

@@ -1049,6 +1049,7 @@ function ownerOf(team, contact) {
   const fhMiddle = k => { const q = players[k], fwd = q.team === 'P' ? -1 : 1, fh = (q.mesh && q.mesh.lefty ? -1 : 1) * -fwd;   // forehand side in world x for a player facing the net
     return Math.sign(fh) === Math.sign(-slotOf(q)); };
   if ((L[0] <= 0) !== (L[1] <= 0)) return L[0] <= 0 ? ks[0] : ks[1];                 // only one can get there in time
+  if (mid && team === 'P' && Math.abs(L[0] - L[1]) < .25 && L[ks.indexOf('Player')] < .1) return 'Player';   // your team: a middle ball you can reach in time is yours (you came to play)
   if (mid) { if (Math.abs(L[0] - L[1]) < .08) return fhMiddle(ks[0]) ? ks[0] : fhMiddle(ks[1]) ? ks[1] : (L[0] <= L[1] ? ks[0] : ks[1]); return L[0] <= L[1] ? ks[0] : ks[1]; }
   const z = side(ks[0]) ? 0 : 1, o = 1 - z; return L[o] + .35 < L[z] ? ks[o] : ks[z];
 }

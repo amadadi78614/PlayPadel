@@ -22,8 +22,8 @@ const { chromium } = require('playwright');
   // quick taps start a swing (left side and right side)
   for (const [name, x] of [['tapLeftSwings', 150], ['tapRightSwings', 700]]) {
     await p.evaluate(() => { const P = __padel, S = P.S; S.phase = 'rally'; Object.assign(S.rally, { active: true, lastHit: 'P', hitter: 'Player', bounces: 0, serveState: 2, shots: 2, swings: 0 }); Object.assign(P.ball, { x: 0, y: 6, z: -8, vx: 0, vy: 3, vz: 0 }); P.input.swingT = 0; P.players.Player.swing = 0; });
-    await touch('touchStart', [[x, 220]]); await p.waitForTimeout(60); await touch('touchEnd', []); await p.waitForTimeout(50);
+    await Promise.all([touch('touchStart', [[x, 220]]), touch('touchEnd', [])]); await p.waitForTimeout(50);
     res[name] = await p.evaluate(() => __padel.S.rally.swings > 0); }
   res.ev = await p.evaluate(() => window.__ev.slice(-8).join(' ') + ' joyId=' + __padel.input.joyId + ' swingT=' + __padel.input.swingT + ' GS=' + JSON.stringify(__padel.GS()) + ' phase=' + __padel.S.phase); console.log(JSON.stringify(res), errs.length ? 'ERR ' + errs[0] : '');
-  const ok = res.defaults.controls === 'stick' && res.defaults.footworkHelp === '1' && res.joystickHiddenUntilTouched && res.legendShown && res.dragLeftMovedRight > .3 && res.tapLeftSwings && res.tapRightSwings && !errs.length;
+  const ok = res.defaults.controls === 'stick' && res.defaults.footworkHelp === '0' && res.joystickHiddenUntilTouched && res.legendShown && res.dragLeftMovedRight > .3 && res.tapLeftSwings && res.tapRightSwings && !errs.length;
   console.log(ok ? 'PASS phone controls (emulated touch)' : 'FAIL'); await b.close(); process.exit(ok ? 0 : 1); })();

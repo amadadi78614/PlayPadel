@@ -621,7 +621,7 @@ function steerTo(x, y) { const [mx, mz, kx, ky] = stickVec(x - GS.ax, y - GS.ay,
 function startSteer(x, y) { GS.mode = 'move'; GS.ax = x; GS.ay = y; if (assistedSwipe()) return; const j = $('joy'); j.classList.add('active'); j.style.left = (x - 60) + 'px'; j.style.top = (y - 60) + 'px'; j.style.bottom = 'auto'; }
 function stopSteer() { input.steer = false; input.mx = input.mz = 0; const j = $('joy'); j.classList.remove('active'); j.style.left = j.style.top = j.style.bottom = ''; $('joyKnob').style.transform = ''; }
 function stickTick() { fxDraw();             // touch and hold on the right, then drag = run (same as the left thumb)
-  if (stick() && !assistedSwipe() && GS.id !== null && GS.mode === null && S.phase === 'rally' && performance.now() - GS.t0 > 260 && (GS.lastD || 0) < 12) { startSteer(GS.x0, GS.y0); GS.auto = true; GS.moved = false; } }
+  if (stick() && !assistedSwipe() && GS.id !== null && GS.mode === null && S.phase === 'rally' && performance.now() - GS.t0 > 380 && (GS.lastD || 0) < 12) { startSteer(GS.x0, GS.y0); GS.auto = true; GS.moved = false; } }
 // Serve input: any touch that starts after the serve prompt appears is accepted at once (no silent
 // 400 ms rejection). A finger still down from the previous point (touch began before the prompt)
 // is ignored, so a late rally tap can never fire the serve.
@@ -1188,7 +1188,7 @@ function movePlayers(dt) {
     const keysMove = p.human && anyKey(!mobile&&S.phase==='serveWait'&&S.server==='Player'?WASD:MOVE_KEYS);
     const deskWalk = p.human && !mobile && S.phase === 'serveWait' && S.server === 'Player' && anyKey(WASD);
     const preServe = ((S.phase === 'serveWait' || S.phase === 'aiServe') && !S.toss && !(S.server === 'Player' && PRO.id !== null)) || deskWalk;   // every control scheme can move before the point
-    const walkIn = p.human && S.server === 'Player' && S.phase === 'serveWait' && !servePositionReady(p);   // your serve: walk to a legal spot first (never snapped there)
+    const walkIn = p.human && S.server === 'Player' && S.phase === 'serveWait' && S.pendingServe && !servePositionReady(p);   // only after you've asked to serve: until then you move yourself   // your serve: walk to a legal spot first (never snapped there)
     if (walkIn && (!p.target || !(p.target[0] * S.serveX >= .3 && Math.abs(p.target[1]) >= 7.1 && Math.abs(p.target[0]) <= COURT_X - BODY_RADIUS))) p.target = serveOrigin();
     if (!walkIn && p.human && !(preServe && Math.abs(p.x)>COURT_X-BODY_RADIUS) && ((!S.lvl.auto && !returnAssist()) || input.steer || (stick() && keysMove) || deskWalk) && (S.phase === 'rally' || (preServe && (input.steer || keysMove || input.mx || input.mz)))) {
       const k2 = input.keys, ar = !deskWalk; const kx = (ar && k2.has('arrowright') || k2.has('d') ? 1 : 0) - (ar && k2.has('arrowleft') || k2.has('a') ? 1 : 0);
@@ -1323,6 +1323,14 @@ function setCamera(snap) {
   if (S.phase === 'menu') {
     const t = performance.now() / 9000; camPos.set(Math.sin(t) * 13, 5.5, Math.cos(t) * 13);
     camLook.set(0, .8, 0); fov = innerHeight > innerWidth ? 66 : 48;
+  } else if (settings.cam === 'behind') {
+    // The player's camera (as in the live game): low, right behind you, following you. Restored after testers found
+    // the whole-court framing too far out in landscape and too tight in portrait.
+    const portrait = innerHeight > innerWidth, P = players.Player, inPlay = S.phase === 'rally' || S.phase === 'humanServe' || S.phase === 'serveWait';
+    const px = inPlay ? P.x : 0, pz = inPlay ? clamp(P.z, 2, 10) : 8, lx = S.phase === 'rally' ? px * .45 + ball.x * .25 : px * .4;
+    if (portrait) { const lxp = px * .6 + (S.phase === 'rally' ? ball.x * .15 : 0); camPos.set(px, 6.6, pz + 7.6); camLook.set(lxp, 0, pz - 5); }
+    else { camPos.set(px * .8 + .6, 4.0, pz + 6.0); camLook.set(lx + .3, -.2, pz - 9); }
+    fov = portrait ? 76 : 62;
   } else {
     fov = courtCamera(camPos, camLook, camera.aspect, settings.cam,
       S.phase === 'rally' ? ball.y : 0, ball.x, ball.z);

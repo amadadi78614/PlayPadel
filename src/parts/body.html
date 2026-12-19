@@ -17,6 +17,10 @@
   </div>
   <div id="call"></div>
   <div id="prompt" hidden></div>
+  <div id="serveTactics" hidden>
+    <div class="tacticRow" id="serveTargets" role="group" aria-label="Serve direction" hidden><span>Serve</span><button id="serveTarget-t" type="button" aria-label="Serve down the middle, T" aria-pressed="false">T</button><button id="serveTarget-body" type="button" aria-pressed="false">Body</button><button id="serveTarget-wide" type="button" aria-pressed="false">Wide</button></div>
+    <div class="tacticRow" id="serveFormation" role="group" aria-label="Serving formation" hidden><span>Formation</span><button id="formation-standard" type="button" aria-pressed="true">Standard</button><button id="formation-australian" type="button" aria-pressed="false">Australian</button></div>
+  </div>
   <div id="joy" class="touchonly"><b id="joyKnob"></b><span>MOVE</span></div>
   <div id="swing" class="touchonly"><div>SWING<small>↑ SMASH</small></div></div>
   <button id="btnLob" class="shotbtn touchonly" aria-label="Lob">LOB</button>
@@ -143,6 +147,7 @@
       <span class="lab">Court colour</span><div class="seg" id="optCourt" data-key="court"><button data-v="blue">Blue</button><button data-v="green">Green</button><button data-v="grey">Grey</button></div>
       <span class="lab">Players</span><div class="seg" id="optRoster" data-key="roster"><button data-v="lowveld">Lowveld Padel league</button><button data-v="world">World tour</button></div>
       <span class="lab">Aim assist</span><div class="seg" id="optAssist" data-key="assist"><button data-v="1">On</button><button data-v="0">Off</button></div>
+      <span class="lab">Serving formation</span><div class="seg" data-key="formation"><button data-v="standard">Standard</button><button data-v="australian">Australian</button></div>
       <span class="lab">Footwork</span><div class="seg" id="optAuto" data-key="auto"><button data-v="0">You run</button><button data-v="1">Help me</button></div>
       <span class="lab">Vibration</span><div class="seg" id="optHaptics" data-key="haptics"><button data-v="1">On</button><button data-v="0">Off</button></div>
       <span class="lab">Bounce marker</span><div class="seg" id="optRing" data-key="ring"><button data-v="1">On</button><button data-v="0">Off</button></div>

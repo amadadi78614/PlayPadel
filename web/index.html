@@ -349,6 +349,18 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
   .bracket { grid-auto-flow: row; grid-auto-columns: auto; } }
 </style>
 
+<style>
+#serveTactics { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(27px + env(safe-area-inset-bottom,0px)); display:flex; flex-direction:column; gap:5px; padding:5px 7px; background:#0c1726ed; border:1px solid #526779; border-radius:10px; z-index:8; max-width:96vw; }
+#serveTactics .tacticRow { display:flex; align-items:center; justify-content:flex-end; gap:4px; }
+#serveTactics .tacticRow > span { color:#bbccdc; flex:1; margin-right:4px; font:600 11px system-ui,sans-serif; }
+#serveTactics button { min-height:44px; min-width:44px; border:1px solid #50667b; border-radius:6px; padding:4px 9px; background:#142538; color:#f5f8fc; font:650 12px system-ui,sans-serif; cursor:pointer; }
+#serveTactics button[aria-pressed="true"] { background:#d8f23a; color:#111827; border-color:#d8f23a; }
+#serveTactics button:focus-visible { outline:2px solid white; outline-offset:2px; }
+#hud:has(#serveTactics:not([hidden])) #prompt { bottom:calc(142px + env(safe-area-inset-bottom,0px)); }
+#hud:has(#serveTactics:not([hidden])) #legend { visibility:hidden; }
+@media (orientation:landscape) { #serveTactics { bottom:calc(25px + env(safe-area-inset-bottom,0px)); } #hud:has(#serveTactics:not([hidden])) #prompt { bottom:calc(142px + env(safe-area-inset-bottom,0px)); } }
+</style>
+
 <div id="stage" aria-label="Padel court"></div>
 
 <div class="hud" id="hud" hidden>
@@ -367,6 +379,10 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
   </div>
   <div id="call"></div>
   <div id="prompt" hidden></div>
+  <div id="serveTactics" hidden>
+    <div class="tacticRow" id="serveTargets" role="group" aria-label="Serve direction" hidden><span>Serve</span><button id="serveTarget-t" type="button" aria-label="Serve down the middle, T" aria-pressed="false">T</button><button id="serveTarget-body" type="button" aria-pressed="false">Body</button><button id="serveTarget-wide" type="button" aria-pressed="false">Wide</button></div>
+    <div class="tacticRow" id="serveFormation" role="group" aria-label="Serving formation" hidden><span>Formation</span><button id="formation-standard" type="button" aria-pressed="true">Standard</button><button id="formation-australian" type="button" aria-pressed="false">Australian</button></div>
+  </div>
   <div id="joy" class="touchonly"><b id="joyKnob"></b><span>MOVE</span></div>
   <div id="swing" class="touchonly"><div>SWING<small>↑ SMASH</small></div></div>
   <button id="btnLob" class="shotbtn touchonly" aria-label="Lob">LOB</button>
@@ -493,6 +509,7 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
       <span class="lab">Court colour</span><div class="seg" id="optCourt" data-key="court"><button data-v="blue">Blue</button><button data-v="green">Green</button><button data-v="grey">Grey</button></div>
       <span class="lab">Players</span><div class="seg" id="optRoster" data-key="roster"><button data-v="lowveld">Lowveld Padel league</button><button data-v="world">World tour</button></div>
       <span class="lab">Aim assist</span><div class="seg" id="optAssist" data-key="assist"><button data-v="1">On</button><button data-v="0">Off</button></div>
+      <span class="lab">Serving formation</span><div class="seg" data-key="formation"><button data-v="standard">Standard</button><button data-v="australian">Australian</button></div>
       <span class="lab">Footwork</span><div class="seg" id="optAuto" data-key="auto"><button data-v="0">You run</button><button data-v="1">Help me</button></div>
       <span class="lab">Vibration</span><div class="seg" id="optHaptics" data-key="haptics"><button data-v="1">On</button><button data-v="0">Off</button></div>
       <span class="lab">Bounce marker</span><div class="seg" id="optRing" data-key="ring"><button data-v="1">On</button><button data-v="0">Off</button></div>
@@ -647,7 +664,7 @@ const other = t => (t === 'P' ? 'C' : 'P');
 const store = { get(k, d) { try { const v = localStorage.getItem('padel3d.' + k); return v == null ? d : v; } catch (e) { return d; } },
                 set(k, v) { try { localStorage.setItem('padel3d.' + k, v); } catch (e) {} } };
 const settings = { games: +store.get('games', 3), diff: store.get('diff', 'easy'), cam: store.get('cam_v2', 'behind'), sound: store.get('sound', '1') === '1',
-  side: store.get('side', 'left'), first: store.get('first', 'you'), start: 'serve', auto: store.get('auto', matchMedia('(pointer: coarse)').matches ? '1' : '0'), haptics: store.get('haptics', '1'), ring: store.get('ring', '1'),
+  side: store.get('side', 'left'), formation: store.get('formation', 'standard'), first: store.get('first', 'you'), start: 'serve', auto: store.get('auto', matchMedia('(pointer: coarse)').matches ? '1' : '0'), haptics: store.get('haptics', '1'), ring: store.get('ring', '1'),
   controls: store.get('controls_v3', 'stick'), roster: store.get('roster', 'lowveld'), court: store.get('court', 'blue'), assist: store.get('assist', '1'), voice: store.get('voice', '1'), quality: store.get('quality', 'auto'), players: store.get('players', 'real'), deuce: store.get('deuce', 'adv') };
 
 // ------------------------------------------------------------------ look options
@@ -1782,7 +1799,7 @@ const S = {
   pP: 0, pC: 0, gP: 0, gC: 0, tie: false, serverIdx: 0, server: 'Player', serveX: 1, faults: 0, games: 3,
   rally: { active: false, lastHit: 'P', hitter: null, bounces: 0, serveState: 0, shots: 0 },
   wait: 0, callT: 0, outcome: null, matchWinner: null, paused: false,
-  stats: null, order: ['Player', 'CPU Right', 'Partner', 'CPU Left'], serveAim: { x: 0, z: -5 }, lastKind: 'drive', ctx: null,
+  stats: null, order: ['Player', 'CPU Right', 'Partner', 'CPU Left'], serveAim: { x: 0, z: -5 }, servePreset: null, lastKind: 'drive', ctx: null,
   simT: 0, slowmo: 0, hitstop: 0, shake: 0, hc: null, humanAims: [],
 };
 const newStats = () => ({ winners: 0, errors: 0, aces: 0, longest: 0, yourShots: 0, smashes: 0, bandejas: 0, drops: 0, viboras: 0, chiquitas: 0, ptsWon: 0, ptsLost: 0,
@@ -2036,7 +2053,7 @@ function endRally(winner, reason, isFault) {
 const pointOther = reason => endRally(other(S.rally.lastHit), reason);
 const pointLast = reason => endRally(S.rally.lastHit, reason);
 const serveAware = (fr, pr) => (S.rally.serveState > 0 ? endRally(null, fr, true) : pointOther(pr));
-function inBox(b) { return b.x * S.serveX < 0 && Math.abs(b.z) <= SVC_Z + .02 && Math.abs(b.x) <= COURT_X; }
+function inBox(b) { return b.x * S.serveX <= .025 && Math.abs(b.z) <= SVC_Z + .025 && Math.abs(b.x) <= COURT_X; } // 5 cm service lines are in
 function rules(evs) {
   if (S.mode === 'drill') return drillRules(evs);
   const r = S.rally;
@@ -2334,12 +2351,12 @@ function walkTo(dx, dy) {                   // drag before the serve: walk to a 
   const P = players.Player, srv = S.server === 'Player', sx = S.serveX;
   let x = GS.px + dx / 40, z = GS.pz + dy / 55;
   if (srv) { x = sx > 0 ? clamp(x, .4, COURT_X - .4) : clamp(x, -COURT_X + .4, -.4); z = clamp(z, 7.2, COURT_Z - .4); }
-  else { x = clamp(x, -COURT_X + .4, COURT_X - .4); z = clamp(z, 5, COURT_Z - .4); }
+  else { x = clamp(x, -COURT_X + .4, COURT_X - .4); z = clamp(z, S.server === 'Partner' ? 1.2 : 5, COURT_Z - .4); }
   P.target = [x, z]; }
 function startToss() { S.toss = { t: 0 }; players.Player.swing = 0; prompt('Swipe up after the bounce'); }
 function simpleServe(dx, dy, ms) {          // swipe during the toss: sideways aims inside the box, speed adds pace, top of the toss = best
   const sx = S.serveX, a = S.serveAim, speed = Math.hypot(dx, dy) / Math.max(ms, 16), t = S.toss ? S.toss.t - .43 : .38;
-  a.x = clamp(-sx * 2.6 + clamp(dx / 90, -1, 1) * 2.1, sx > 0 ? -4.8 : .4, sx > 0 ? -.4 : 4.8); reticle.position.set(a.x, .012, a.z);
+  if (!S.servePreset) { const normal = 390 / clamp(Math.min(innerWidth, innerHeight),320,500); a.x = clampServeX(-sx * 2.5 + clamp(dx * normal / 90,-1,1) * 2.45); } reticle.position.set(a.x, .012, a.z);
   const top = t > .22 && t < .58; if (top) shotTag('', 'P', 'perfect');
   input.aim = { x: 0, power: clamp((speed - .4) * .8, 0, 1) * (top ? 1 : .6), kind: 'auto' }; input.swId = null; S.aimShow = 1.1;
   S.tossY = ball.y; S.toss = null; S.phase = 'humanServe'; S.wait = .02; }      // simple mode: the player runs by himself, you only swipe
@@ -2349,7 +2366,7 @@ function keyAim(kind) { const k = input.keys;
 const dialogOpen = () => !$('feedback').hidden || !$('retireAsk').hidden;
 addEventListener('keydown', e => {
   if (!inMatch()) return;
-  if (dialogOpen() || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) return;   // typing feedback never steers or unpauses
+  if (dialogOpen() || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test((e.target && e.target.tagName) || '')) return;   // typing feedback never steers or unpauses
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   input.keys.add(e.key.toLowerCase());
   const proKey = { j: 'drive', k: 'lob', l: 'drop', i: 'smash', u: 'super' }[e.key.toLowerCase()];
@@ -2368,7 +2385,7 @@ addEventListener('blur', () => input.keys.clear());
 stageEl.addEventListener('pointerdown', e => {
   audio(); if (!inMatch()) return;
   if (stick()) {
-    if (!assistedSwipe() && e.clientX < innerWidth * .45 && input.joyId === null && (S.phase === 'rally' || preServePhase())) {      // left thumb: run
+    if (!assistedSwipe() && e.clientX < innerWidth * .45 && input.joyId === null && (S.phase === 'rally' || (preServePhase() && S.server !== 'Player'))) {      // left thumb: run; own serve uses the whole court for tap/drag/swipe
       input.joyId = e.pointerId; input.joy0 = [e.clientX, e.clientY]; input.joyT0 = e.timeStamp || performance.now(); input.joyMax = 0; input.steer = true;
       const j = $('joy'); j.classList.add('active'); j.style.left = (e.clientX - 60) + 'px'; j.style.top = (e.clientY - 60) + 'px'; j.style.bottom = 'auto'; return; }
     if (GS.id !== null) return;
@@ -2390,7 +2407,7 @@ stageEl.addEventListener('pointermove', e => {
     const dx = e.clientX - GS.x0, dy = e.clientY - GS.y0, ms = (e.timeStamp || performance.now()) - GS.t0; GS.lastD = Math.hypot(dx, dy); fxAdd(e.clientX, e.clientY);
     if (preServePhase() && !S.toss && (GS.mode === 'walk' || (GS.mode === null && GS.lastD > 10))) { GS.mode = 'walk'; walkTo(dx, dy); return; }
     if (GS.mode === null && GS.lastD > 28) {
-      if (myServeReady(GS.t0) && S.toss) { GS.mode = 'serve'; if (S.toss.t > .45) simpleServe(dx, dy, ms); else S.toss.queued = [dx, dy, ms]; }
+      if (myServeReady(GS.t0) && S.toss) { GS.mode = 'serve'; } // finish the gesture on release, including its final direction
       else if (S.phase === 'rally' && ms < 280) { GS.mode = 'flick'; input.aim = aimFromFlick(dx, dy, ms); swingStart(); }     // quick swipe = shot
       else if (S.phase === 'rally') { startSteer(GS.x0, GS.y0); GS.auto = false; GS.moved = true; steerTo(e.clientX, e.clientY); } }                            // slow drag = run
     else if (GS.mode === 'move' && GS.auto && !GS.moved && ms < 280 && GS.lastD > 28 && S.phase === 'rally') {   // a slow frame started 'run' before the flick arrived: it was a shot
@@ -2402,7 +2419,7 @@ stageEl.addEventListener('pointermove', e => {
     input.mx = mx; input.mz = mz; if (pro()) input.steer = true; $('joyKnob').style.transform = `translate(${kx}px,${ky}px)`; }
   if (e.pointerId === input.swId) { const dx = e.clientX - input.sw0[0], dy = e.clientY - input.sw0[1];
     if (stick() && S.phase === 'humanServe' && input.aim0) {          // drag the serve target, release to serve
-      const sx = S.serveX, a = S.serveAim; a.x = clamp(input.aim0.x + dx / 55, sx > 0 ? -5.2 : .2, sx > 0 ? -.2 : 5.2); a.z = clamp(input.aim0.z + dy / 55, -7.9, -.9);
+      const sx = S.serveX, a = S.serveAim; S.servePreset = null; a.x = clampServeX(input.aim0.x + dx / 55); a.z = clamp(input.aim0.z + dy / 55, -SVC_Z + .12, -.9);
       reticle.position.set(a.x, .012, a.z); input.aim = { x: 0, power: 0, kind: 'auto' }; }
     else (stick() ? aimFromSwipeStick : aimFromSwipe)(dx, dy); }
 });
@@ -2415,7 +2432,11 @@ function endPointer(e) {
     if (e.type !== 'pointercancel' && GS.mode === null && (e.timeStamp || performance.now()) - GS.t0 < 450) {
       const dx = e.clientX - GS.x0, dy = e.clientY - GS.y0, ms = (e.timeStamp || performance.now()) - GS.t0, dist = Math.hypot(dx, dy);
       if (assistedSwipe() && S.phase === 'rally' && dist > 28 && ms < 280) { input.aim = aimFromFlick(dx, dy, ms); swingStart(); }
-      else if (!assistedSwipe() || dist < 12) { if (myServeReady(GS.t0) && !S.toss) startToss(); else if (S.phase === 'rally') { input.aim = { x: 0, power: 0, kind: 'tap' }; swingStart(); } }
+      else if (dist < 12 || (!assistedSwipe() && S.phase === 'rally')) { if (myServeReady(GS.t0) && !S.toss) startToss(); else if (S.phase === 'rally') { input.aim = { x: 0, power: 0, kind: 'tap' }; swingStart(); } }
+    }
+    if (e.type === 'pointerup' && (GS.mode === 'serve' || (GS.mode === null && Math.hypot(e.clientX-GS.x0,e.clientY-GS.y0)>28)) && myServeReady(GS.t0) && S.toss) {
+      const dx=e.clientX-GS.x0, dy=e.clientY-GS.y0, ms=(e.timeStamp||performance.now())-GS.t0;
+      if (S.toss.t > .45) simpleServe(dx,dy,ms); else S.toss.queued=[dx,dy,ms];
     }
     if (GS.mode === 'move') stopSteer();
     GS.id = null; GS.mode = null; $('swing').classList.remove('hot');
@@ -2440,24 +2461,58 @@ for (const [id, kind] of [['btnLob', 'lob'], ['btnDrop', 'drop']]) {
 }
 
 // ------------------------------------------------------------------ point flow
-function placeForServe() {
+// Serve tactics are opt-in and only selectable before the ball is tossed.
+// The diagonal service box and receiver order do not change with formation.
+const SERVE_TARGETS = { t: .55, body: 2.5, wide: 4.35 };
+function australianServe() { return S.mode === 'match' && players[S.server]?.team === 'P' && settings.formation === 'australian'; }
+function australianCross() { return australianServe() && Math.sign(players[S.server].home[0]) !== S.serveX; }
+function serveOrigin() { const p = players[S.server]; return [S.serveX * (australianCross() ? .85 : 2.4), p.team === 'P' ? 7.6 : -7.6]; }
+function clampServeX(x) { return -S.serveX * clamp(-S.serveX * x, .12, COURT_X - .12); }
+function pickServeTarget(k) {
+  if (S.phase !== 'serveWait' || S.server !== 'Player' || S.toss || S.paused || !SERVE_TARGETS[k]) return false;
+  S.servePreset = S.servePreset === k ? null : k;
+  S.serveAim.x = -S.serveX * (SERVE_TARGETS[S.servePreset] || 2.6);
+  S.serveAim.z = -5.6; reticle.position.set(S.serveAim.x, .012, S.serveAim.z); reticle.visible = true;
+  refreshServeTactics(); return true;
+}
+function chooseFormation(k) {
+  if (S.mode !== 'match' || S.phase !== 'serveWait' || S.toss || S.paused || players[S.server]?.team !== 'P' || !['standard','australian'].includes(k)) return false;
+  if (settings.formation === k) return true;
+  settings.formation = k; store.set('formation',k);
+  placeForServe(true);
+  if (S.server === 'Partner') S.autoServe = Math.max(S.autoServe || 0, 1.25);
+  refreshServeTactics(); return true;
+}
+let tacticOwn, tacticTeam, tacticPreset, tacticFormation;
+function refreshServeTactics() {
+  const ready = S.phase === 'serveWait' && !S.toss && !S.paused;
+  const own = ready && S.server === 'Player', team = ready && S.mode === 'match' && players[S.server]?.team === 'P';
+  if (own === tacticOwn && team === tacticTeam && S.servePreset === tacticPreset && settings.formation === tacticFormation) return;
+  tacticOwn = own; tacticTeam = team; tacticPreset = S.servePreset; tacticFormation = settings.formation;
+  $('serveTactics').hidden = !own && !team; $('serveTargets').hidden = !own; $('serveFormation').hidden = !team;
+  for (const k of Object.keys(SERVE_TARGETS)) $('serveTarget-'+k).setAttribute('aria-pressed', String(S.servePreset === k));
+  for (const k of ['standard','australian']) $('formation-'+k).setAttribute('aria-pressed',String(settings.formation === k));
+}
+for (const k of Object.keys(SERVE_TARGETS)) $('serveTarget-'+k).addEventListener('click', () => pickServeTarget(k));
+for (const k of ['standard','australian']) $('formation-'+k).addEventListener('click', () => chooseFormation(k));
+function placeForServe(preserveAim = false) {
   const srv = players[S.server], team = srv.team, s = team === 'P' ? 1 : -1, sx = S.serveX;
   for (const [k, p] of Object.entries(players)) {
-    if (k === S.server) p.target = [sx * 2.4, s * 7.6];
-    else if (p.team === team) p.target = [-sx * 2.4, s * 3.6];
+    if (k === S.server) p.target = serveOrigin();
+    else if (p.team === team) p.target = australianServe() ? [p.home[0], s * 3.6] : [-sx * 2.4, s * 3.6];
     else { const zs = Math.sign(p.home[1]), rcv = k === receiverName();
       p.target = rcv ? [-sx * 2.7, zs * 9.0] : [sx * 2.4, zs * 6.6]; }
   }
   const oppSide = team === 'P' ? -1 : 1;
   boxHL.position.set(-sx * COURT_X / 2, .006, oppSide * SVC_Z / 2); boxHL.visible = true;
-  if (srv.human) { S.serveAim = { x: -sx * 2.6, z: oppSide * 5.6 }; reticle.visible = !stick(); } else reticle.visible = false; S.toss = null;
+  if (srv.human) { if (!preserveAim) { S.servePreset = null; S.serveAim = { x: -sx * 2.6, z: oppSide * 5.6 }; } reticle.position.set(S.serveAim.x, .012, S.serveAim.z); reticle.visible = !stick() || !!S.servePreset; } else { S.servePreset = null; reticle.visible = false; } S.toss = null;
 }
 function moveServeAim(dt) {
   const k = input.keys, sx = S.serveX;
   const wasd = mobile;                         // on a keyboard WASD walks the server, arrows aim
   const ax = (k.has('arrowright') || wasd && k.has('d') ? 1 : 0) - (k.has('arrowleft') || wasd && k.has('a') ? 1 : 0) + input.mx;
   const az = (k.has('arrowdown') || wasd && k.has('s') ? 1 : 0) - (k.has('arrowup') || wasd && k.has('w') ? 1 : 0) + input.mz;
-  const a = S.serveAim; a.x = clamp(a.x + ax * 3.4 * dt, sx > 0 ? -5.2 : .2, sx > 0 ? -.2 : 5.2); a.z = clamp(a.z + az * 3.4 * dt, -7.9, -.9);
+  const a = S.serveAim; if (S.servePreset && !(k.has('arrowright') || k.has('arrowleft') || k.has('arrowup') || k.has('arrowdown'))) return; if (ax || az) S.servePreset = null; a.x = clampServeX(a.x + ax * 3.4 * dt); a.z = clamp(a.z + az * 3.4 * dt, -SVC_Z + .12, -.9);
   reticle.position.set(a.x, .012, a.z);
 }
 function newPoint() {
@@ -2465,10 +2520,10 @@ function newPoint() {
   S.hitstop = 0; S.slowmo = 0;
   setupServer(); renderBoard(); placeForServe(); pressureBadge();
   { const el = $('pressure'); if (el && !el.hidden && settings.voice === '1' && el.dataset.k === 'mp') speak(el.textContent.startsWith('MATCH POINT') ? 'Match point' : ''); }
-  S.phase = 'serveWait'; S.rally.active = false; S.rally.serveState = 0; S.rally.youHit = false; S.rally.hits = {}; S.rally.swings = 0; S.rally.q = []; S.rally.toYou = 0; S.rally.toMate = 0; input.tap = false; S.autoServe = 2.2; S.serveStart = performance.now(); PRO.id = null; $('pwr').classList.remove('on'); document.querySelectorAll('.pb.hot').forEach(b => b.classList.remove('hot'));
+  S.phase = 'serveWait'; S.rally.active = false; S.rally.serveState = 0; S.rally.youHit = false; S.rally.hits = {}; S.rally.swings = 0; S.rally.q = []; S.rally.toYou = 0; S.rally.toMate = 0; input.tap = false; S.autoServe = S.server === 'Partner' ? 3.2 : 2.2; S.serveStart = performance.now(); PRO.id = null; $('pwr').classList.remove('on'); document.querySelectorAll('.pb.hot').forEach(b => b.classList.remove('hot'));
   prompt(S.server === 'Player' ? (mobile ? (pro() ? 'Your serve · move with the stick · hold SERVE, steer the target, release' : stick() ? 'Your serve · tap to bounce, then swipe up' : 'Left thumb places your serve · tap swing') : 'WASD move · arrows aim · space serve') : (mobile ? (pro() || stick() ? (S.server === 'Partner' ? PART[career.partner].short + ' serves' : 'Opponents serve') : 'Tap swing when ready') : 'Press space when ready'));
 }
-function secondServe() { placeForServe(); S.phase = 'serveWait'; input.tap = false; S.serveStart = performance.now();
+function secondServe() { placeForServe(true); S.phase = 'serveWait'; input.tap = false; S.serveStart = performance.now();
   if (S.server === 'Player') prompt(mobile ? (pro() ? 'Second serve · hold SERVE and release' : stick() ? 'Second serve · tap to bounce the ball' : 'Second serve · tap swing') : 'Second serve · space'); else { prompt(''); S.phase = 'aiServe'; S.wait = .9; } }
 function serveTmin(tx, tz) {          // shortest flight to (tx, tz) that clears the net with the ball's radius to spare
   for (let T = .3; T < 2; T += .01) { const vz = (tz - ball.z) / T, vy = (R - ball.y + .5 * G * T * T) / T, tn = -ball.z / vz;
@@ -2477,7 +2532,7 @@ function serveTmin(tx, tz) {          // shortest flight to (tx, tz) that clears
 }
 function doServe() {
   const srv = players[S.server], team = srv.team, oppSide = team === 'P' ? -1 : 1, s = team === 'P' ? 1 : -1, M = me();
-  if (!srv.human) { srv.x = S.serveX * 2.4; srv.z = s * 7.6; }
+  if (!srv.human && !australianServe()) { const origin = serveOrigin(); srv.x = origin[0]; srv.z = origin[1]; }
   Object.assign(ball, { x: srv.x + (team === 'P' ? .38 : -.38) * (srv.mesh && srv.mesh.lefty ? -1 : 1), y: S.tossY || .75, z: srv.z + (team === 'P' ? -.5 : .5), out: false }); S.tossY = 0; S.toss = null; srv.holdBall = false;
   Object.assign(S.rally, { active: true, lastHit: team, hitter: S.server, bounces: 0, serveState: 1, shots: 0, netTouch: false });
   // Serve physics (underarm, contact at or below the waist, no spin modelled): for the chosen landing point there is
@@ -2621,6 +2676,7 @@ function plan() {
       const mate = teammate(k);                                  // partner of the player taking it: stay level, cover the middle
       p.target = [clamp(p.home[0] * .75 + shadeFor(p), -4, 4), S.lastKind === 'lob' ? s * 8.2 : clamp(Math.abs(mate.z), 4, 8.4) * s]; continue;
     }
+    if (australianServe() && r.active && r.lastHit === 'P' && r.shots === 0 && p.team === 'P') { p.target = [p.home[0], 3.6]; continue; }
     const netBias = p.ai.style === 'attacker' ? .75 : p.ai.style === 'defender' ? .3 : .5;
     if (r.active && r.lastHit === p.team) {                      // we just hit: press the net together or hold the back
       if (p.formFor !== r.shots + ':' + r.hitter) { p.formFor = r.shots + ':' + r.hitter;
@@ -2863,13 +2919,13 @@ function stepFrame(dt) {
 function update(dt, realDt) {
   if (S.callT > 0) { S.callT -= realDt; if (S.callT <= 0) $('call').classList.remove('show'); }
   input.swingT = Math.max(0, input.swingT - dt); S.simT += dt;
-  computeHumanContact(); stickTick(); proTick(); diagTick(dt);
+  computeHumanContact(); stickTick(); proTick(); refreshServeTactics(); diagTick(dt);
   { const P = players.Player; if (input.swingT > 0 && S.hc && S.hc.ttc <= .17 && P.swing <= 0 && S.phase === 'rally') { P.swing = .32; P.swingType = S.hc.type; } }
   if (S.phase === 'serveWait') {
     if ((pro() || stick()) && S.server !== 'Player' && (S.autoServe -= realDt) <= 0 && !(stick() && (GS.mode === 'walk' || input.joyId !== null))) input.tap = true;
     if (input.tap) { input.tap = false; if (S.server === 'Player') { S.phase = 'humanServe'; S.wait = stick() && input.swId !== null ? 4 : .35; if (!stick() || input.swId === null) S.toss = { t: 0, auto: true }; } else { S.phase = 'aiServe'; S.wait = .55; prompt(''); } }
   } else if (S.phase === 'humanServe') { S.wait -= realDt; if (!(S.toss && S.toss.auto) && (input.swId === null || S.wait <= 0)) doServe();
-  } else if (S.phase === 'aiServe') { S.wait -= dt; if (S.wait <= 0 && !S.toss) S.toss = { t: 0, auto: true }; }
+  } else if (S.phase === 'aiServe') { S.wait -= dt; if (S.wait <= 0 && !S.toss) { const srv=players[S.server]; if (!australianServe() || Math.hypot(srv.x-srv.target[0],srv.z-srv.target[1]) < .16) S.toss = { t: 0, auto: true }; } }
   if (S.mode === 'drill') drillTick(dt, realDt);
   if (['rally', 'after', 'between', 'over', 'drillWait'].includes(S.phase) && !(S.mode === 'drill' && D && D.park)) {   // tutorial run-to-spot: ball parked
     acc += dt; while (acc >= STEP) { acc -= STEP; const evs = []; ball.px = ball.x; ball.py = ball.y; ball.pz = ball.z; stepBall(ball, STEP, evs); if (evs.length) { if (S.phase === 'rally' || S.phase === 'after') ballImpactEvents(evs); rules(evs); if (evs.some(e => e.t !== 'cross')) replan(); }
@@ -3178,7 +3234,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '864d6a4', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '08e64d2', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

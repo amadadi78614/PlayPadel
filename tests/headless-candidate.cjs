@@ -6,10 +6,10 @@ const THREE = require('../web/three.min.js');
 const { createCanvas } = require('@napi-rs/canvas');
 const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
-function load(html, viewport = [1280, 720], touch = false) {
+function load(html, viewport = [1280, 720], touch = false, search = '') {
   const ctx = vm.createContext({ console, performance, Math: Object.create(Math), Date, URLSearchParams, URL, TextDecoder,
     innerWidth: viewport[0], innerHeight: viewport[1], devicePixelRatio: 1, navigator: { maxTouchPoints: touch ? 1 : 0 },
-    location: { hostname: 'localhost', search: '', href: 'http://localhost/index.html' }, matchMedia: () => ({ matches: touch }),
+    location: { hostname: 'localhost', search, href: 'http://localhost/index.html' }, matchMedia: () => ({ matches: touch }),
     localStorage: { getItem: k => ({ 'padel3d.players': 'classic', 'padel3d.quality': 'medium', 'padel3d.sound': '0', 'padel3d.roster': 'fictional' }[k] ?? null), setItem() {} },
     addEventListener() {}, removeEventListener() {}, requestAnimationFrame() {}, setTimeout() {}, clearTimeout() {},
     fetch() { throw Error('Network prohibited in headless test'); },
@@ -32,7 +32,7 @@ function load(html, viewport = [1280, 720], touch = false) {
   assert(script);
   // Export private functions only inside the test VM, not in the shipped page.
   const extra = (script.includes('function solveContactArm(') ? '\nwindow.__contactObserver=null;const _solve=solveContactArm;solveContactArm=function(m,h,d){if(h&&window.__contactObserver)window.__contactObserver(m,h,"before");_solve(m,h,d);if(h&&window.__contactObserver)window.__contactObserver(m,h,"after");};\n' : '') + '\nwindow.__qa={scene,camera,stepBall,SCORING,rand,RNG,ballMesh,FX,glassFlash,fxTick,camPos,camLook,setCamera,makeRealPlayer,animateReal,normaliseRig,REAL,markShared,' +
-    (script.includes('function courtCamera(') ? 'courtCamera,deformBall,ballImpactEvents,resetBallFX,doServe,placeForServe,rules,inBox,launchTo,replan,' : '') + (script.includes('const VISUAL_CONTACT_ARCS') ? 'VISUAL_CONTACT_ARCS,contactFit,' : '') + '};\n';
+    (script.includes('function courtCamera(') ? 'courtCamera,deformBall,ballImpactEvents,resetBallFX,doServe,placeForServe,rules,inBox,launchTo,replan,' : '') + (script.includes('const VISUAL_CONTACT_ARCS') ? 'VISUAL_CONTACT_ARCS,contactFit,' : '') + (script.includes('function moveThroughGate(') ? 'gateWaypoint,moveThroughGate,gateDistance,gateBall,gateBody,OUTSIDE_PLAY,legal,plan,movePlayers,tryHits,interceptFor,contraFit,' : '') + '};\n';
   vm.runInContext(script.replace(/\}\)\(\);\s*$/, extra+'})();'), ctx, { filename: 'game.js' });
   return ctx;
 }

@@ -352,8 +352,11 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
 #serveTactics .tacticRow > span { color:#bbccdc; flex:1; margin-right:4px; font:600 11px system-ui,sans-serif; }
 #serveTactics button { min-height:44px; min-width:44px; border:1px solid #50667b; border-radius:6px; padding:4px 9px; background:#142538; color:#f5f8fc; font:650 12px system-ui,sans-serif; cursor:pointer; }
 #serveTactics button[aria-pressed="true"] { background:#d8f23a; color:#111827; border-color:#d8f23a; }
+#serveGo { width:100%; background:#d8f23a!important; color:#14202b!important; }
+#btnContra { position:absolute; right:max(12px,env(safe-area-inset-right,0px)); bottom:calc(148px + env(safe-area-inset-bottom,0px)); max-width:160px; min-height:48px; padding:9px 13px; background:#17334b; color:#fff; border:1px solid #91b7ce; border-radius:8px; font:700 13px system-ui,sans-serif; z-index:9; touch-action:manipulation; }
+#btnContra[aria-pressed="true"] { background:#d8f23a; color:#14202b; }
 #serveTactics button:focus-visible { outline:2px solid white; outline-offset:2px; }
-#hud:has(#serveTactics:not([hidden])) #prompt { bottom:calc(142px + env(safe-area-inset-bottom,0px)); }
+#hud:has(#serveTactics:not([hidden])) #prompt { bottom:calc(192px + env(safe-area-inset-bottom,0px)); }
 #hud:has(#serveTactics:not([hidden])) #legend { visibility:hidden; }
-@media (orientation:landscape) { #serveTactics { bottom:calc(25px + env(safe-area-inset-bottom,0px)); } #hud:has(#serveTactics:not([hidden])) #prompt { bottom:calc(142px + env(safe-area-inset-bottom,0px)); } }
+@media (orientation:landscape) { #serveTactics { bottom:calc(25px + env(safe-area-inset-bottom,0px)); } #hud:has(#serveTactics:not([hidden])) #prompt { bottom:calc(192px + env(safe-area-inset-bottom,0px)); } }
 </style>

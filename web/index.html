@@ -965,12 +965,13 @@ renderer.outputEncoding = THREE.sRGBEncoding;
 stageEl.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x070d1a);
-scene.fog = new THREE.Fog(0x070d1a, 30, 70);
+scene.fog = new THREE.Fog(0x070d1a, 78, 132); // long-lens match camera must not fog the playing area
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
 
-scene.add(new THREE.HemisphereLight(0xc8ddff, 0x111c30, 0.62));
-const sun = new THREE.DirectionalLight(0xfff5e8, 1.15);
-sun.position.set(-6, 14, 5); sun.castShadow = true;
+scene.add(new THREE.HemisphereLight(0xd5e5ff, 0x14223a, 0.55));
+const sun = new THREE.DirectionalLight(0xfff3e4, 1.30);
+// High arena floodlights instead of a low harsh sun: short shadows preserve ball/feet clarity.
+sun.position.set(-3, 20, 2); sun.castShadow = true; sun.shadow.normalBias = .018; sun.shadow.bias = -.00015;
 sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 13, bottom: -13, near: 1, far: 40 });
 scene.add(sun);
@@ -985,16 +986,20 @@ function canvasTex(w, h, draw, repeat) {
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x070e1b, roughness: 1 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
 // court turf
-const COURT_COLOURS = { blue: ['#0840a6', 0x07152e], green: ['#086641', 0x092d20], grey: ['#465663', 0x1b2630] };
+const COURT_COLOURS = { blue: ['#07358c', 0x101c31], green: ['#07583c', 0x102a24], grey: ['#43515e', 0x202a36] };
 // One texture for the whole court (not tiled): fine turf grain plus a soft light falloff - brightest in the
 // middle under the floodlights, a little darker along the glass and in the corners - so the surface reads
 // as a deep, even professional court instead of a flat sheet.
 const makeTurf = hex => canvasTex(512, 1024, (g, w, h) => {
   g.fillStyle = hex; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 52000; i++) { g.fillStyle = Math.random() < .55 ? 'rgba(0,8,40,.13)' : 'rgba(60,120,255,.07)'; g.fillRect(Math.random() * w, Math.random() * h, 1, 2); }   // turf grain
-  const lit = g.createRadialGradient(w / 2, h / 2, w * .1, w / 2, h / 2, h * .62); lit.addColorStop(0, 'rgba(255,255,255,.07)'); lit.addColorStop(.6, 'rgba(255,255,255,0)'); lit.addColorStop(1, 'rgba(0,0,20,.22)');
-  g.fillStyle = lit; g.fillRect(0, 0, w, h);
-  for (const [x0, y0, x1, y1] of [[0, 0, 22, 0], [w, 0, w - 22, 0], [0, 0, 0, 22], [0, h, 0, h - 22]]) { const e = g.createLinearGradient(x0, y0, x1, y1); e.addColorStop(0, 'rgba(0,0,25,.28)'); e.addColorStop(1, 'rgba(0,0,25,0)'); g.fillStyle = e; g.fillRect(0, 0, w, h); }   // contact shade at the walls
+  // Original, deterministic microtexture; neutral grain also works for green/grey turf.
+  const rnd = mulberry32(0x50414445);
+  for (let i = 0; i < 52000; i++) { g.fillStyle = rnd() < .56 ? 'rgba(0,5,15,.16)' : 'rgba(215,230,245,.08)'; g.fillRect(rnd() * w, rnd() * h, 1, 2); }
+  // Two broad pools of court lighting, baked into the existing texture (no extra light/shadow pass).
+  for (const z of [.26, .74]) { const cy = h * z, pool = g.createRadialGradient(w * .5, cy, w * .06, w * .5, cy, w * .87);
+    pool.addColorStop(0, 'rgba(205,224,255,.12)'); pool.addColorStop(.5, 'rgba(205,224,255,.035)'); pool.addColorStop(1, 'rgba(205,224,255,0)');
+    g.fillStyle = pool; g.fillRect(0, 0, w, h); }
+  for (const [x0, y0, x1, y1] of [[0, 0, 36, 0], [w, 0, w - 36, 0], [0, 0, 0, 36], [0, h, 0, h - 36]]) { const e = g.createLinearGradient(x0, y0, x1, y1); e.addColorStop(0, 'rgba(0,0,20,.34)'); e.addColorStop(1, 'rgba(0,0,20,0)'); g.fillStyle = e; g.fillRect(0, 0, w, h); }
 });
 const turf = makeTurf((COURT_COLOURS[settings.court] || COURT_COLOURS.blue)[0]);
 const court = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X * 2, COURT_Z * 2), new THREE.MeshStandardMaterial({ map: turf, roughness: .95 }));
@@ -1045,12 +1050,11 @@ for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(.08, .1, 8, 8), frameMat); pole.position.set(sx * 7.5, 4, sz * 11.5); scene.add(pole);
   const head = new THREE.Mesh(new THREE.BoxGeometry(1.2, .5, .25), new THREE.MeshBasicMaterial({ color: 0xfff6d6 })); head.position.set(sx * 7.2, 8, sz * 11.3); head.lookAt(0, 0, 0); scene.add(head);
 }
-const crowdTex = canvasTex(512, 128, (g, w, h) => { g.fillStyle = '#0d1729'; g.fillRect(0, 0, w, h);
-  const cols = ['#ff8a3d', '#e5484d', '#2a9d8f', '#ffd166', '#8ecae6', '#c9d3e6'];
-  for (let r = 0; r < 6; r++) for (let i = 0; i < 46; i++) { g.fillStyle = cols[(i * 7 + r * 3) % cols.length]; g.globalAlpha = .55;
-    g.beginPath(); g.arc(6 + i * 11 + (r % 2) * 5, 12 + r * 20, 4.2, 0, 7); g.fill(); } }, [3, 1]);
-for (const sx of [-1, 1]) { const st = new THREE.Mesh(new THREE.PlaneGeometry(26, 4), new THREE.MeshBasicMaterial({ map: crowdTex }));
-  st.position.set(sx * 9.5, 2.2, 0); st.rotation.y = -sx * Math.PI / 2; st.rotation.x = 0; scene.add(st); }
+// Dark stadium fascia behind the instanced audience. Do not render a second
+// brightly coloured, painted crowd behind the actual fan sprites.
+const standBack = new THREE.MeshBasicMaterial({ color: 0x0b1321 });
+for (const sx of [-1, 1]) { const st = new THREE.Mesh(new THREE.PlaneGeometry(26, 4), standBack);
+  st.position.set(sx * 9.5, 2.2, 0); st.rotation.y = -sx * Math.PI / 2; scene.add(st); }
 
 // serve box highlight + landing ring
 const boxHL = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X, SVC_Z), new THREE.MeshBasicMaterial({ color: 0xd8f23a, transparent: true, opacity: .24, depthWrite: false }));
@@ -1120,7 +1124,7 @@ const sponsorBoards = new THREE.Group(); scene.add(sponsorBoards);
 
 
 // ------------------------------------------------------------------ broadcast look: tone mapping, reflections, floodlight glow, glass hardware, court wear, crowd, ball effects
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .97;
 const envTex = (() => { try {
   const sky = canvasTex(256, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#22345a'); gr.addColorStop(.5, '#0a1222'); gr.addColorStop(1, '#173670');
     g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = '#fff6dc'; for (const x of [.12, .38, .62, .88]) g.fillRect(x * w - 7, h * .2, 14, 6); });
@@ -1145,7 +1149,7 @@ const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1
   for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) { const s = new THREE.Mesh(new THREE.BoxGeometry(.34, .5 + r * .5, 26), step); s.position.set(sx * (7.75 + r * .32), (.5 + r * .5) / 2 - .1, 0); scene.add(s); }
   // Fans are flat painted figures (one textured quad each, turned to face the camera) instead of 3D capsules:
   // 1,000 triangles in one draw call instead of 175,000 in two, and they read as people, not bottles.
-  const CW = 64, CH = 96, COLS = 16, shirtsHex = ['#c47c46', '#a64250', '#32776d', '#c1a15c', '#7494ae', '#c1cbd8', '#3c659b', '#78638c', '#438d79', '#253348'];
+  const CW = 64, CH = 96, COLS = 16, shirtsHex = ['#9d7255', '#854655', '#436b66', '#a09471', '#627a93', '#acb5c2', '#3b587a', '#655b76', '#4f796f', '#263548'];
   const skins = LOOK.skin, hairs = ['#1b1410', '#3b2414', '#6b4423', '#c9a46a', '#2a2a2a', '#8a8f99'];
   const nCells = shirtsHex.length * skins.length * 2, ROWS = Math.ceil(nCells / COLS);
   const atlas = canvasTex(CW * COLS, CH * ROWS, (g) => { g.clearRect(0, 0, CW * COLS, CH * ROWS); let cell = 0;
@@ -1173,7 +1177,7 @@ const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1
   const half = shirtsHex.length * skins.length; let i = 0;
   for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const x = sx * (7.75 + r * .32), y = .5 + r * .5 - .1, z = -12.3 + c * .6 + (Math.random() - .5) * .18, base = ((Math.random() * shirtsHex.length) | 0) * skins.length + ((Math.random() * skins.length) | 0);
-    CROWD.seeds.push({ x, y, z, ph: Math.random() * 6.3, sp: 2 + Math.random() * 2.5, fan: Math.random() < .35, base, up: 0, tint: .62 + .38 * Math.random() });
+    CROWD.seeds.push({ x, y, z, ph: Math.random() * 6.3, sp: 2 + Math.random() * 2.5, fan: Math.random() < .35, base, up: 0, tint: .48 + .32 * Math.random() });
     cellAttr.setX(i, base); fans.setColorAt(i, new THREE.Color().setScalar(CROWD.seeds[i].tint)); dummy.position.set(x, y, z); dummy.updateMatrix(); fans.setMatrixAt(i, dummy.matrix); i++; }
   scene.add(fans); Object.assign(CROWD, { fans, cellAttr, half, n, dummy }); }
 // ball: squash on the bounce, stretch at speed, a flash where it hits the glass
@@ -2757,14 +2761,14 @@ function tryHits() {
 
 // ------------------------------------------------------------------ camera + loop
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camLookS = new THREE.Vector3();
-// Fit the entire playing area to the actual viewport. The portrait frame uses a steeper
-// angle, not an excessively wide lens. Keep the court fixed during rallies; only expand
-// the frame for a high ball. No camera position jump when the player changes direction.
+// Portrait uses an original long-lens broadcast composition: less foreshortening,
+// larger player silhouettes, and the same full-court and high-ball visibility limits.
+// Keep the camera fixed during rallies except for high-ball framing.
 const CAM_BACK = new THREE.Vector3(), CAM_UP = new THREE.Vector3();
 function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0) {
   const portrait = aspect < 1, high = mode === 'high', behind = mode === 'behind';
-  const angle = (portrait ? (high ? 62 : 53) : high ? 55 : behind ? 34 : 43) * Math.PI / 180;
-  const fov = portrait ? 62 : 48;
+  const angle = (portrait ? (high ? 48 : behind ? 39 : 43) : high ? 55 : behind ? 34 : 43) * Math.PI / 180;
+  const fov = portrait ? (behind ? 32 : 36) : 48;
   const tanV = Math.tan(fov * Math.PI / 360), tanH = tanV * Math.max(.25, aspect);
   const h = Math.max(2.35, Math.min(8, ballY || 0));
   outLook.set(0, Math.min(h - 2.35, 3) * .22, .15);
@@ -2916,8 +2920,8 @@ function draw(dt) {
   }
   const hc = S.hc, P = players.Player;
   approach.visible = !!(hc && S.phase === 'rally' && hc.ttc < 1.1 && inMatch());
-  if (approach.visible) { const d = hc.ttc - LEAD; approach.scale.setScalar(.5 + Math.max(0, d) * 3.2); approach.position.set(P.x, .015, P.z);
-    approach.material.color.set(Math.abs(d) <= .06 ? 0xd8f23a : 0xf3f6fb); approach.material.opacity = Math.abs(d) <= .06 ? 1 : .7; }
+  if (approach.visible) { const d = hc.ttc - LEAD; approach.scale.setScalar(.5 + .65 * clamp(d / .68, 0, 1)); approach.position.set(P.x, .015, P.z);
+    approach.material.color.set(Math.abs(d) <= .06 ? 0xd8f23a : 0xb8d8ed); approach.material.opacity = Math.abs(d) <= .06 ? .95 : .44 + .22 * (1 - clamp(d / .68, 0, 1)); }
   setCamera(false); camera.position.lerp(camPos, 1 - Math.exp(-dt * 5)); camLookS.lerp(camLook, 1 - Math.exp(-dt * 5)); camera.lookAt(camLookS);
   if (S.shake > 0) S.shake = Math.max(0, S.shake - dt);
 }
@@ -3174,7 +3178,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '497ccd3', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '864d6a4', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

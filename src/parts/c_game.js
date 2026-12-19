@@ -993,14 +993,14 @@ function tryHits() {
 
 // ------------------------------------------------------------------ camera + loop
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camLookS = new THREE.Vector3();
-// Fit the entire playing area to the actual viewport. The portrait frame uses a steeper
-// angle, not an excessively wide lens. Keep the court fixed during rallies; only expand
-// the frame for a high ball. No camera position jump when the player changes direction.
+// Portrait uses an original long-lens broadcast composition: less foreshortening,
+// larger player silhouettes, and the same full-court and high-ball visibility limits.
+// Keep the camera fixed during rallies except for high-ball framing.
 const CAM_BACK = new THREE.Vector3(), CAM_UP = new THREE.Vector3();
 function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0) {
   const portrait = aspect < 1, high = mode === 'high', behind = mode === 'behind';
-  const angle = (portrait ? (high ? 62 : 53) : high ? 55 : behind ? 34 : 43) * Math.PI / 180;
-  const fov = portrait ? 62 : 48;
+  const angle = (portrait ? (high ? 48 : behind ? 39 : 43) : high ? 55 : behind ? 34 : 43) * Math.PI / 180;
+  const fov = portrait ? (behind ? 32 : 36) : 48;
   const tanV = Math.tan(fov * Math.PI / 360), tanH = tanV * Math.max(.25, aspect);
   const h = Math.max(2.35, Math.min(8, ballY || 0));
   outLook.set(0, Math.min(h - 2.35, 3) * .22, .15);
@@ -1152,8 +1152,8 @@ function draw(dt) {
   }
   const hc = S.hc, P = players.Player;
   approach.visible = !!(hc && S.phase === 'rally' && hc.ttc < 1.1 && inMatch());
-  if (approach.visible) { const d = hc.ttc - LEAD; approach.scale.setScalar(.5 + Math.max(0, d) * 3.2); approach.position.set(P.x, .015, P.z);
-    approach.material.color.set(Math.abs(d) <= .06 ? 0xd8f23a : 0xf3f6fb); approach.material.opacity = Math.abs(d) <= .06 ? 1 : .7; }
+  if (approach.visible) { const d = hc.ttc - LEAD; approach.scale.setScalar(.5 + .65 * clamp(d / .68, 0, 1)); approach.position.set(P.x, .015, P.z);
+    approach.material.color.set(Math.abs(d) <= .06 ? 0xd8f23a : 0xb8d8ed); approach.material.opacity = Math.abs(d) <= .06 ? .95 : .44 + .22 * (1 - clamp(d / .68, 0, 1)); }
   setCamera(false); camera.position.lerp(camPos, 1 - Math.exp(-dt * 5)); camLookS.lerp(camLook, 1 - Math.exp(-dt * 5)); camera.lookAt(camLookS);
   if (S.shake > 0) S.shake = Math.max(0, S.shake - dt);
 }

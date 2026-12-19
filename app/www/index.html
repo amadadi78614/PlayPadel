@@ -2028,6 +2028,8 @@ function shot(who, aim) {
          // went to the bigger gap, so whoever stood still in position (often you) was never played.
          const cross = !loose && grand() < (A.style === 'attacker' ? .45 : .6);
          tx = cross ? -Math.sign(p.x || (grand() < .5 ? -1 : 1)) * rand(1.6, 4.0) : (gapL > gapR ? -1 : 1) * rand(1.5, 4.2);
+         // Playing on one opponent is a real padel tactic, and the one they pick on is you: you came to play.
+         const you = players.Player; if (p.team === 'C' && !loose && Math.abs(you.x) > .4 && Math.sign(tx) !== Math.sign(you.x) && grand() < .12) tx = Math.sign(you.x) * rand(1.4, 3.8);
          tx += rand(-.6, .6); }
   let tz, T, speed, spin = null, netErr = false, tagKind = kind;
   const power = p.human ? aim.power : rand(.5, 1), pw = p.human ? 1 : A.power;
@@ -3528,7 +3530,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '198ac46', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = 'fb7f785', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

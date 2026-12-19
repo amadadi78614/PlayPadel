@@ -214,6 +214,8 @@ function shot(who, aim) {
          // went to the bigger gap, so whoever stood still in position (often you) was never played.
          const cross = !loose && grand() < (A.style === 'attacker' ? .45 : .6);
          tx = cross ? -Math.sign(p.x || (grand() < .5 ? -1 : 1)) * rand(1.6, 4.0) : (gapL > gapR ? -1 : 1) * rand(1.5, 4.2);
+         // Playing on one opponent is a real padel tactic, and the one they pick on is you: you came to play.
+         const you = players.Player; if (p.team === 'C' && !loose && Math.abs(you.x) > .4 && Math.sign(tx) !== Math.sign(you.x) && grand() < .12) tx = Math.sign(you.x) * rand(1.4, 3.8);
          tx += rand(-.6, .6); }
   let tz, T, speed, spin = null, netErr = false, tagKind = kind;
   const power = p.human ? aim.power : rand(.5, 1), pw = p.human ? 1 : A.power;

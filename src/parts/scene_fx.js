@@ -22,7 +22,7 @@ for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
 const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1, frame: 0 };
 { const rows = 6, cols = 42, n = rows * cols * 2, dummy = new THREE.Object3D();
   const fasciaTex=canvasTex(128,128,(g,w,h)=>{const q=g.createLinearGradient(0,0,0,h);q.addColorStop(0,'#bfccdc');q.addColorStop(.1,'#78889d');q.addColorStop(1,'#414e64');g.fillStyle=q;g.fillRect(0,0,w,h);g.fillStyle='#d8e5f0';g.fillRect(0,0,w,2);});
-  const step = new THREE.MeshStandardMaterial({ color: 0x253346, map:fasciaTex, roughness: .92 });
+  const step = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x2a3546).convertSRGBToLinear(), map:fasciaTex, roughness: .92 });
   for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) { const s = new THREE.Mesh(new THREE.BoxGeometry(.34, .5 + r * .5, 26), step); s.position.set(sx * (RUNOFF_X + .55 + r * .32), (.5 + r * .5) / 2 - .1, 0); scene.add(s); }
   // Fans are flat painted figures (one textured quad each, turned to face the camera) instead of 3D capsules:
   // 1,000 triangles in one draw call instead of 175,000 in two, and they read as people, not bottles.

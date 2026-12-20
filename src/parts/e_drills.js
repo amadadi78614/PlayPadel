@@ -59,6 +59,7 @@ target.rotation.x = -Math.PI / 2; target.position.y = .01; target.visible = fals
 function drillReset() { machine.visible = zoneMesh.visible = target.visible = false; D = null; }
 
 function startDrill(id) {
+  if(!ensureMatchRig(()=>startDrill(id)))return;
   const d = DRILL[id];
   S.mode = 'drill'; S.ctx = { mode: 'drill', partner: career.partner, opp: menuOpp, games: 0, label: 'Training · ' + d.name };
   S.lvl = { time: .82, ring: settings.ring === '1', auto: settings.auto === '1' || stick() };

@@ -339,6 +339,21 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
 #pressure[data-k="mp"] { background: #e5484d; color: #fff; }
 .hudBadge.pop { animation: badgePop .35s ease-out; } @keyframes badgePop { from { transform: scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .hudBadge.pop { animation: none; } }
+
+/* Small landscape screens: keep the entire court readable, not covered by a
+   desktop-sized broadcast card. No HUD element intercepts a playing drag. */
+@media (orientation: landscape) and (max-height: 480px) {
+  #board { grid-template-columns:4px minmax(0,auto) 10px 23px 38px; font-size:clamp(10px,1.55vw,13px)!important; border-radius:6px!important; backdrop-filter:none; }
+  #board .venue { font-size:8px; padding:3px 7px 2px; letter-spacing:.10em; }
+  #board .name { max-width:min(23vw,200px); padding:3px 7px; }
+  #board .p { font-size:15px; }
+  #board .srv i { width:6px;height:6px; }
+  #tools { gap:5px; } #tools .iconbtn { width:36px;height:36px;border-radius:7px; }
+  #tools .iconbtn svg { width:17px;height:17px; }
+  #meters { top:calc(85px + env(safe-area-inset-top,0px));width:115px; }
+  #meters .mt { grid-template-columns:39px 1fr;font-size:8px;gap:4px; }
+  body.srv-me #prompt { bottom:calc(14px + env(safe-area-inset-bottom,0px)); font-size:clamp(11px,1.5vw,13px); padding:5px 9px; max-width:72vw; }
+}
 </style>
 
 <style>

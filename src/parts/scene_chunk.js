@@ -103,7 +103,7 @@ renderer.domElement.addEventListener('webglcontextlost', e => {          // GPU 
 }, false);
 renderer.domElement.addEventListener('webglcontextrestored', () => { document.body.classList.remove('gfx-lost'); }, false);
 const mobile = matchMedia('(pointer: coarse)').matches;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.75 : 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputEncoding = THREE.sRGBEncoding;
 stageEl.appendChild(renderer.domElement);
@@ -114,8 +114,8 @@ const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
 
 // Less flat fill, stronger key: the court reads lit against a dark arena and player shadows show on the turf.
 // Golden hour to match the Lowveld painting: warm low sun from behind the far end, cool-violet sky fill.
-const hemi = new THREE.HemisphereLight(0xb9c4ff, 0x1a120c, 0.5); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffcf96, 1.85);
+const hemi = new THREE.HemisphereLight(0xd9e5ff, 0x57606e, 0.82); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffe0b9, 1.3);
 // High arena floodlights instead of a low harsh sun: short shadows preserve ball/feet clarity.
 sun.position.set(-6, 14, -16); sun.castShadow = true; sun.shadow.normalBias = .018; sun.shadow.bias = -.00015;
 sun.shadow.mapSize.set(2048, 2048);
@@ -139,36 +139,41 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshSta
 ground.visible = false; // the painted Lowveld backdrop shows beyond the court surround and stands
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
 // court turf
-const COURT_COLOURS = { blue: ['#0a48c4', 0x1a2433], teal: ['#1b7aa3', 0x16252c], midnight: ['#0b2a66', 0x171f2b], green: ['#0c5a45', 0x18241f], grey: ['#45566c', 0x222d3a] };
-// One texture for the whole court (not tiled): fine turf grain plus a soft light falloff - brightest in the
-// middle under the floodlights, a little darker along the glass and in the corners - so the surface reads
-// as a deep, even professional court instead of a flat sheet.
-const makeTurf = hex => canvasTex(512, 1024, (g, w, h) => {
-  g.fillStyle = hex; g.fillRect(0, 0, w, h);
-  // Original, deterministic microtexture; neutral grain also works for green/grey turf.
-  const rnd = mulberry32(0x50414445);
-  for (let i = 0; i < 46000; i++) {
-    g.fillStyle = rnd() < .58 ? 'rgba(0,7,40,.12)' : 'rgba(120,170,255,.05)';
-    g.fillRect(rnd() * w, rnd() * h, .7 + rnd() * .65, 1.1 + rnd() * 1.8);
-  }
-  // Restrained groomed-fibre variation along the court (not football stripes).
-  for (let i = 0; i < 18; i++) { const x = i * w / 18, q = g.createLinearGradient(x, 0, x+w/18, 0);
-    q.addColorStop(0, 'rgba(0,12,42,.065)'); q.addColorStop(.52, 'rgba(165,204,255,.035)'); q.addColorStop(1, 'rgba(0,12,42,.04)');
-    g.fillStyle=q; g.fillRect(x,0,w/18,h); }
-  // Micro scuff at service zones, kept subtle enough that the ball remains highest contrast.
-  for (const z of [.16,.41,.59,.84]) for (const x of [.25,.75]) {
-    const q=g.createRadialGradient(w*x,h*z,0,w*x,h*z,w*.23);
-    q.addColorStop(0,'rgba(205,219,240,.055)');q.addColorStop(1,'rgba(205,219,240,0)');g.fillStyle=q;g.fillRect(0,0,w,h);
-  }
-  // Two broad pools of court lighting, baked into the existing texture (no extra light/shadow pass).
-  for (const z of [.26, .74]) { const cy = h * z, pool = g.createRadialGradient(w * .5, cy, w * .06, w * .5, cy, w * .87);
-    pool.addColorStop(0, 'rgba(180,215,255,.09)'); pool.addColorStop(.5, 'rgba(180,215,255,.025)'); pool.addColorStop(1, 'rgba(205,224,255,0)');
-    g.fillStyle = pool; g.fillRect(0, 0, w, h); }
-  for (const [x0, y0, x1, y1] of [[0, 0, 36, 0], [w, 0, w - 36, 0], [0, 0, 0, 36], [0, h, 0, h - 36]]) { const e = g.createLinearGradient(x0, y0, x1, y1); e.addColorStop(0, 'rgba(0,0,20,.34)'); e.addColorStop(1, 'rgba(0,0,20,0)'); g.fillStyle = e; g.fillRect(0, 0, w, h); }
-});
-const turf = makeTurf((COURT_COLOURS[settings.court] || COURT_COLOURS.blue)[0]);
-const court = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X * 2, COURT_Z * 2), new THREE.MeshStandardMaterial({ map: turf, roughness: .95, toneMapped: false }));
-court.rotation.x = -Math.PI / 2; court.receiveShadow = true; scene.add(court);
+// Original high-resolution turf: multi-scale, non-striped fibre and sand grain.
+const COURT_COLOURS = { blue: ['#083681', 0x1a2433], teal: ['#0e6373', 0x16252c], midnight: ['#10254e', 0x171f2b], green: ['#0b513c', 0x18241f], grey: ['#39485b', 0x222d3a] };
+const makeTurf = hex => {
+  const t=canvasTex(1024,2048,(g,w,h)=>{
+    const base=[1,3,5].map(n=>parseInt(hex.slice(n,n+2),16)), rnd=mulberry32(0x50414445);
+    const img=g.createImageData(w,h),d=img.data;
+    // Correlated macro grain with finer irregular individual filaments, no visible repeating stripes.
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=(y*w+x)*4, broad=2.6*Math.sin(x*.028+y*.017)+1.8*Math.sin(y*.043-x*.019);
+      const u=rnd(),noise=(u-.5)*17+(rnd()-.5)*7+broad;
+      const sand=u>.977?11:0;
+      d[i]=clamp(base[0]+noise*.55+sand,0,255);d[i+1]=clamp(base[1]+noise*.88+sand,0,255);d[i+2]=clamp(base[2]+noise*1.2+sand,0,255);d[i+3]=255;
+    }
+    g.putImageData(img,0,0);
+    // Short flecks aligned roughly with the groomed turf, never long painted bands.
+    for(let i=0;i<58000;i++){
+      g.fillStyle=i%3?'rgba(0,7,30,.16)':'rgba(180,211,247,.09)';
+      g.fillRect(rnd()*w,rnd()*h,.65+rnd()*.9,1.2+rnd()*2.4);
+    }
+    // Subtle wear at the service zones, with dark edges where the turf meets the glass.
+    for(const z of [.18,.42,.58,.82]) for(const x of [.25,.75]){
+      const q=g.createRadialGradient(w*x,h*z,0,w*x,h*z,w*.18);q.addColorStop(0,'rgba(174,195,216,.038)');q.addColorStop(1,'rgba(174,195,216,0)');g.fillStyle=q;g.fillRect(0,0,w,h);
+    }
+    for(const [x0,y0,x1,y1] of [[0,0,48,0],[w,0,w-48,0],[0,0,0,48],[0,h,0,h-48]]){
+      const q=g.createLinearGradient(x0,y0,x1,y1);q.addColorStop(0,'rgba(0,8,26,.24)');q.addColorStop(1,'rgba(0,8,26,0)');g.fillStyle=q;g.fillRect(0,0,w,h);
+    }
+  });
+  t.anisotropy=Math.min(16,renderer.capabilities?.getMaxAnisotropy?.()||8);
+  t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;
+  return t;
+};
+let turfColour=COURT_COLOURS[settings.court]?settings.court:'blue';
+const turf=makeTurf(COURT_COLOURS[turfColour][0]);
+const court=new THREE.Mesh(new THREE.PlaneGeometry(COURT_X*2,COURT_Z*2),new THREE.MeshStandardMaterial({map:turf,roughness:.97,toneMapped:false}));
+court.rotation.x=-Math.PI/2;court.receiveShadow=true;scene.add(court);
 const apronTex = canvasTex(256, 256, (g,w,h) => {
   g.fillStyle='#d6dfec';g.fillRect(0,0,w,h);const rnd=mulberry32(0x52554e4f);
   for(let i=0;i<10000;i++){g.fillStyle=rnd()<.5?'rgba(0,0,0,.10)':'rgba(255,255,255,.13)';g.fillRect(rnd()*w,rnd()*h,1,1);}
@@ -178,13 +183,19 @@ const apronTex = canvasTex(256, 256, (g,w,h) => {
 });
 const apron = new THREE.Mesh(new THREE.PlaneGeometry(RUNOFF_X * 2, COURT_Z * 2 + 3), new THREE.MeshStandardMaterial({ color: 0x172333, map: apronTex, roughness: .95 }));
 apron.rotation.x = -Math.PI / 2; apron.position.y = -0.005; apron.receiveShadow = true; scene.add(apron);
-function setCourtColour(name) { const c = COURT_COLOURS[name] || COURT_COLOURS.blue; const old = court.material.map;
-  court.material.map = makeTurf(c[0]); court.material.needsUpdate = true; if (old) old.dispose(); apron.material.color.copy(srgb(c[1])); }
+function setCourtColour(name) { name=COURT_COLOURS[name]?name:'blue'; const c=COURT_COLOURS[name];
+  if(name!==turfColour){const old=court.material.map;court.material.map=makeTurf(c[0]);court.material.needsUpdate=true;turfColour=name;if(old)old.dispose();}
+  apron.material.color.copy(srgb(c[1])); }
 setCourtColour(settings.court);
-const lineMat = new THREE.MeshBasicMaterial({ color: 0xf3f6fb, toneMapped: false });
-function line(w, d, x, z) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), lineMat); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.004, z); scene.add(m); }
-line(COURT_X * 2, 0.05, 0, SVC_Z); line(COURT_X * 2, 0.05, 0, -SVC_Z); line(0.05, SVC_Z * 2, 0, 0);
-line(0.05, 0.2, 0, COURT_Z - 0.1); line(0.05, 0.2, 0, -COURT_Z + 0.1);
+const lineMat = new THREE.MeshBasicMaterial({color:srgb(0xf7f9fd),toneMapped:false});
+// Exact FIP court markings: 5 cm wide service lines at ±6.95 m, and
+// centre line protruding 20 cm past each service line, NOT ticks at the back walls.
+const LINE_W=.05, LINE_EXT=.20;
+const courtMarkings=[];
+function line(w,d,x,z){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),lineMat);m.rotation.x=-Math.PI/2;
+  m.position.set(x,.008,z);m.name='Court marking';courtMarkings.push({w,d,x,z});scene.add(m);}
+line(COURT_X*2,LINE_W,0,SVC_Z);line(COURT_X*2,LINE_W,0,-SVC_Z);
+line(LINE_W,2*(SVC_Z+LINE_W/2+LINE_EXT),0,0);
 
 // walls: glass + mesh
 // A single transparent pass per panel; the faint reflections and panel seams
@@ -195,20 +206,20 @@ const glassTex = canvasTex(128,256,(g,w,h)=>{
   g.fillStyle='rgba(217,240,255,.82)';g.fillRect(0,0,1,h);g.fillRect(w-1,0,1,h);g.fillRect(0,0,w,2);
   g.fillStyle='rgba(215,239,255,.40)';g.fillRect(8,0,2,h);
 },[4,1]);
-const glassMat = new THREE.MeshStandardMaterial({ color: 0xc7eaff, map:glassTex, transparent: true, opacity: .32, roughness: .09, metalness: .18, side: THREE.DoubleSide, depthWrite: false });
+const glassMat = new THREE.MeshStandardMaterial({ color: 0xc7eaff, map:glassTex, transparent: true, opacity: .23, roughness: .12, metalness: .06, side: THREE.DoubleSide, depthWrite: false });
 glassMat.forceSinglePass=true;
 // Fresnel sheen: glass brightens and becomes more opaque at grazing angles, so the walls read as real glass panes.
 const glassFresnel = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>',
-  'float frn = pow(1.0 - abs(dot(normalize(-vViewPosition), normalize(normal))), 3.0); gl_FragColor.rgb += vec3(.75, .85, .95) * frn * .35; gl_FragColor.a = min(1.0, gl_FragColor.a + frn * .45);\n#include <dithering_fragment>'); };
+  'float frn = pow(1.0 - abs(dot(normalize(-vViewPosition), normalize(normal))), 3.0); gl_FragColor.rgb += vec3(.75, .85, .95) * frn * .19; gl_FragColor.a = min(1.0, gl_FragColor.a + frn * .19);\n#include <dithering_fragment>'); };
 glassMat.onBeforeCompile = glassFresnel; glassMat.customProgramCacheKey = () => 'glass-fresnel';
 const sideGlassTex=glassTex.clone();sideGlassTex.repeat.set(2,1);sideGlassTex.needsUpdate=true;
 const sideGlassMat=glassMat.clone();sideGlassMat.map=sideGlassTex;sideGlassMat.forceSinglePass=true;sideGlassMat.onBeforeCompile=glassFresnel;sideGlassMat.customProgramCacheKey=()=>'glass-fresnel';
 // Welded square wire mesh (50 x 50 mm look), as on real padel fences.
-const meshTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(14,16,20,.82)'; g.lineWidth = 3;
+const meshTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(26,33,41,.77)'; g.lineWidth = 4;
   g.strokeRect(0, 0, w, h); }, [1, 1]);
-function meshMaterial(rx, ry) { const t = meshTex.clone(); t.needsUpdate = true; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
+function meshMaterial(rx, ry) { const t = meshTex.clone(); t.needsUpdate = true; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx*6, ry*6);
   return new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false }); }
-const frameMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x15181d).convertSRGBToLinear(), roughness: .38, metalness: .55 }); // black powder-coated steel
+const frameMat = new THREE.MeshStandardMaterial({ color: srgb(0x303b45), roughness: .50, metalness: .18 }); // black powder-coated steel
 function panel(w, h, mat, x, y, z, ry) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m; }
 function post(x, z, h) { const p = new THREE.Mesh(new THREE.BoxGeometry(.08, h, .08), frameMat); p.position.set(x, h / 2, z); p.castShadow = true; scene.add(p); }
 // The back glass at your end sits between the follow camera and the court: a near-clear pane (no reflection
@@ -298,8 +309,8 @@ for (const s of [-1, 1]) {
 // net
 // Tournament net: fine black knotted mesh with a faint dark body, white headband, black side posts.
 const netTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = 'rgba(6,8,12,.16)'; g.fillRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(8,10,14,.96)'; g.lineWidth = 3; g.strokeRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,1)'; for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) g.fillRect(x - 3, y - 3, 6, 6); }, [72, 6]);
-netTex.anisotropy = 4;
+  g.strokeStyle = 'rgba(8,10,14,.96)'; g.lineWidth = 3; g.strokeRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,1)'; for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) g.fillRect(x - 3, y - 3, 6, 6); }, [190, 16]);
+netTex.anisotropy = 8;
 const net = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X * 2, NET_H - .06), new THREE.MeshBasicMaterial({ map: netTex, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
 net.position.set(0, (NET_H - .06) / 2, 0); scene.add(net);
 const tape = new THREE.Mesh(new THREE.BoxGeometry(COURT_X * 2, .075, .035), lineMat); tape.position.set(0, NET_H - .035, 0); scene.add(tape);

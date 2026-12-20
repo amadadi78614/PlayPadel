@@ -51,7 +51,7 @@ function configureAI(ctx) {
 }
 
 // ------------------------------------------------------------------ ball physics (pure)
-function glassE(b) { return b.spin === 'slice' || b.spin === 'drop' ? .5 : b.spin === 'vibora' ? .55 : b.spin === 'kick' ? .9 : .7; }
+function glassE(b) { return b.spin === 'drop' ? .5 : b.spin === 'slice' ? .68 : b.spin === 'vibora' ? .72 : b.spin === 'kick' ? .9 : .7; }
 function stepBall(b, dt, evs) {
   const px = b.x, pz = b.z, py = b.y;
   b.vy -= G * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
@@ -61,9 +61,9 @@ function stepBall(b, dt, evs) {
   }
   if (b.y < R) { b.y = R; if (b.vy < 0) { const imp = -b.vy; let e = .72, h = .84;
     if (b.spin && !b.spinUsed) {
-      if (b.spin === 'slice') { e = .46; h = .66; } else if (b.spin === 'drop') { e = .34; h = .42; }
+      if (b.spin === 'slice') { e = .56; h = .76; } else if (b.spin === 'drop') { e = .34; h = .42; }
       else if (b.spin === 'kick') { e = 1.04; h = .95; } else if (b.spin === 'top') { e = .8; h = .9; }
-      else if (b.spin === 'vibora') { e = .5; h = .8; b.vx += Math.sign(b.vx || 1) * 2.4; }   // sidespin kicks it towards the side glass
+      else if (b.spin === 'vibora') { e = .58; h = .84; b.vx += Math.sign(b.vx || 1) * 2.4; }   // sidespin kicks it towards the side glass
       else if (b.spin === 'chiq') { e = .55; h = .75; }
       b.spinUsed = true; }
     b.vy = imp * e; b.vx *= h; b.vz *= h; if (b.vy < .35) b.vy = 0; evs && evs.push({ t: 'floor', imp }); } }
@@ -230,8 +230,8 @@ function shot(who, aim) {
       S.lobDeep = grand() < good;
       if (S.lobDeep) { tz = dir * rand(8.7, 9.5); T = rand(2.25, 2.55); } else { tz = dir * rand(6.4, 8.0); T = rand(1.7, 2.0); }
       break; }
-    case 'contrapared': { // into your own back glass, rebounding high over the net: solved on the unfolded path (glass keeps 70% of the speed)
-      const own = -dir, zg = own * (COURT_Z - R), e = .7; tz = dir * rand(3, 7.5); tx = clamp(tx * .5, -3.5, 3.5); T = rand(1.9, 2.3);
+    case 'contrapared': { // into your own back glass, rebounding high over the net: solved on the unfolded path (glass restitution shared with the simulation)
+      const own = -dir, zg = own * (COURT_Z - R), e = glassE({spin:null}); tz = dir * rand(3, 7.5); tx = clamp(tx * .5, -3.5, 3.5); T = rand(1.9, 2.3);
       const d1 = Math.abs(zg - ball.z), d2 = Math.abs(zg - tz), vz = (d1 + d2 / e) / T;
       S.contra = { vx: (tx - ball.x) / T, vy: (R - ball.y + .5 * G * T * T) / T, vz: own * vz }; spin = null; if (p.human) S.stats.contras = (S.stats.contras || 0) + 1; break; }
     case 'drop': tz = dir * rand(1.1, 2.6); T = clamp(.55 + az * .07, .7, 1.3); spin = 'drop'; tx *= .6;
@@ -1044,6 +1044,7 @@ function warmShaders() { try { singlePassTransparents(); const hidden = []; scen
   const rt = warmShaders.rt || (warmShaders.rt = new THREE.WebGLRenderTarget(16, 16)); renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
   hidden.forEach(o => o.visible = false); } catch (e) { renderer.setRenderTarget(null); } }
 function startMatch(ctx) {
+  if(!ensureMatchRig(()=>startMatch(ctx)))return;
   $('legend').classList.remove('gone');
   S.ctx = ctx; S.games = ctx.games; S.mode = 'match'; drillReset();
   S.seed = (ctx.seed != null ? ctx.seed : (Math.random() * 4294967296)) >>> 0; RNG.seed(S.seed);   // replayable: same seed + same inputs = same match
@@ -1268,8 +1269,17 @@ function movePlayers(dt) {
       let want = waiting ? face : face + clamp(((look - face + Math.PI * 3) % (Math.PI * 2)) - Math.PI, -.7, .7);
       if (p.prep && p.prepYaw) want = p.yaw + p.prepYaw * .5;                          // shoulders already turning into the stroke
       const s2 = p.team === 'P' ? 1 : -1;                                               // a ball past you heading for your glass: turn round to play it off the glass / contrapared
-      if (S.phase === 'rally' && sideOf(ball.z) === p.team && ball.vz * s2 > 0 && (ball.z - p.z) * s2 > .2 && Math.abs(ball.z) > 8 && Math.abs(p.z) > 7 && Math.abs(ball.x - p.x) < 1.6 && S.rally.lastHit !== p.team) want = face + Math.PI * (ball.x - p.x >= 0 === (s2 > 0) ? 1 : -1);
-      if (p.yaw == null) p.yaw = face; p.yaw += (want - p.yaw) * Math.min(1, dt * 5); }
+      const deepGlass=S.phase==='rally'&&sideOf(ball.z)===p.team&&Math.abs(ball.z)>7.8&&Math.abs(p.z)>6.7&&S.rally.lastHit!==p.team;
+      if(deepGlass){
+        const turn=Math.atan2(Math.sin(look-face),Math.cos(look-face));
+        const contra=p.human&&input.contraT>0&&ball.vz*s2>0&&(ball.z-p.z)*s2>.2;
+        // Standard rebound: open the shoulders side-on, don't turn fully away
+        // from the outgoing shot path. Only an explicitly requested contrapared
+        // turns the human all the way toward the glass.
+        want=contra?face+Math.PI*Math.sign(turn||1):face+clamp(turn,-1.05,1.05);
+      }
+      if (p.yaw == null) p.yaw = face;
+      p.yaw += Math.atan2(Math.sin(want-p.yaw),Math.cos(want-p.yaw))*Math.min(1,dt*5); }
     p.swing = Math.max(0, p.swing - dt); p.cool = Math.max(0, p.cool - dt);
     for (let ti = 0; ti < 4; ti++) { const k = TIMERS[ti]; if (p[k] > 0) p[k] -= dt; }
     // racket preparation as the ball comes
@@ -1406,6 +1416,7 @@ function drawBackdrop() { const im = BACKDROP.img; if (!im) return;
   if (BACKDROP.tex) BACKDROP.tex.dispose(); BACKDROP.tex = t; scene.background = t; }
 let backdropTimer = 0;
 function resize() { const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
+  if(renderer.userData?.qualityPixelBudget) renderer.setPixelRatio(renderRatio(renderer.userData.qualityPixelBudget,w,h));
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); setCamera(true);
   clearTimeout(backdropTimer); backdropTimer = setTimeout(drawBackdrop, 150); }
 addEventListener('resize', resize); resize();
@@ -1540,18 +1551,27 @@ approach.rotation.x = -Math.PI / 2; approach.visible = false; scene.add(approach
 // dyn: players and ball cast real-time shadows (high only). Medium and low draw the static shadows once and give
 // players and ball soft contact shadows instead, which removes the whole per-frame shadow pass (about a third of
 // the draw calls with realistic players) on laptops with integrated graphics and on phones.
-const QUAL = { high: { pr: Math.min(devicePixelRatio || 1, mobile ? 1.75 : 2), sh: mobile ? 1024 : 2048, shadows: true, dyn: true },
-  medium: { pr: Math.min(devicePixelRatio || 1, 1.25), sh: 1024, shadows: true, dyn: false }, low: { pr: 1, sh: 512, shadows: true, dyn: false } };
+const QUAL = {
+  high:{pr:2.5,pixels:mobile?2800000:8300000,sh:mobile?1024:2048,shadows:true,dyn:true},
+  medium:{pr:2,pixels:mobile?2100000:4200000,sh:1024,shadows:true,dyn:false},
+  low:{pr:1.5,pixels:mobile?1250000:2100000,sh:512,shadows:true,dyn:false}
+};
+function renderRatio(q,w=innerWidth,h=innerHeight){
+  return Math.min(devicePixelRatio||1,q.pr,Math.sqrt(q.pixels/Math.max(1,w*h)));
+}
 function dynShadows() { return typeof qLevel === 'undefined' || !qLevel || !QUAL[qLevel] || QUAL[qLevel].dyn; }
 let qLevel = null, qFrames = 0, qTime = 0;
 function applyQuality(l) { if (qLevel === l || !QUAL[l]) return; qLevel = l; const q = QUAL[l];
-  if (l === 'low' && settings.players !== 'classic' && typeof REAL !== 'undefined' && REAL.ready && store.get('classicNote', '') !== '1') { store.set('classicNote', '1');
-    setTimeout(() => call('Classic players for smoother play', 'From the next match · change in Settings → Players', 3.5), 400); }
-  renderer.setPixelRatio(q.pr); renderer.setSize(innerWidth, innerHeight, false); sun.castShadow = q.shadows;
+  renderer.userData=renderer.userData||{};renderer.userData.qualityPixelBudget=q;renderer.setPixelRatio(renderRatio(q)); renderer.setSize(innerWidth, innerHeight, false); sun.castShadow = q.shadows;
   renderer.shadowMap.autoUpdate = q.dyn; renderer.shadowMap.needsUpdate = true; ballMesh.castShadow = q.dyn;
   for (const k in players) if (players[k].mesh) players[k].mesh.g.traverse(o => { if (o.isMesh && o.userData.caster) o.castShadow = q.dyn; });
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; if (typeof PROF !== "undefined" && PROF) PROF.mark.push([Math.round(performance.now()), "shadow-realloc " + l]); } sun.shadow.mapSize.set(q.sh, q.sh); }
-function autoQuality(dt) { if (settings.quality !== 'auto') return; qFrames++; qTime += dt;
-  if (qTime > 3) { const fps = qFrames / qTime; qFrames = 0; qTime = 0; if (fps < 38 && S.phase === 'menu') applyQuality(qLevel === 'high' ? 'medium' : 'low'); } }   // settle quality on the menu; a change mid-match rebuilds the shadows (about 1 s on a laptop)
+function autoQuality(dt) {
+  if(settings.quality!=='auto'||S.phase!=='menu'||document.hidden||(realWanted()&&!REAL.ready)){qFrames=0;qTime=0;return;}
+  qFrames++;qTime+=dt;
+  if(qTime>6){const fps=qFrames/qTime;qFrames=0;qTime=0;
+    if(fps<30&&qLevel!=='low')applyQuality(qLevel==='high'?'medium':'low');
+  }
+}   // settle quality on the menu; a change mid-match rebuilds the shadows (about 1 s on a laptop)
 const weakGPU = (() => { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return /intel|hd graphics|uhd|mali|adreno|powervr|swiftshader/i.test(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch (x) { return false; } })();
 applyQuality(settings.quality === 'auto' ? (mobile || weakGPU ? 'medium' : 'high') : settings.quality);

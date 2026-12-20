@@ -145,9 +145,17 @@ scoreboardDraw(0, 0, 0, 0, 'P', false);
 // planters with bush, aloes and palms, and lamp posts. Everything beyond is the painted Lowveld backdrop.
 // Repeated pieces are instanced; static pieces are merged below, so this adds only a handful of draw calls.
 if (VENUE === 'rooftop') {
-  const deckTex = canvasTex(256, 256, (g, w, h) => { const r = mulberry32(77); for (let y = 0; y < h; y += 64) for (let x = 0; x < w; x += 128) {
-      const v = 70 + r() * 14; g.fillStyle = `rgb(${v + 8},${v + 2},${v - 6})`; g.fillRect(x + 1, y + 1, 126, 62); }
-    g.fillStyle = 'rgba(25,22,20,.9)'; for (let y = 0; y <= h; y += 64) g.fillRect(0, y, w, 2); for (let y = 0; y < h; y += 64) for (let x = 0; x <= w; x += 128) g.fillRect(x, y, 2, 64); }, [7.5, 17]);
+  // Warm charcoal limestone pavers with irregular aggregate, staggered joints,
+  // and restrained fine texture. Small grout lines rather than a giant tiled grid.
+  const deckTex=canvasTex(512,512,(g,w,h)=>{
+    const rnd=mulberry32(77);
+    g.fillStyle='#262b30';g.fillRect(0,0,w,h);
+    for(let row=0;row<4;row++)for(let col=-1;col<3;col++){
+      const x=col*256+(row%2)*128,y=row*128,v=Math.floor(64+rnd()*9);
+      g.fillStyle=`rgb(${v+6},${v+4},${v+1})`;g.fillRect(x+1,y+1,254,126);
+    }
+    for(let i=0;i<55000;i++){g.fillStyle=rnd()<.5?'rgba(5,8,12,.10)':'rgba(165,175,185,.075)';g.fillRect(rnd()*w,rnd()*h,.6+rnd()*1.2,.6+rnd()*1.5);}
+  },[7.5,8.5]);deckTex.anisotropy=8;
   const deck = new THREE.Mesh(new THREE.PlaneGeometry(30, 34), new THREE.MeshStandardMaterial({ map: deckTex, roughness: .9 }));
   deck.rotation.x = -Math.PI / 2; deck.position.y = -.06; deck.receiveShadow = true; scene.add(deck);
   apron.visible = false;                                            // outside the walls is terrace, not a dark slab
@@ -169,7 +177,7 @@ if (VENUE === 'rooftop') {
   const spots = []; const r = mulberry32(2026);
   for (let z = -EZ + 1; z <= EZ - 3; z += 2.2) for (const sx of [-1, 1]) spots.push([sx * (EX - .7), z]);
   for (let x = -EX + 1.2; x <= EX - 1.2; x += 2.4) spots.push([x, -EZ + .7]);
-  const pot = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .7, .9), new THREE.MeshStandardMaterial({ color: srgb(0x2b2b2d), roughness: .7 }), spots.length);
+  const pot = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .7, .9), new THREE.MeshStandardMaterial({ color: srgb(0x46505a), roughness: .85 }), spots.length);
   // agave rosettes and aloe flowers in the planters (leaf instances, one draw call), not round bushes
   const leafGeo = new THREE.ConeGeometry(.07, .8, 4); leafGeo.translate(0, .4, 0); leafGeo.scale(1, 1, .35);
   const LEAVES = 14, bush = new THREE.InstancedMesh(leafGeo, new THREE.MeshStandardMaterial({ color: srgb(0x6f9c86), emissive: srgb(0x0d1a14), roughness: .7 }), spots.length * LEAVES);

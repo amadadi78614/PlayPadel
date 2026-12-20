@@ -342,6 +342,21 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
 #pressure[data-k="mp"] { background: #e5484d; color: #fff; }
 .hudBadge.pop { animation: badgePop .35s ease-out; } @keyframes badgePop { from { transform: scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .hudBadge.pop { animation: none; } }
+
+/* Small landscape screens: keep the entire court readable, not covered by a
+   desktop-sized broadcast card. No HUD element intercepts a playing drag. */
+@media (orientation: landscape) and (max-height: 480px) {
+  #board { grid-template-columns:4px minmax(0,auto) 10px 23px 38px; font-size:clamp(10px,1.55vw,13px)!important; border-radius:6px!important; backdrop-filter:none; }
+  #board .venue { font-size:8px; padding:3px 7px 2px; letter-spacing:.10em; }
+  #board .name { max-width:min(23vw,200px); padding:3px 7px; }
+  #board .p { font-size:15px; }
+  #board .srv i { width:6px;height:6px; }
+  #tools { gap:5px; } #tools .iconbtn { width:36px;height:36px;border-radius:7px; }
+  #tools .iconbtn svg { width:17px;height:17px; }
+  #meters { top:calc(85px + env(safe-area-inset-top,0px));width:115px; }
+  #meters .mt { grid-template-columns:39px 1fr;font-size:8px;gap:4px; }
+  body.srv-me #prompt { bottom:calc(14px + env(safe-area-inset-bottom,0px)); font-size:clamp(11px,1.5vw,13px); padding:5px 9px; max-width:72vw; }
+}
 </style>
 
 <style>
@@ -994,7 +1009,7 @@ renderer.domElement.addEventListener('webglcontextlost', e => {          // GPU 
 }, false);
 renderer.domElement.addEventListener('webglcontextrestored', () => { document.body.classList.remove('gfx-lost'); }, false);
 const mobile = matchMedia('(pointer: coarse)').matches;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.75 : 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputEncoding = THREE.sRGBEncoding;
 stageEl.appendChild(renderer.domElement);
@@ -1005,8 +1020,8 @@ const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
 
 // Less flat fill, stronger key: the court reads lit against a dark arena and player shadows show on the turf.
 // Golden hour to match the Lowveld painting: warm low sun from behind the far end, cool-violet sky fill.
-const hemi = new THREE.HemisphereLight(0xb9c4ff, 0x1a120c, 0.5); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffcf96, 1.85);
+const hemi = new THREE.HemisphereLight(0xd9e5ff, 0x57606e, 0.82); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffe0b9, 1.3);
 // High arena floodlights instead of a low harsh sun: short shadows preserve ball/feet clarity.
 sun.position.set(-6, 14, -16); sun.castShadow = true; sun.shadow.normalBias = .018; sun.shadow.bias = -.00015;
 sun.shadow.mapSize.set(2048, 2048);
@@ -1030,36 +1045,41 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshSta
 ground.visible = false; // the painted Lowveld backdrop shows beyond the court surround and stands
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
 // court turf
-const COURT_COLOURS = { blue: ['#0a48c4', 0x1a2433], teal: ['#1b7aa3', 0x16252c], midnight: ['#0b2a66', 0x171f2b], green: ['#0c5a45', 0x18241f], grey: ['#45566c', 0x222d3a] };
-// One texture for the whole court (not tiled): fine turf grain plus a soft light falloff - brightest in the
-// middle under the floodlights, a little darker along the glass and in the corners - so the surface reads
-// as a deep, even professional court instead of a flat sheet.
-const makeTurf = hex => canvasTex(512, 1024, (g, w, h) => {
-  g.fillStyle = hex; g.fillRect(0, 0, w, h);
-  // Original, deterministic microtexture; neutral grain also works for green/grey turf.
-  const rnd = mulberry32(0x50414445);
-  for (let i = 0; i < 46000; i++) {
-    g.fillStyle = rnd() < .58 ? 'rgba(0,7,40,.12)' : 'rgba(120,170,255,.05)';
-    g.fillRect(rnd() * w, rnd() * h, .7 + rnd() * .65, 1.1 + rnd() * 1.8);
-  }
-  // Restrained groomed-fibre variation along the court (not football stripes).
-  for (let i = 0; i < 18; i++) { const x = i * w / 18, q = g.createLinearGradient(x, 0, x+w/18, 0);
-    q.addColorStop(0, 'rgba(0,12,42,.065)'); q.addColorStop(.52, 'rgba(165,204,255,.035)'); q.addColorStop(1, 'rgba(0,12,42,.04)');
-    g.fillStyle=q; g.fillRect(x,0,w/18,h); }
-  // Micro scuff at service zones, kept subtle enough that the ball remains highest contrast.
-  for (const z of [.16,.41,.59,.84]) for (const x of [.25,.75]) {
-    const q=g.createRadialGradient(w*x,h*z,0,w*x,h*z,w*.23);
-    q.addColorStop(0,'rgba(205,219,240,.055)');q.addColorStop(1,'rgba(205,219,240,0)');g.fillStyle=q;g.fillRect(0,0,w,h);
-  }
-  // Two broad pools of court lighting, baked into the existing texture (no extra light/shadow pass).
-  for (const z of [.26, .74]) { const cy = h * z, pool = g.createRadialGradient(w * .5, cy, w * .06, w * .5, cy, w * .87);
-    pool.addColorStop(0, 'rgba(180,215,255,.09)'); pool.addColorStop(.5, 'rgba(180,215,255,.025)'); pool.addColorStop(1, 'rgba(205,224,255,0)');
-    g.fillStyle = pool; g.fillRect(0, 0, w, h); }
-  for (const [x0, y0, x1, y1] of [[0, 0, 36, 0], [w, 0, w - 36, 0], [0, 0, 0, 36], [0, h, 0, h - 36]]) { const e = g.createLinearGradient(x0, y0, x1, y1); e.addColorStop(0, 'rgba(0,0,20,.34)'); e.addColorStop(1, 'rgba(0,0,20,0)'); g.fillStyle = e; g.fillRect(0, 0, w, h); }
-});
-const turf = makeTurf((COURT_COLOURS[settings.court] || COURT_COLOURS.blue)[0]);
-const court = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X * 2, COURT_Z * 2), new THREE.MeshStandardMaterial({ map: turf, roughness: .95, toneMapped: false }));
-court.rotation.x = -Math.PI / 2; court.receiveShadow = true; scene.add(court);
+// Original high-resolution turf: multi-scale, non-striped fibre and sand grain.
+const COURT_COLOURS = { blue: ['#083681', 0x1a2433], teal: ['#0e6373', 0x16252c], midnight: ['#10254e', 0x171f2b], green: ['#0b513c', 0x18241f], grey: ['#39485b', 0x222d3a] };
+const makeTurf = hex => {
+  const t=canvasTex(1024,2048,(g,w,h)=>{
+    const base=[1,3,5].map(n=>parseInt(hex.slice(n,n+2),16)), rnd=mulberry32(0x50414445);
+    const img=g.createImageData(w,h),d=img.data;
+    // Correlated macro grain with finer irregular individual filaments, no visible repeating stripes.
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=(y*w+x)*4, broad=2.6*Math.sin(x*.028+y*.017)+1.8*Math.sin(y*.043-x*.019);
+      const u=rnd(),noise=(u-.5)*17+(rnd()-.5)*7+broad;
+      const sand=u>.977?11:0;
+      d[i]=clamp(base[0]+noise*.55+sand,0,255);d[i+1]=clamp(base[1]+noise*.88+sand,0,255);d[i+2]=clamp(base[2]+noise*1.2+sand,0,255);d[i+3]=255;
+    }
+    g.putImageData(img,0,0);
+    // Short flecks aligned roughly with the groomed turf, never long painted bands.
+    for(let i=0;i<58000;i++){
+      g.fillStyle=i%3?'rgba(0,7,30,.16)':'rgba(180,211,247,.09)';
+      g.fillRect(rnd()*w,rnd()*h,.65+rnd()*.9,1.2+rnd()*2.4);
+    }
+    // Subtle wear at the service zones, with dark edges where the turf meets the glass.
+    for(const z of [.18,.42,.58,.82]) for(const x of [.25,.75]){
+      const q=g.createRadialGradient(w*x,h*z,0,w*x,h*z,w*.18);q.addColorStop(0,'rgba(174,195,216,.038)');q.addColorStop(1,'rgba(174,195,216,0)');g.fillStyle=q;g.fillRect(0,0,w,h);
+    }
+    for(const [x0,y0,x1,y1] of [[0,0,48,0],[w,0,w-48,0],[0,0,0,48],[0,h,0,h-48]]){
+      const q=g.createLinearGradient(x0,y0,x1,y1);q.addColorStop(0,'rgba(0,8,26,.24)');q.addColorStop(1,'rgba(0,8,26,0)');g.fillStyle=q;g.fillRect(0,0,w,h);
+    }
+  });
+  t.anisotropy=Math.min(16,renderer.capabilities?.getMaxAnisotropy?.()||8);
+  t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;
+  return t;
+};
+let turfColour=COURT_COLOURS[settings.court]?settings.court:'blue';
+const turf=makeTurf(COURT_COLOURS[turfColour][0]);
+const court=new THREE.Mesh(new THREE.PlaneGeometry(COURT_X*2,COURT_Z*2),new THREE.MeshStandardMaterial({map:turf,roughness:.97,toneMapped:false}));
+court.rotation.x=-Math.PI/2;court.receiveShadow=true;scene.add(court);
 const apronTex = canvasTex(256, 256, (g,w,h) => {
   g.fillStyle='#d6dfec';g.fillRect(0,0,w,h);const rnd=mulberry32(0x52554e4f);
   for(let i=0;i<10000;i++){g.fillStyle=rnd()<.5?'rgba(0,0,0,.10)':'rgba(255,255,255,.13)';g.fillRect(rnd()*w,rnd()*h,1,1);}
@@ -1069,13 +1089,19 @@ const apronTex = canvasTex(256, 256, (g,w,h) => {
 });
 const apron = new THREE.Mesh(new THREE.PlaneGeometry(RUNOFF_X * 2, COURT_Z * 2 + 3), new THREE.MeshStandardMaterial({ color: 0x172333, map: apronTex, roughness: .95 }));
 apron.rotation.x = -Math.PI / 2; apron.position.y = -0.005; apron.receiveShadow = true; scene.add(apron);
-function setCourtColour(name) { const c = COURT_COLOURS[name] || COURT_COLOURS.blue; const old = court.material.map;
-  court.material.map = makeTurf(c[0]); court.material.needsUpdate = true; if (old) old.dispose(); apron.material.color.copy(srgb(c[1])); }
+function setCourtColour(name) { name=COURT_COLOURS[name]?name:'blue'; const c=COURT_COLOURS[name];
+  if(name!==turfColour){const old=court.material.map;court.material.map=makeTurf(c[0]);court.material.needsUpdate=true;turfColour=name;if(old)old.dispose();}
+  apron.material.color.copy(srgb(c[1])); }
 setCourtColour(settings.court);
-const lineMat = new THREE.MeshBasicMaterial({ color: 0xf3f6fb, toneMapped: false });
-function line(w, d, x, z) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), lineMat); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.004, z); scene.add(m); }
-line(COURT_X * 2, 0.05, 0, SVC_Z); line(COURT_X * 2, 0.05, 0, -SVC_Z); line(0.05, SVC_Z * 2, 0, 0);
-line(0.05, 0.2, 0, COURT_Z - 0.1); line(0.05, 0.2, 0, -COURT_Z + 0.1);
+const lineMat = new THREE.MeshBasicMaterial({color:srgb(0xf7f9fd),toneMapped:false});
+// Exact FIP court markings: 5 cm wide service lines at ±6.95 m, and
+// centre line protruding 20 cm past each service line, NOT ticks at the back walls.
+const LINE_W=.05, LINE_EXT=.20;
+const courtMarkings=[];
+function line(w,d,x,z){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),lineMat);m.rotation.x=-Math.PI/2;
+  m.position.set(x,.008,z);m.name='Court marking';courtMarkings.push({w,d,x,z});scene.add(m);}
+line(COURT_X*2,LINE_W,0,SVC_Z);line(COURT_X*2,LINE_W,0,-SVC_Z);
+line(LINE_W,2*(SVC_Z+LINE_W/2+LINE_EXT),0,0);
 
 // walls: glass + mesh
 // A single transparent pass per panel; the faint reflections and panel seams
@@ -1086,20 +1112,20 @@ const glassTex = canvasTex(128,256,(g,w,h)=>{
   g.fillStyle='rgba(217,240,255,.82)';g.fillRect(0,0,1,h);g.fillRect(w-1,0,1,h);g.fillRect(0,0,w,2);
   g.fillStyle='rgba(215,239,255,.40)';g.fillRect(8,0,2,h);
 },[4,1]);
-const glassMat = new THREE.MeshStandardMaterial({ color: 0xc7eaff, map:glassTex, transparent: true, opacity: .32, roughness: .09, metalness: .18, side: THREE.DoubleSide, depthWrite: false });
+const glassMat = new THREE.MeshStandardMaterial({ color: 0xc7eaff, map:glassTex, transparent: true, opacity: .23, roughness: .12, metalness: .06, side: THREE.DoubleSide, depthWrite: false });
 glassMat.forceSinglePass=true;
 // Fresnel sheen: glass brightens and becomes more opaque at grazing angles, so the walls read as real glass panes.
 const glassFresnel = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>',
-  'float frn = pow(1.0 - abs(dot(normalize(-vViewPosition), normalize(normal))), 3.0); gl_FragColor.rgb += vec3(.75, .85, .95) * frn * .35; gl_FragColor.a = min(1.0, gl_FragColor.a + frn * .45);\n#include <dithering_fragment>'); };
+  'float frn = pow(1.0 - abs(dot(normalize(-vViewPosition), normalize(normal))), 3.0); gl_FragColor.rgb += vec3(.75, .85, .95) * frn * .19; gl_FragColor.a = min(1.0, gl_FragColor.a + frn * .19);\n#include <dithering_fragment>'); };
 glassMat.onBeforeCompile = glassFresnel; glassMat.customProgramCacheKey = () => 'glass-fresnel';
 const sideGlassTex=glassTex.clone();sideGlassTex.repeat.set(2,1);sideGlassTex.needsUpdate=true;
 const sideGlassMat=glassMat.clone();sideGlassMat.map=sideGlassTex;sideGlassMat.forceSinglePass=true;sideGlassMat.onBeforeCompile=glassFresnel;sideGlassMat.customProgramCacheKey=()=>'glass-fresnel';
 // Welded square wire mesh (50 x 50 mm look), as on real padel fences.
-const meshTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(14,16,20,.82)'; g.lineWidth = 3;
+const meshTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(26,33,41,.77)'; g.lineWidth = 4;
   g.strokeRect(0, 0, w, h); }, [1, 1]);
-function meshMaterial(rx, ry) { const t = meshTex.clone(); t.needsUpdate = true; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
+function meshMaterial(rx, ry) { const t = meshTex.clone(); t.needsUpdate = true; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx*6, ry*6);
   return new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false }); }
-const frameMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x15181d).convertSRGBToLinear(), roughness: .38, metalness: .55 }); // black powder-coated steel
+const frameMat = new THREE.MeshStandardMaterial({ color: srgb(0x303b45), roughness: .50, metalness: .18 }); // black powder-coated steel
 function panel(w, h, mat, x, y, z, ry) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m; }
 function post(x, z, h) { const p = new THREE.Mesh(new THREE.BoxGeometry(.08, h, .08), frameMat); p.position.set(x, h / 2, z); p.castShadow = true; scene.add(p); }
 // The back glass at your end sits between the follow camera and the court: a near-clear pane (no reflection
@@ -1189,8 +1215,8 @@ for (const s of [-1, 1]) {
 // net
 // Tournament net: fine black knotted mesh with a faint dark body, white headband, black side posts.
 const netTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = 'rgba(6,8,12,.16)'; g.fillRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(8,10,14,.96)'; g.lineWidth = 3; g.strokeRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,1)'; for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) g.fillRect(x - 3, y - 3, 6, 6); }, [72, 6]);
-netTex.anisotropy = 4;
+  g.strokeStyle = 'rgba(8,10,14,.96)'; g.lineWidth = 3; g.strokeRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,1)'; for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) g.fillRect(x - 3, y - 3, 6, 6); }, [190, 16]);
+netTex.anisotropy = 8;
 const net = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X * 2, NET_H - .06), new THREE.MeshBasicMaterial({ map: netTex, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
 net.position.set(0, (NET_H - .06) / 2, 0); scene.add(net);
 const tape = new THREE.Mesh(new THREE.BoxGeometry(COURT_X * 2, .075, .035), lineMat); tape.position.set(0, NET_H - .035, 0); scene.add(tape);
@@ -1444,9 +1470,17 @@ scoreboardDraw(0, 0, 0, 0, 'P', false);
 // planters with bush, aloes and palms, and lamp posts. Everything beyond is the painted Lowveld backdrop.
 // Repeated pieces are instanced; static pieces are merged below, so this adds only a handful of draw calls.
 if (VENUE === 'rooftop') {
-  const deckTex = canvasTex(256, 256, (g, w, h) => { const r = mulberry32(77); for (let y = 0; y < h; y += 64) for (let x = 0; x < w; x += 128) {
-      const v = 70 + r() * 14; g.fillStyle = `rgb(${v + 8},${v + 2},${v - 6})`; g.fillRect(x + 1, y + 1, 126, 62); }
-    g.fillStyle = 'rgba(25,22,20,.9)'; for (let y = 0; y <= h; y += 64) g.fillRect(0, y, w, 2); for (let y = 0; y < h; y += 64) for (let x = 0; x <= w; x += 128) g.fillRect(x, y, 2, 64); }, [7.5, 17]);
+  // Warm charcoal limestone pavers with irregular aggregate, staggered joints,
+  // and restrained fine texture. Small grout lines rather than a giant tiled grid.
+  const deckTex=canvasTex(512,512,(g,w,h)=>{
+    const rnd=mulberry32(77);
+    g.fillStyle='#262b30';g.fillRect(0,0,w,h);
+    for(let row=0;row<4;row++)for(let col=-1;col<3;col++){
+      const x=col*256+(row%2)*128,y=row*128,v=Math.floor(64+rnd()*9);
+      g.fillStyle=`rgb(${v+6},${v+4},${v+1})`;g.fillRect(x+1,y+1,254,126);
+    }
+    for(let i=0;i<55000;i++){g.fillStyle=rnd()<.5?'rgba(5,8,12,.10)':'rgba(165,175,185,.075)';g.fillRect(rnd()*w,rnd()*h,.6+rnd()*1.2,.6+rnd()*1.5);}
+  },[7.5,8.5]);deckTex.anisotropy=8;
   const deck = new THREE.Mesh(new THREE.PlaneGeometry(30, 34), new THREE.MeshStandardMaterial({ map: deckTex, roughness: .9 }));
   deck.rotation.x = -Math.PI / 2; deck.position.y = -.06; deck.receiveShadow = true; scene.add(deck);
   apron.visible = false;                                            // outside the walls is terrace, not a dark slab
@@ -1468,7 +1502,7 @@ if (VENUE === 'rooftop') {
   const spots = []; const r = mulberry32(2026);
   for (let z = -EZ + 1; z <= EZ - 3; z += 2.2) for (const sx of [-1, 1]) spots.push([sx * (EX - .7), z]);
   for (let x = -EX + 1.2; x <= EX - 1.2; x += 2.4) spots.push([x, -EZ + .7]);
-  const pot = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .7, .9), new THREE.MeshStandardMaterial({ color: srgb(0x2b2b2d), roughness: .7 }), spots.length);
+  const pot = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .7, .9), new THREE.MeshStandardMaterial({ color: srgb(0x46505a), roughness: .85 }), spots.length);
   // agave rosettes and aloe flowers in the planters (leaf instances, one draw call), not round bushes
   const leafGeo = new THREE.ConeGeometry(.07, .8, 4); leafGeo.translate(0, .4, 0); leafGeo.scale(1, 1, .35);
   const LEAVES = 14, bush = new THREE.InstancedMesh(leafGeo, new THREE.MeshStandardMaterial({ color: srgb(0x6f9c86), emissive: srgb(0x0d1a14), roughness: .7 }), spots.length * LEAVES);
@@ -1710,14 +1744,17 @@ function animatePlayer(p, dt) {
 }
 
 // ------------------------------------------------------------------ realistic players (Adobe Mixamo characters + motion clips)
-// Loaded in the background; until they arrive, or if they fail, or on low graphics / "Classic" setting, the procedural players above are used.
+// Loaded in the background. The menu may preview classic figures, but matches wait for real rigs unless Classic is deliberately selected.
 const REAL = { ready: false, failed: false, chars: {}, clips: {}, tried: false };
 const REAL_BODIES = ['remy', 'josh', 'sophie'];
-const realFabric=canvasTex(128,128,(g,w,h)=>{
-  g.fillStyle='#e8edf4';g.fillRect(0,0,w,h);
-  g.fillStyle='rgba(255,255,255,.15)';for(let x=0;x<w;x+=4)g.fillRect(x,0,1,h);
-  g.fillStyle='rgba(22,35,60,.075)';for(let y=0;y<h;y+=4)g.fillRect(0,y,w,1);
-},[3,3]);realFabric.userData.shared=true;
+const realFabric=canvasTex(256,256,(g,w,h)=>{
+  g.fillStyle='#f4f6fa';g.fillRect(0,0,w,h);const rnd=mulberry32(0x4b4954);
+  // Micro-knit mesh, not enlarged checkerboard cloth.
+  for(let y=0;y<h;y+=3)for(let x=0;x<w;x+=3){
+    g.fillStyle=rnd()<.55?'rgba(25,33,51,.085)':'rgba(255,255,255,.22)';
+    g.fillRect(x+(y%2),y,1,2);
+  }
+},[3,3]);realFabric.anisotropy=8;realFabric.userData.shared=true;
 const REAL_SHIRT = /^(Tops|Ch23_Suit|Ch22_Shirt)$/;          // the garment that carries the team colour
 const REAL_STRIKE = { fore: .90, back: 1.10, smash: .76 };    // measured racket-head position: in front, on the proper side / overhead
 // Rig clean-up at load: some exports prefix bones "mixamorig2:" / "mixamorig2Hips" (Sophie). The clips and the
@@ -1725,7 +1762,8 @@ const REAL_STRIKE = { fore: .90, back: 1.10, smash: .76 };    // measured racket
 // (Merging each body's parts onto one skeleton was tried and rejected: the parts were bound with different bind
 // poses per bone, so a shared skeleton would distort them.)
 function normaliseRig(root) { root.traverse(o => { if (o.isBone) o.name = o.name.replace(/^mixamorig\d*:?/, 'mixamorig'); }); }
-function realWanted() { return settings.players !== 'classic' && typeof THREE.GLTFLoader === 'function' && typeof THREE.SkeletonUtils === 'object' && settings.quality !== 'low' && (typeof qLevel === 'undefined' || qLevel !== 'low'); }
+// Mesh quality is a deliberate player setting; GPU quality only changes render cost.
+function realWanted() { return settings.players !== 'classic' && typeof THREE.GLTFLoader === 'function' && typeof THREE.SkeletonUtils === 'object'; }
 // Test-only motion trial: ?mocap=cmu swaps in clips retargeted from the CMU Graphics Lab Motion Capture Database
 // (free, commercial use allowed; tools/bvh2mixamo.py). Default: the CMU run (better stride and arm swing); the side-step
 // stays the original (the CMU one is a casual crossover, not a padel shuffle). ?mocap=off = original clips, ?mocap=cmu = both.
@@ -1802,11 +1840,14 @@ function blankFaces(root) {
   });
 }
 function loadRealPlayers(done) {
-  if (REAL.tried || !realWanted()) return; REAL.tried = true;
+  if(!realWanted())return Promise.resolve(false);
+  if(REAL.ready)return Promise.resolve(true);
+  if(REAL.tried)return REAL.loading||Promise.resolve(false);
+  REAL.tried=true;REAL.failed=false;
   const L = new THREE.GLTFLoader(), get = u => new Promise((res, rej) => L.load('models/' + u + '.glb', res, undefined, rej));
   const normal = ['idle', 'jog', 'side', 'fore', 'back', 'smash', 'win', 'cheer'];
   const extra = MOTION_LAYER ? ['shuffle_pos', 'shuffle_neg', 'backpedal', 'serve_procedural'] : [];
-  Promise.all([...REAL_BODIES.map(get), ...normal.map(n => get(motionAsset(n)).catch(e => { if (motionAsset(n) !== 'a_' + n) return get('a_' + n); throw e; })),
+  REAL.loading=Promise.all([...REAL_BODIES.map(get), ...normal.map(n => get(motionAsset(n)).catch(e => { if (motionAsset(n) !== 'a_' + n) return get('a_' + n); throw e; })),
     ...extra.map(n => get('a_' + n).catch(() => null))]).then(list => {
     REAL_BODIES.forEach((b, i) => { const g = list[i].scene; normaliseRig(g); try { blankFaces(g); } catch (e) { (window.__faceErr = window.__faceErr || []).push(b + ': ' + e.message); } g.updateMatrixWorld(true);
       let lo = 1e9, hi = -1e9; const v = new THREE.Vector3();
@@ -1816,8 +1857,40 @@ function loadRealPlayers(done) {
       REAL.chars[b] = { scene: g, h: hi - lo, lo }; });
     [...normal, ...extra].forEach((n, i) => { const asset = list[REAL_BODIES.length + i], c = asset && asset.animations[0];
       if (!c) return; c.athleticReady = n === 'idle' && c.name === 'ready_athletic'; c.tracks = c.tracks.filter(t => !/\.(position|scale)$/.test(t.name)); c.name = n; REAL.clips[n] = c; });   // rotations only: the game moves the player
-    REAL.ready = true; done && done();
-  }).catch(() => { REAL.failed = true; });
+    REAL.ready=true;REAL.failed=false;
+    try{if(done)done();}catch(e){console.error('Model preview refresh failed',e);}
+    return true;
+  }).catch(e=>{REAL.failed=true;REAL.loadError=String(e?.message||'A character or animation failed to download.');return false;});
+  return REAL.loading;
+}
+// Prevent a fast Start tap or a slow connection from silently locking classic
+// figures into an entire match. The loading panel can be cancelled or retried.
+let rigGate=null;
+function ensureMatchRig(start){
+  if(settings.players==='classic'||REAL.ready)return true;
+  if(rigGate)return false;
+  const gate=document.createElement('div');rigGate=gate;gate.id='rigLoadGate';gate.setAttribute('role','dialog');gate.setAttribute('aria-modal','true');
+  gate.style.cssText='position:fixed;inset:0;z-index:2000;background:#071222ed;display:grid;place-items:center;padding:20px;color:#eef4fc;text-align:center';
+  const inner=document.createElement('div');inner.style.cssText='max-width:380px;font:500 15px/1.55 system-ui,sans-serif';
+  const title=document.createElement('h2'),msg=document.createElement('p'),retry=document.createElement('button'),cancel=document.createElement('button'),classic=document.createElement('button');
+  title.textContent='Preparing the court';msg.textContent='Loading detailed players and stroke animations…';
+  for(const b of [retry,cancel,classic]){b.style.cssText='display:block;margin:10px auto 0;padding:10px 18px;color:#eef4fc;background:#182b44;border:1px solid #506278;border-radius:7px;font:600 14px system-ui;';inner.appendChild(b);}
+  retry.textContent='Retry loading';retry.hidden=true;classic.textContent='Play with classic figures instead';classic.hidden=true;cancel.textContent='Cancel';
+  inner.prepend(title,msg);gate.appendChild(inner);document.body.appendChild(gate);
+  let active=true;
+  function close(){active=false;rigGate=null;gate.remove();}
+  cancel.addEventListener('click',close);
+  classic.addEventListener('click',()=>{close();settings.players='classic';store.set('players','classic');start();});
+  function attempt(reset){
+    if(reset){REAL.tried=false;REAL.loading=null;REAL.failed=false;}
+    title.textContent='Preparing the court';msg.textContent='Loading detailed players and stroke animations…';retry.hidden=true;classic.hidden=true;
+    loadRealPlayers().then(ok=>{
+      if(!active)return;
+      if(ok&&REAL.ready){close();start();}
+      else{title.textContent='Players could not load';msg.textContent='Check your connection and retry. The game will not silently reduce character quality.';retry.hidden=false;classic.hidden=false;}
+    });
+  }
+  retry.addEventListener('click',()=>attempt(true));attempt(false);return false;
 }
 function realBodyFor(look, slot) {
   if (look.body && REAL_BODIES.includes(look.body)) return look.body;
@@ -1831,13 +1904,13 @@ function makeRealPlayer(look, num, marker, slot) {
   let hand = null;
   m.traverse(o => { if (o.isBone && o.name === 'mixamorigRightHand') hand = o;
     if (o.isMesh) { o.castShadow = dynShadows(); o.userData.caster = true; o.frustumCulled = false;
-      if (REAL_SHIRT.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: look.shirt, map:realFabric, roughness: .86 });
+      if (REAL_SHIRT.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: srgb(look.shirt), map:realFabric, roughness: .78 });
       // Proper match kit: team shorts and clean white court sneakers instead of the models' street clothes.
-      else if (/Pants|Bottoms/.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: look.shorts || '#1b2433', map: realFabric, roughness: .82 });
-      else if (/Shoes|Sneakers/.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: '#f1f3f6', roughness: .55 }); }
+      else if (/Pants|Bottoms/.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: srgb(look.shorts || '#1b2433'), map: realFabric, roughness: .82 });
+      else if (/Shoes|Sneakers/.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: srgb(0xf1f3f6), normalMap:o.material?.normalMap||null, roughness: .55 }); }
     if (o.name === 'kitCap') { const h = [...String(look.shirt) + (num || 0) + slot].reduce((a, ch) => a * 31 + ch.charCodeAt(0) | 0, 7);
       o.visible = look.cap !== undefined ? !!look.cap : (Math.abs(h) % 2 === 0);
-      const cm = new THREE.MeshStandardMaterial({ color: Math.abs(h) % 3 ? '#f4f6f9' : look.shirt, roughness: .75 }); o.traverse(q => { if (q.isMesh) q.material = cm; }); } });
+      const cm = new THREE.MeshStandardMaterial({ color: srgb(Math.abs(h) % 3 ? '#f4f6f9' : look.shirt), roughness: .75 }); o.traverse(q => { if (q.isMesh) q.material = cm; }); } });
   // racket in the right hand, sized in world metres whatever the skeleton's units
   const rk = new THREE.Group();
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(.018, .017, .13, 8), mat('#1b1b1b', .5)); grip.position.y = -.01; rk.add(grip);
@@ -2318,7 +2391,7 @@ function configureAI(ctx) {
 }
 
 // ------------------------------------------------------------------ ball physics (pure)
-function glassE(b) { return b.spin === 'slice' || b.spin === 'drop' ? .5 : b.spin === 'vibora' ? .55 : b.spin === 'kick' ? .9 : .7; }
+function glassE(b) { return b.spin === 'drop' ? .5 : b.spin === 'slice' ? .68 : b.spin === 'vibora' ? .72 : b.spin === 'kick' ? .9 : .7; }
 function stepBall(b, dt, evs) {
   const px = b.x, pz = b.z, py = b.y;
   b.vy -= G * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
@@ -2328,9 +2401,9 @@ function stepBall(b, dt, evs) {
   }
   if (b.y < R) { b.y = R; if (b.vy < 0) { const imp = -b.vy; let e = .72, h = .84;
     if (b.spin && !b.spinUsed) {
-      if (b.spin === 'slice') { e = .46; h = .66; } else if (b.spin === 'drop') { e = .34; h = .42; }
+      if (b.spin === 'slice') { e = .56; h = .76; } else if (b.spin === 'drop') { e = .34; h = .42; }
       else if (b.spin === 'kick') { e = 1.04; h = .95; } else if (b.spin === 'top') { e = .8; h = .9; }
-      else if (b.spin === 'vibora') { e = .5; h = .8; b.vx += Math.sign(b.vx || 1) * 2.4; }   // sidespin kicks it towards the side glass
+      else if (b.spin === 'vibora') { e = .58; h = .84; b.vx += Math.sign(b.vx || 1) * 2.4; }   // sidespin kicks it towards the side glass
       else if (b.spin === 'chiq') { e = .55; h = .75; }
       b.spinUsed = true; }
     b.vy = imp * e; b.vx *= h; b.vz *= h; if (b.vy < .35) b.vy = 0; evs && evs.push({ t: 'floor', imp }); } }
@@ -2497,8 +2570,8 @@ function shot(who, aim) {
       S.lobDeep = grand() < good;
       if (S.lobDeep) { tz = dir * rand(8.7, 9.5); T = rand(2.25, 2.55); } else { tz = dir * rand(6.4, 8.0); T = rand(1.7, 2.0); }
       break; }
-    case 'contrapared': { // into your own back glass, rebounding high over the net: solved on the unfolded path (glass keeps 70% of the speed)
-      const own = -dir, zg = own * (COURT_Z - R), e = .7; tz = dir * rand(3, 7.5); tx = clamp(tx * .5, -3.5, 3.5); T = rand(1.9, 2.3);
+    case 'contrapared': { // into your own back glass, rebounding high over the net: solved on the unfolded path (glass restitution shared with the simulation)
+      const own = -dir, zg = own * (COURT_Z - R), e = glassE({spin:null}); tz = dir * rand(3, 7.5); tx = clamp(tx * .5, -3.5, 3.5); T = rand(1.9, 2.3);
       const d1 = Math.abs(zg - ball.z), d2 = Math.abs(zg - tz), vz = (d1 + d2 / e) / T;
       S.contra = { vx: (tx - ball.x) / T, vy: (R - ball.y + .5 * G * T * T) / T, vz: own * vz }; spin = null; if (p.human) S.stats.contras = (S.stats.contras || 0) + 1; break; }
     case 'drop': tz = dir * rand(1.1, 2.6); T = clamp(.55 + az * .07, .7, 1.3); spin = 'drop'; tx *= .6;
@@ -3311,6 +3384,7 @@ function warmShaders() { try { singlePassTransparents(); const hidden = []; scen
   const rt = warmShaders.rt || (warmShaders.rt = new THREE.WebGLRenderTarget(16, 16)); renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
   hidden.forEach(o => o.visible = false); } catch (e) { renderer.setRenderTarget(null); } }
 function startMatch(ctx) {
+  if(!ensureMatchRig(()=>startMatch(ctx)))return;
   $('legend').classList.remove('gone');
   S.ctx = ctx; S.games = ctx.games; S.mode = 'match'; drillReset();
   S.seed = (ctx.seed != null ? ctx.seed : (Math.random() * 4294967296)) >>> 0; RNG.seed(S.seed);   // replayable: same seed + same inputs = same match
@@ -3535,8 +3609,17 @@ function movePlayers(dt) {
       let want = waiting ? face : face + clamp(((look - face + Math.PI * 3) % (Math.PI * 2)) - Math.PI, -.7, .7);
       if (p.prep && p.prepYaw) want = p.yaw + p.prepYaw * .5;                          // shoulders already turning into the stroke
       const s2 = p.team === 'P' ? 1 : -1;                                               // a ball past you heading for your glass: turn round to play it off the glass / contrapared
-      if (S.phase === 'rally' && sideOf(ball.z) === p.team && ball.vz * s2 > 0 && (ball.z - p.z) * s2 > .2 && Math.abs(ball.z) > 8 && Math.abs(p.z) > 7 && Math.abs(ball.x - p.x) < 1.6 && S.rally.lastHit !== p.team) want = face + Math.PI * (ball.x - p.x >= 0 === (s2 > 0) ? 1 : -1);
-      if (p.yaw == null) p.yaw = face; p.yaw += (want - p.yaw) * Math.min(1, dt * 5); }
+      const deepGlass=S.phase==='rally'&&sideOf(ball.z)===p.team&&Math.abs(ball.z)>7.8&&Math.abs(p.z)>6.7&&S.rally.lastHit!==p.team;
+      if(deepGlass){
+        const turn=Math.atan2(Math.sin(look-face),Math.cos(look-face));
+        const contra=p.human&&input.contraT>0&&ball.vz*s2>0&&(ball.z-p.z)*s2>.2;
+        // Standard rebound: open the shoulders side-on, don't turn fully away
+        // from the outgoing shot path. Only an explicitly requested contrapared
+        // turns the human all the way toward the glass.
+        want=contra?face+Math.PI*Math.sign(turn||1):face+clamp(turn,-1.05,1.05);
+      }
+      if (p.yaw == null) p.yaw = face;
+      p.yaw += Math.atan2(Math.sin(want-p.yaw),Math.cos(want-p.yaw))*Math.min(1,dt*5); }
     p.swing = Math.max(0, p.swing - dt); p.cool = Math.max(0, p.cool - dt);
     for (let ti = 0; ti < 4; ti++) { const k = TIMERS[ti]; if (p[k] > 0) p[k] -= dt; }
     // racket preparation as the ball comes
@@ -3673,6 +3756,7 @@ function drawBackdrop() { const im = BACKDROP.img; if (!im) return;
   if (BACKDROP.tex) BACKDROP.tex.dispose(); BACKDROP.tex = t; scene.background = t; }
 let backdropTimer = 0;
 function resize() { const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
+  if(renderer.userData?.qualityPixelBudget) renderer.setPixelRatio(renderRatio(renderer.userData.qualityPixelBudget,w,h));
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); setCamera(true);
   clearTimeout(backdropTimer); backdropTimer = setTimeout(drawBackdrop, 150); }
 addEventListener('resize', resize); resize();
@@ -3807,19 +3891,28 @@ approach.rotation.x = -Math.PI / 2; approach.visible = false; scene.add(approach
 // dyn: players and ball cast real-time shadows (high only). Medium and low draw the static shadows once and give
 // players and ball soft contact shadows instead, which removes the whole per-frame shadow pass (about a third of
 // the draw calls with realistic players) on laptops with integrated graphics and on phones.
-const QUAL = { high: { pr: Math.min(devicePixelRatio || 1, mobile ? 1.75 : 2), sh: mobile ? 1024 : 2048, shadows: true, dyn: true },
-  medium: { pr: Math.min(devicePixelRatio || 1, 1.25), sh: 1024, shadows: true, dyn: false }, low: { pr: 1, sh: 512, shadows: true, dyn: false } };
+const QUAL = {
+  high:{pr:2.5,pixels:mobile?2800000:8300000,sh:mobile?1024:2048,shadows:true,dyn:true},
+  medium:{pr:2,pixels:mobile?2100000:4200000,sh:1024,shadows:true,dyn:false},
+  low:{pr:1.5,pixels:mobile?1250000:2100000,sh:512,shadows:true,dyn:false}
+};
+function renderRatio(q,w=innerWidth,h=innerHeight){
+  return Math.min(devicePixelRatio||1,q.pr,Math.sqrt(q.pixels/Math.max(1,w*h)));
+}
 function dynShadows() { return typeof qLevel === 'undefined' || !qLevel || !QUAL[qLevel] || QUAL[qLevel].dyn; }
 let qLevel = null, qFrames = 0, qTime = 0;
 function applyQuality(l) { if (qLevel === l || !QUAL[l]) return; qLevel = l; const q = QUAL[l];
-  if (l === 'low' && settings.players !== 'classic' && typeof REAL !== 'undefined' && REAL.ready && store.get('classicNote', '') !== '1') { store.set('classicNote', '1');
-    setTimeout(() => call('Classic players for smoother play', 'From the next match · change in Settings → Players', 3.5), 400); }
-  renderer.setPixelRatio(q.pr); renderer.setSize(innerWidth, innerHeight, false); sun.castShadow = q.shadows;
+  renderer.userData=renderer.userData||{};renderer.userData.qualityPixelBudget=q;renderer.setPixelRatio(renderRatio(q)); renderer.setSize(innerWidth, innerHeight, false); sun.castShadow = q.shadows;
   renderer.shadowMap.autoUpdate = q.dyn; renderer.shadowMap.needsUpdate = true; ballMesh.castShadow = q.dyn;
   for (const k in players) if (players[k].mesh) players[k].mesh.g.traverse(o => { if (o.isMesh && o.userData.caster) o.castShadow = q.dyn; });
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; if (typeof PROF !== "undefined" && PROF) PROF.mark.push([Math.round(performance.now()), "shadow-realloc " + l]); } sun.shadow.mapSize.set(q.sh, q.sh); }
-function autoQuality(dt) { if (settings.quality !== 'auto') return; qFrames++; qTime += dt;
-  if (qTime > 3) { const fps = qFrames / qTime; qFrames = 0; qTime = 0; if (fps < 38 && S.phase === 'menu') applyQuality(qLevel === 'high' ? 'medium' : 'low'); } }   // settle quality on the menu; a change mid-match rebuilds the shadows (about 1 s on a laptop)
+function autoQuality(dt) {
+  if(settings.quality!=='auto'||S.phase!=='menu'||document.hidden||(realWanted()&&!REAL.ready)){qFrames=0;qTime=0;return;}
+  qFrames++;qTime+=dt;
+  if(qTime>6){const fps=qFrames/qTime;qFrames=0;qTime=0;
+    if(fps<30&&qLevel!=='low')applyQuality(qLevel==='high'?'medium':'low');
+  }
+}   // settle quality on the menu; a change mid-match rebuilds the shadows (about 1 s on a laptop)
 const weakGPU = (() => { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return /intel|hd graphics|uhd|mali|adreno|powervr|swiftshader/i.test(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch (x) { return false; } })();
 applyQuality(settings.quality === 'auto' ? (mobile || weakGPU ? 'medium' : 'high') : settings.quality);
 
@@ -3884,6 +3977,7 @@ target.rotation.x = -Math.PI / 2; target.position.y = .01; target.visible = fals
 function drillReset() { machine.visible = zoneMesh.visible = target.visible = false; D = null; }
 
 function startDrill(id) {
+  if(!ensureMatchRig(()=>startDrill(id)))return;
   const d = DRILL[id];
   S.mode = 'drill'; S.ctx = { mode: 'drill', partner: career.partner, opp: menuOpp, games: 0, label: 'Training · ' + d.name };
   S.lvl = { time: .82, ring: settings.ring === '1', auto: settings.auto === '1' || stick() };
@@ -4062,7 +4156,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '302fbff', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '7f0d1aa', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -4491,7 +4585,7 @@ $('btnStart').addEventListener('click', () => { audio(); if (pendingCtx) startMa
 function rebuildMenuScene() { drillReset(); S.mode = 'match'; buildModels({ partner: career.partner, opp: menuOpp }); for (const p of Object.values(players)) { p.x = p.home[0]; p.z = p.home[1]; } }
 const menuOpp = makeOpp([.3, .5]);
 function realArrived() { if (S.phase === 'menu') { rebuildMenuScene(); setTimeout(warmShaders, 0); } if (!$('player').hidden) { renderLook(); rebuildPreview(); } }
-setTimeout(() => loadRealPlayers(realArrived), 1200);
+setTimeout(() => loadRealPlayers(realArrived), 0);
 
 // ------------------------------------------------------------------ wiring
 for (const seg of document.querySelectorAll('.seg[data-key]')) {
@@ -4566,7 +4660,7 @@ function installInputDebug() {
     if(input.mx||input.mz)lastNonzero=[input.mx,input.mz,performance.now()];
     if(!lastPosition || Math.hypot(p.x-lastPosition.x,p.z-lastPosition.z)>.01)lastPosition={x:p.x,z:p.z,at:performance.now()};
     return {build:BUILD,phase:S.phase,paused:S.paused,simT:S.simT,controls:settings.controls,help:settings.auto,auto:S.lvl?.auto,
-      real:!!J?.real,body:J?.body,hand:p?.mesh?.lefty?'L':'R',dpr:devicePixelRatio,counts:{...counts},stageCounts:{...stageCounts},events:history.slice(),
+      quality:qLevel,pixelRatio:renderer.getPixelRatio?.(),modelReady:REAL.ready,modelFailed:REAL.failed,real:!!J?.real,body:J?.body,hand:p?.mesh?.lefty?'L':'R',dpr:devicePixelRatio,counts:{...counts},stageCounts:{...stageCounts},events:history.slice(),
       mx:input.mx,mz:input.mz,steer:!!input.steer,joyId:input.joyId,gsId:GS.id,gsMode:GS.mode,serveId:DIRECT_SERVE.id,
       x:p?.x,z:p?.z,speed:v,visibleX:g?.position?.x,visibleZ:g?.position?.z,clip:J?.cur,settled:!!J?.settledReady,grounded:!!J?.readyGroundApplied,
       lastNonzero,lastPosition,error:lastError||window.__padelLastAnimationError||''};
@@ -4576,7 +4670,7 @@ function installInputDebug() {
   function tick() {
     const a=snapshot();
     panel.textContent='INPUT '+a.build+' | '+a.phase+(a.paused?' PAUSED':'')+' t='+f(a.simT)+'\n'+
-      'controls '+a.controls+' help '+a.help+' auto '+a.auto+' | '+(a.real?a.body+' '+a.hand:'classic')+' DPR '+a.dpr+'\n'+
+      'controls '+a.controls+' help '+a.help+' auto '+a.auto+' | '+(a.real?a.body+' '+a.hand:'classic')+' DPR '+a.dpr+' render '+a.quality+'/'+f(a.pixelRatio)+' GLB '+a.modelReady+'\n'+
       'all '+countsText(a.counts)+'\n'+'court '+countsText(a.stageCounts)+'\n'+
       'mx '+f(a.mx)+' mz '+f(a.mz)+' steer '+a.steer+'\n'+
       'IDs joy '+a.joyId+' GS '+a.gsId+'/'+a.gsMode+' serve '+a.serveId+'\n'+

@@ -199,14 +199,17 @@ function animatePlayer(p, dt) {
 }
 
 // ------------------------------------------------------------------ realistic players (Adobe Mixamo characters + motion clips)
-// Loaded in the background; until they arrive, or if they fail, or on low graphics / "Classic" setting, the procedural players above are used.
+// Loaded in the background. The menu may preview classic figures, but matches wait for real rigs unless Classic is deliberately selected.
 const REAL = { ready: false, failed: false, chars: {}, clips: {}, tried: false };
 const REAL_BODIES = ['remy', 'josh', 'sophie'];
-const realFabric=canvasTex(128,128,(g,w,h)=>{
-  g.fillStyle='#e8edf4';g.fillRect(0,0,w,h);
-  g.fillStyle='rgba(255,255,255,.15)';for(let x=0;x<w;x+=4)g.fillRect(x,0,1,h);
-  g.fillStyle='rgba(22,35,60,.075)';for(let y=0;y<h;y+=4)g.fillRect(0,y,w,1);
-},[3,3]);realFabric.userData.shared=true;
+const realFabric=canvasTex(256,256,(g,w,h)=>{
+  g.fillStyle='#f4f6fa';g.fillRect(0,0,w,h);const rnd=mulberry32(0x4b4954);
+  // Micro-knit mesh, not enlarged checkerboard cloth.
+  for(let y=0;y<h;y+=3)for(let x=0;x<w;x+=3){
+    g.fillStyle=rnd()<.55?'rgba(25,33,51,.085)':'rgba(255,255,255,.22)';
+    g.fillRect(x+(y%2),y,1,2);
+  }
+},[3,3]);realFabric.anisotropy=8;realFabric.userData.shared=true;
 const REAL_SHIRT = /^(Tops|Ch23_Suit|Ch22_Shirt)$/;          // the garment that carries the team colour
 const REAL_STRIKE = { fore: .90, back: 1.10, smash: .76 };    // measured racket-head position: in front, on the proper side / overhead
 // Rig clean-up at load: some exports prefix bones "mixamorig2:" / "mixamorig2Hips" (Sophie). The clips and the
@@ -214,7 +217,8 @@ const REAL_STRIKE = { fore: .90, back: 1.10, smash: .76 };    // measured racket
 // (Merging each body's parts onto one skeleton was tried and rejected: the parts were bound with different bind
 // poses per bone, so a shared skeleton would distort them.)
 function normaliseRig(root) { root.traverse(o => { if (o.isBone) o.name = o.name.replace(/^mixamorig\d*:?/, 'mixamorig'); }); }
-function realWanted() { return settings.players !== 'classic' && typeof THREE.GLTFLoader === 'function' && typeof THREE.SkeletonUtils === 'object' && settings.quality !== 'low' && (typeof qLevel === 'undefined' || qLevel !== 'low'); }
+// Mesh quality is a deliberate player setting; GPU quality only changes render cost.
+function realWanted() { return settings.players !== 'classic' && typeof THREE.GLTFLoader === 'function' && typeof THREE.SkeletonUtils === 'object'; }
 // Test-only motion trial: ?mocap=cmu swaps in clips retargeted from the CMU Graphics Lab Motion Capture Database
 // (free, commercial use allowed; tools/bvh2mixamo.py). Default: the CMU run (better stride and arm swing); the side-step
 // stays the original (the CMU one is a casual crossover, not a padel shuffle). ?mocap=off = original clips, ?mocap=cmu = both.
@@ -291,11 +295,14 @@ function blankFaces(root) {
   });
 }
 function loadRealPlayers(done) {
-  if (REAL.tried || !realWanted()) return; REAL.tried = true;
+  if(!realWanted())return Promise.resolve(false);
+  if(REAL.ready)return Promise.resolve(true);
+  if(REAL.tried)return REAL.loading||Promise.resolve(false);
+  REAL.tried=true;REAL.failed=false;
   const L = new THREE.GLTFLoader(), get = u => new Promise((res, rej) => L.load('models/' + u + '.glb', res, undefined, rej));
   const normal = ['idle', 'jog', 'side', 'fore', 'back', 'smash', 'win', 'cheer'];
   const extra = MOTION_LAYER ? ['shuffle_pos', 'shuffle_neg', 'backpedal', 'serve_procedural'] : [];
-  Promise.all([...REAL_BODIES.map(get), ...normal.map(n => get(motionAsset(n)).catch(e => { if (motionAsset(n) !== 'a_' + n) return get('a_' + n); throw e; })),
+  REAL.loading=Promise.all([...REAL_BODIES.map(get), ...normal.map(n => get(motionAsset(n)).catch(e => { if (motionAsset(n) !== 'a_' + n) return get('a_' + n); throw e; })),
     ...extra.map(n => get('a_' + n).catch(() => null))]).then(list => {
     REAL_BODIES.forEach((b, i) => { const g = list[i].scene; normaliseRig(g); try { blankFaces(g); } catch (e) { (window.__faceErr = window.__faceErr || []).push(b + ': ' + e.message); } g.updateMatrixWorld(true);
       let lo = 1e9, hi = -1e9; const v = new THREE.Vector3();
@@ -305,8 +312,40 @@ function loadRealPlayers(done) {
       REAL.chars[b] = { scene: g, h: hi - lo, lo }; });
     [...normal, ...extra].forEach((n, i) => { const asset = list[REAL_BODIES.length + i], c = asset && asset.animations[0];
       if (!c) return; c.athleticReady = n === 'idle' && c.name === 'ready_athletic'; c.tracks = c.tracks.filter(t => !/\.(position|scale)$/.test(t.name)); c.name = n; REAL.clips[n] = c; });   // rotations only: the game moves the player
-    REAL.ready = true; done && done();
-  }).catch(() => { REAL.failed = true; });
+    REAL.ready=true;REAL.failed=false;
+    try{if(done)done();}catch(e){console.error('Model preview refresh failed',e);}
+    return true;
+  }).catch(e=>{REAL.failed=true;REAL.loadError=String(e?.message||'A character or animation failed to download.');return false;});
+  return REAL.loading;
+}
+// Prevent a fast Start tap or a slow connection from silently locking classic
+// figures into an entire match. The loading panel can be cancelled or retried.
+let rigGate=null;
+function ensureMatchRig(start){
+  if(settings.players==='classic'||REAL.ready)return true;
+  if(rigGate)return false;
+  const gate=document.createElement('div');rigGate=gate;gate.id='rigLoadGate';gate.setAttribute('role','dialog');gate.setAttribute('aria-modal','true');
+  gate.style.cssText='position:fixed;inset:0;z-index:2000;background:#071222ed;display:grid;place-items:center;padding:20px;color:#eef4fc;text-align:center';
+  const inner=document.createElement('div');inner.style.cssText='max-width:380px;font:500 15px/1.55 system-ui,sans-serif';
+  const title=document.createElement('h2'),msg=document.createElement('p'),retry=document.createElement('button'),cancel=document.createElement('button'),classic=document.createElement('button');
+  title.textContent='Preparing the court';msg.textContent='Loading detailed players and stroke animations…';
+  for(const b of [retry,cancel,classic]){b.style.cssText='display:block;margin:10px auto 0;padding:10px 18px;color:#eef4fc;background:#182b44;border:1px solid #506278;border-radius:7px;font:600 14px system-ui;';inner.appendChild(b);}
+  retry.textContent='Retry loading';retry.hidden=true;classic.textContent='Play with classic figures instead';classic.hidden=true;cancel.textContent='Cancel';
+  inner.prepend(title,msg);gate.appendChild(inner);document.body.appendChild(gate);
+  let active=true;
+  function close(){active=false;rigGate=null;gate.remove();}
+  cancel.addEventListener('click',close);
+  classic.addEventListener('click',()=>{close();settings.players='classic';store.set('players','classic');start();});
+  function attempt(reset){
+    if(reset){REAL.tried=false;REAL.loading=null;REAL.failed=false;}
+    title.textContent='Preparing the court';msg.textContent='Loading detailed players and stroke animations…';retry.hidden=true;classic.hidden=true;
+    loadRealPlayers().then(ok=>{
+      if(!active)return;
+      if(ok&&REAL.ready){close();start();}
+      else{title.textContent='Players could not load';msg.textContent='Check your connection and retry. The game will not silently reduce character quality.';retry.hidden=false;classic.hidden=false;}
+    });
+  }
+  retry.addEventListener('click',()=>attempt(true));attempt(false);return false;
 }
 function realBodyFor(look, slot) {
   if (look.body && REAL_BODIES.includes(look.body)) return look.body;
@@ -320,13 +359,13 @@ function makeRealPlayer(look, num, marker, slot) {
   let hand = null;
   m.traverse(o => { if (o.isBone && o.name === 'mixamorigRightHand') hand = o;
     if (o.isMesh) { o.castShadow = dynShadows(); o.userData.caster = true; o.frustumCulled = false;
-      if (REAL_SHIRT.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: look.shirt, map:realFabric, roughness: .86 });
+      if (REAL_SHIRT.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: srgb(look.shirt), map:realFabric, roughness: .78 });
       // Proper match kit: team shorts and clean white court sneakers instead of the models' street clothes.
-      else if (/Pants|Bottoms/.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: look.shorts || '#1b2433', map: realFabric, roughness: .82 });
-      else if (/Shoes|Sneakers/.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: '#f1f3f6', roughness: .55 }); }
+      else if (/Pants|Bottoms/.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: srgb(look.shorts || '#1b2433'), map: realFabric, roughness: .82 });
+      else if (/Shoes|Sneakers/.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: srgb(0xf1f3f6), normalMap:o.material?.normalMap||null, roughness: .55 }); }
     if (o.name === 'kitCap') { const h = [...String(look.shirt) + (num || 0) + slot].reduce((a, ch) => a * 31 + ch.charCodeAt(0) | 0, 7);
       o.visible = look.cap !== undefined ? !!look.cap : (Math.abs(h) % 2 === 0);
-      const cm = new THREE.MeshStandardMaterial({ color: Math.abs(h) % 3 ? '#f4f6f9' : look.shirt, roughness: .75 }); o.traverse(q => { if (q.isMesh) q.material = cm; }); } });
+      const cm = new THREE.MeshStandardMaterial({ color: srgb(Math.abs(h) % 3 ? '#f4f6f9' : look.shirt), roughness: .75 }); o.traverse(q => { if (q.isMesh) q.material = cm; }); } });
   // racket in the right hand, sized in world metres whatever the skeleton's units
   const rk = new THREE.Group();
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(.018, .017, .13, 8), mat('#1b1b1b', .5)); grip.position.y = -.01; rk.add(grip);

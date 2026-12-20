@@ -172,12 +172,7 @@ if (VENUE === 'rooftop') {
     for (let k = 0; k < 2; k++) { d.position.set(x + (r() - .5) * .45, .95 + r() * .2, z + (r() - .5) * .35); const sc = .55 + r() * .4; d.scale.set(sc, sc * (.8 + r() * .4), sc); d.rotation.set(r(), r() * 6, 0); d.updateMatrix(); bush.setMatrixAt(bi++, d.matrix); }
     for (let k = 0; k < 3; k++) { d.position.set(x + (r() - .5) * .6, 1.05, z + (r() - .5) * .5); d.scale.set(1, .8 + r() * .5, 1); d.rotation.set((r() - .5) * .3, 0, (r() - .5) * .3); d.updateMatrix(); aloe.setMatrixAt(ai++, d.matrix); } });
   for (const m of [pot, bush, aloe]) { m.castShadow = true; m.receiveShadow = true; scene.add(m); }
-  // palms at the far corners and lamp posts with warm glow
-  const trunkMat = new THREE.MeshStandardMaterial({ color: srgb(0x6b5440), roughness: .9 }), frondMat = new THREE.MeshStandardMaterial({ color: srgb(0x3d6b2c), roughness: .9, side: THREE.DoubleSide });
-  for (const [x, z] of [[-EX + .8, -EZ + .8], [EX - .8, -EZ + .8], [-EX + .8, 2], [EX - .8, -6]]) {
-    const h = 5.5 + r() * 1.5, tr = new THREE.Mesh(new THREE.CylinderGeometry(.11, .17, h, 7), trunkMat); tr.position.set(x, h / 2, z); tr.castShadow = true; scene.add(tr);
-    for (let k = 0; k < 8; k++) { const fr = new THREE.Mesh(new THREE.PlaneGeometry(.45, 2.2), frondMat); fr.geometry.translate(0, 1.1, 0);
-      fr.position.set(x, h, z); fr.rotation.set(1.05 + r() * .4, k / 8 * Math.PI * 2, 0, 'YXZ'); fr.castShadow = true; scene.add(fr); } }
+  // (3D palms removed: their flat fronds read as black bars against the sun; the painting already has palms)
   const lampHead = new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false });
   for (const [x, z] of [[-EX + .5, -9], [EX - .5, -9], [-EX + .5, 7], [EX - .5, 7]]) {
     const pl = new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, 3.2, 8), frameMat); pl.position.set(x, 1.6, z); scene.add(pl);

@@ -267,7 +267,7 @@ for (const s of [-1, 1]) {
   bandAt(COURT_X * 2, 0, -(COURT_Z + .1), Math.PI); }
 // Black steel rails along the top of the glass so every pane reads as a framed panel (not on your back glass,
 // which would draw a bar across the bottom of the picture).
-{ const rail = (len, x, y, z, ry) => { const m = new THREE.Mesh(new THREE.BoxGeometry(len, .07, .07), frameMat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; scene.add(m); };
+{ const rail = (len, y, x, z, ry) => { const m = new THREE.Mesh(new THREE.BoxGeometry(len, .07, .07), frameMat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; scene.add(m); };
   rail(COURT_X * 2, BACK_GLASS_H, 0, -COURT_Z, 0); rail(COURT_X * 2, BACK_H, 0, -COURT_Z, 0);
   for (const sx of [-1, 1]) for (const s of [-1, 1]) rail(2, BACK_H, sx * COURT_X, s * (COURT_Z - 1), Math.PI / 2);
   for (const sx of [-1, 1]) for (const s of [-1, 1]) { rail(2, SIDE_H, sx * COURT_X, s * (COURT_Z - 1), Math.PI / 2); rail(2, 2, sx * COURT_X, s * (COURT_Z - 3), Math.PI / 2);

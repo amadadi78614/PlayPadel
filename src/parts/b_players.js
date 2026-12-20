@@ -223,7 +223,8 @@ function realWanted() { return settings.players !== 'classic' && typeof THREE.GL
 // but corrects the knee/ankle lateral targets. ?mocap=raw is diagnostic only.
 const MOCAP_MODE = (() => { try { return new URLSearchParams(location.search).get('mocap') || ''; } catch (e) { return ''; } })();
 function motionAsset(n) {
-  if (n === 'jog' && MOCAP_MODE !== 'off' && !MOCAP_MODE.startsWith('cmu-side'))
+  // Default is now the original clip: the owner saw the CMU-retargeted run as legs swinging "like a fish tail".
+  if (n === 'jog' && (MOCAP_MODE === 'cmu' || MOCAP_MODE === 'cmu-jog' || MOCAP_MODE === 'raw'))
     return MOCAP_MODE === 'raw' ? 'a_jog_cmu' : 'a_jog_cmu_aligned';
   if (n === 'side' && (MOCAP_MODE === 'cmu' || MOCAP_MODE === 'cmu-side')) return 'a_side_cmu';
   return 'a_' + n;
@@ -274,7 +275,16 @@ function blankFaces(root) {
     shell.scale.set(sx * .96, sy * 1.1, sf * 1.13);   // deep enough to cover the nose tip, low enough for the chin
     shell.position.copy(c).addScaledVector(fwd, -sf * .02).addScaledVector(upv, -sy * .1);
     shell.castShadow = false; shell.receiveShadow = false; shell.frustumCulled = false;
-    bone.add(shell); done = true;
+    bone.add(shell);
+    // Optional padel cap (shown per player in makeRealPlayer): a dome over the crown plus a curved brim to the front.
+    const right = new THREE.Vector3().crossVectors(upv, fwd).normalize(), basis = new THREE.Matrix4().makeBasis(right, upv, fwd);
+    const capMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .75 });
+    const cap = new THREE.Group(); cap.name = 'kitCap'; cap.visible = false; cap.quaternion.setFromRotationMatrix(basis);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI * .5), capMat); dome.scale.set(sx * 1.1, sy * .62, sf * 1.12); cap.add(dome);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, .04, 24, 1, false, -Math.PI * .5, Math.PI), capMat);
+    brim.scale.set(sx * 1.02, sy * .12, sf * .95); brim.position.set(0, -sy * .02, sf * .55); brim.rotation.x = -.12; cap.add(brim);
+    cap.position.copy(c).addScaledVector(upv, sy * .3); cap.traverse(q => { if (q.isMesh) { q.castShadow = true; q.frustumCulled = false; } });
+    bone.add(cap); done = true;
   });
 }
 function loadRealPlayers(done) {
@@ -307,7 +317,13 @@ function makeRealPlayer(look, num, marker, slot) {
   let hand = null;
   m.traverse(o => { if (o.isBone && o.name === 'mixamorigRightHand') hand = o;
     if (o.isMesh) { o.castShadow = dynShadows(); o.userData.caster = true; o.frustumCulled = false;
-      if (REAL_SHIRT.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: look.shirt, map:realFabric, roughness: .86 }); } });
+      if (REAL_SHIRT.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: look.shirt, map:realFabric, roughness: .86 });
+      // Proper match kit: team shorts and clean white court sneakers instead of the models' street clothes.
+      else if (/Pants|Bottoms/.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: look.shorts || '#1b2433', map: realFabric, roughness: .82 });
+      else if (/Shoes|Sneakers/.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: '#f1f3f6', roughness: .55 }); }
+    if (o.name === 'kitCap') { const h = [...String(look.shirt) + (num || 0) + slot].reduce((a, ch) => a * 31 + ch.charCodeAt(0) | 0, 7);
+      o.visible = look.cap !== undefined ? !!look.cap : (Math.abs(h) % 2 === 0);
+      const cm = new THREE.MeshStandardMaterial({ color: Math.abs(h) % 3 ? '#f4f6f9' : look.shirt, roughness: .75 }); o.traverse(q => { if (q.isMesh) q.material = cm; }); } });
   // racket in the right hand, sized in world metres whatever the skeleton's units
   const rk = new THREE.Group();
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(.018, .017, .13, 8), mat('#1b1b1b', .5)); grip.position.y = -.01; rk.add(grip);

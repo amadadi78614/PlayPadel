@@ -13,14 +13,14 @@ if (envTex) { for (const m of [glassMat,sideGlassMat]) { Object.assign(m, { envM
 // floodlight glow + soft light beams through the haze
 const glowTex = canvasTex(128, 128, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
   r.addColorStop(0, 'rgba(255,250,230,1)'); r.addColorStop(.18, 'rgba(255,240,200,.55)'); r.addColorStop(1, 'rgba(255,230,180,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); });
-for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+if (VENUE === 'arena') for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending,
     depthWrite: false, transparent: true, opacity: .65 }));
   glow.position.set(sx * 7.2, 8, sz * 11.3); glow.scale.set(3.1, 3.1, 1); scene.add(glow);
 }
 // crowd: tiered stands with fans that bounce, and stand up when a point is won
 const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1, frame: 0 };
-{ const rows = 6, cols = 42, n = rows * cols * 2, dummy = new THREE.Object3D();
+if (VENUE === 'arena') { const rows = 6, cols = 42, n = rows * cols * 2, dummy = new THREE.Object3D();
   const fasciaTex=canvasTex(128,128,(g,w,h)=>{const q=g.createLinearGradient(0,0,0,h);q.addColorStop(0,'#bfccdc');q.addColorStop(.1,'#78889d');q.addColorStop(1,'#414e64');g.fillStyle=q;g.fillRect(0,0,w,h);g.fillStyle='#d8e5f0';g.fillRect(0,0,w,2);});
   const step = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x2a3546).convertSRGBToLinear(), map:fasciaTex, roughness: .92 });
   for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) { const s = new THREE.Mesh(new THREE.BoxGeometry(.34, .5 + r * .5, 26), step); s.position.set(sx * (RUNOFF_X + .55 + r * .32), (.5 + r * .5) / 2 - .1, 0); scene.add(s); }
@@ -115,7 +115,7 @@ function fxTick(dt) {
   if (typeof S !== 'undefined' && S.stats) { const pts = S.stats.ptsWon + S.stats.ptsLost; if (CROWD.lastPts >= 0 && pts > CROWD.lastPts) CROWD.hype = 1.6; CROWD.lastPts = pts; }
   CROWD.hype = Math.max(0, CROWD.hype - dt * .55);
   const stride = low ? 4 : (typeof qLevel !== 'undefined' && qLevel === 'medium' ? 2 : 1);
-  if (CROWD.frame++ % stride) return;
+  if (!CROWD.fans || CROWD.frame++ % stride) return;
   const d = CROWD.dummy, h = Math.min(1, CROWD.hype), cam = camera.position; let cellsChanged = false;
   for (let i = 0; i < CROWD.n; i++) { const s = CROWD.seeds[i], wave = Math.sin(t * s.sp + s.ph), up = s.fan ? h * (.22 + .1 * Math.max(0, wave)) : h * .08;
     const cheer = s.fan && h > .35 ? 1 : 0; if (cheer !== s.up) { s.up = cheer; CROWD.cellAttr.setX(i, s.base + cheer * CROWD.half); cellsChanged = true; }   // arms up while cheering
@@ -129,6 +129,7 @@ const SB = (() => { const c = document.createElement('canvas'); c.width = 512; c
   const frame = new THREE.Mesh(new THREE.BoxGeometry(5.05, 1.75, .14), new THREE.MeshStandardMaterial({ color: 0x0c111b, roughness: .6, metalness: .5 }));
   frame.position.set(0, 5.4, -(COURT_Z + 2.48)); scene.add(frame);
   for (const sx of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(.12, 4.6, .12), frame.material); post.position.set(sx * 2.2, 2.3, -(COURT_Z + 2.5)); scene.add(post); }
+  if (VENUE === 'rooftop') { m.visible = false; frame.visible = false; scene.children.slice(-2).forEach(o => { if (o.geometry && o.geometry.type === 'BoxGeometry' && o.material === frame.material) o.visible = false; }); }   // the HUD scoreboard is enough on the rooftop
   return { c, tex }; })();
 function scoreboardDraw(a, b, gP, gC, srvTeam, tie) {
   const g = SB.c.getContext('2d'), w = 512, h = 160; g.fillStyle = '#05080e'; g.fillRect(0, 0, w, h);
@@ -140,6 +141,50 @@ function scoreboardDraw(a, b, gP, gC, srvTeam, tie) {
     g.textAlign = 'right'; g.fillStyle = '#ffd166'; g.fillText(String(games), w - 150, y); g.fillStyle = '#06d6a0'; g.fillText(String(pts), w - 18, y); };
   row('HOME', gP, a, 82, srvTeam === 'P'); row('AWAY', gC, b, 136, srvTeam === 'C'); SB.tex.needsUpdate = true; }
 scoreboardDraw(0, 0, 0, 0, 'P', false);
+// Open Lowveld rooftop (default venue): a stone terrace around the court, a glass balustrade with a warm LED strip,
+// planters with bush, aloes and palms, and lamp posts. Everything beyond is the painted Lowveld backdrop.
+// Repeated pieces are instanced; static pieces are merged below, so this adds only a handful of draw calls.
+if (VENUE === 'rooftop') {
+  const deckTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#7d6a58'; g.fillRect(0, 0, w, h); const r = mulberry32(77);
+    for (let y = 0; y < h; y += 32) for (let x = (y / 32) % 2 * 32; x < w + 64; x += 64) { g.fillStyle = `rgba(${90 + r() * 30},${74 + r() * 22},${58 + r() * 18},.55)`; g.fillRect(x - 64, y, 63, 31); }
+    g.strokeStyle = 'rgba(40,30,22,.5)'; g.lineWidth = 1.5; for (let y = 0; y <= h; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } }, [14, 16]);
+  const deck = new THREE.Mesh(new THREE.PlaneGeometry(30, 34), new THREE.MeshStandardMaterial({ map: deckTex, roughness: .9 }));
+  deck.rotation.x = -Math.PI / 2; deck.position.y = -.01; deck.receiveShadow = true; scene.add(deck);
+  apron.visible = false;                                            // outside the walls is terrace, not a dark slab
+  const EX = 13.5, EZ = 15.5;                                       // balustrade line (court is ±5 x ±10, apron ±9 x ±11.5)
+  const glassRail = new THREE.MeshStandardMaterial({ color: 0xd8ecff, transparent: true, opacity: .16, roughness: .05, metalness: .1, depthWrite: false, side: THREE.DoubleSide });
+  const led = new THREE.MeshBasicMaterial({ color: 0xffc47a, toneMapped: false });
+  const edges = [[0, -EZ, EX * 2, 0], [-EX, 0, EZ * 2, Math.PI / 2], [EX, 0, EZ * 2, Math.PI / 2], [0, EZ, EX * 2, 0]];
+  for (const [x, z, len, ry] of edges) {
+    const gp = new THREE.Mesh(new THREE.PlaneGeometry(len, 1.05), glassRail); gp.position.set(x, .55, z); gp.rotation.y = ry; scene.add(gp);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(len, .05, .07), frameMat); top.position.set(x, 1.1, z); top.rotation.y = ry; scene.add(top);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(len, .035, .05), led); strip.position.set(x, .04, z); strip.rotation.y = ry; scene.add(strip); }
+  // planters along the inside of the balustrade (not on the camera side, which stays open)
+  const spots = []; const r = mulberry32(2026);
+  for (let z = -EZ + 1; z <= EZ - 3; z += 2.2) for (const sx of [-1, 1]) spots.push([sx * (EX - .7), z]);
+  for (let x = -EX + 1.2; x <= EX - 1.2; x += 2.4) spots.push([x, -EZ + .7]);
+  const pot = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .7, .9), new THREE.MeshStandardMaterial({ color: srgb(0x2b2b2d), roughness: .7 }), spots.length);
+  const bushGeo = new THREE.IcosahedronGeometry(.62, 3), bush = new THREE.InstancedMesh(bushGeo, new THREE.MeshStandardMaterial({ color: srgb(0x4f8a3c), emissive: srgb(0x0e1a08), roughness: .95 }), spots.length * 2);
+  const aloeGeo = new THREE.ConeGeometry(.05, .75, 5); aloeGeo.translate(0, .375, 0);
+  const aloe = new THREE.InstancedMesh(aloeGeo, new THREE.MeshStandardMaterial({ color: srgb(0xe2551f), emissive: srgb(0x5a1a05), roughness: .6 }), spots.length * 3);
+  const d = new THREE.Object3D(); let bi = 0, ai = 0;
+  spots.forEach(([x, z], i) => { d.position.set(x, .35, z); d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1); d.updateMatrix(); pot.setMatrixAt(i, d.matrix);
+    for (let k = 0; k < 2; k++) { d.position.set(x + (r() - .5) * .45, .95 + r() * .2, z + (r() - .5) * .35); const sc = .55 + r() * .4; d.scale.set(sc, sc * (.8 + r() * .4), sc); d.rotation.set(r(), r() * 6, 0); d.updateMatrix(); bush.setMatrixAt(bi++, d.matrix); }
+    for (let k = 0; k < 3; k++) { d.position.set(x + (r() - .5) * .6, 1.05, z + (r() - .5) * .5); d.scale.set(1, .8 + r() * .5, 1); d.rotation.set((r() - .5) * .3, 0, (r() - .5) * .3); d.updateMatrix(); aloe.setMatrixAt(ai++, d.matrix); } });
+  for (const m of [pot, bush, aloe]) { m.castShadow = true; m.receiveShadow = true; scene.add(m); }
+  // palms at the far corners and lamp posts with warm glow
+  const trunkMat = new THREE.MeshStandardMaterial({ color: srgb(0x6b5440), roughness: .9 }), frondMat = new THREE.MeshStandardMaterial({ color: srgb(0x3d6b2c), roughness: .9, side: THREE.DoubleSide });
+  for (const [x, z] of [[-EX + .8, -EZ + .8], [EX - .8, -EZ + .8], [-EX + .8, 2], [EX - .8, -6]]) {
+    const h = 5.5 + r() * 1.5, tr = new THREE.Mesh(new THREE.CylinderGeometry(.11, .17, h, 7), trunkMat); tr.position.set(x, h / 2, z); tr.castShadow = true; scene.add(tr);
+    for (let k = 0; k < 8; k++) { const fr = new THREE.Mesh(new THREE.PlaneGeometry(.45, 2.2), frondMat); fr.geometry.translate(0, 1.1, 0);
+      fr.position.set(x, h, z); fr.rotation.set(1.05 + r() * .4, k / 8 * Math.PI * 2, 0, 'YXZ'); fr.castShadow = true; scene.add(fr); } }
+  const lampHead = new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false });
+  for (const [x, z] of [[-EX + .5, -9], [EX - .5, -9], [-EX + .5, 7], [EX - .5, 7]]) {
+    const pl = new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, 3.2, 8), frameMat); pl.position.set(x, 1.6, z); scene.add(pl);
+    const hd = new THREE.Mesh(new THREE.BoxGeometry(.22, .3, .22), lampHead); hd.position.set(x, 3.3, z); scene.add(hd);
+    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffc070, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .55 }));
+    gl.position.set(x, 3.3, z); gl.scale.set(1.6, 1.6, 1); scene.add(gl); }
+}
 // Open-air championship arena: no overhead steel across the camera-to-court sightlines.
 const ballGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xe6ff6a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .35 }));
 ballGlow.scale.set(.55, .55, 1); scene.add(ballGlow);

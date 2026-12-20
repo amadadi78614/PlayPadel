@@ -109,16 +109,17 @@ renderer.outputEncoding = THREE.sRGBEncoding;
 stageEl.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x070d1a);
-scene.fog = new THREE.FogExp2(0x070d1a, 0.0042); // subtle arena depth (Gemini); ~3% at 40 m, so the court stays clear
+scene.fog = new THREE.FogExp2(0x5a4650, 0.0042); // subtle arena depth (Gemini); ~3% at 40 m, so the court stays clear
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
 
 // Less flat fill, stronger key: the court reads lit against a dark arena and player shadows show on the turf.
-const hemi = new THREE.HemisphereLight(0xc9e2ff, 0x05080e, 0.46); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff1dc, 1.7);
+// Golden hour to match the Lowveld painting: warm low sun from behind the far end, cool-violet sky fill.
+const hemi = new THREE.HemisphereLight(0xb9c4ff, 0x1a120c, 0.5); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffcf96, 1.85);
 // High arena floodlights instead of a low harsh sun: short shadows preserve ball/feet clarity.
-sun.position.set(-4.5, 21, 3.5); sun.castShadow = true; sun.shadow.normalBias = .018; sun.shadow.bias = -.00015;
+sun.position.set(-7, 11, -19); sun.castShadow = true; sun.shadow.normalBias = .018; sun.shadow.bias = -.00015;
 sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
-Object.assign(sun.shadow.camera, { left: -10.5, right: 10.5, top: 13.5, bottom: -13.5, near: 2, far: 44 });
+Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 15, bottom: -15, near: 2, far: 50 });
 scene.add(sun);
 
 function canvasTex(w, h, draw, repeat) {
@@ -131,12 +132,14 @@ scene.background = new THREE.Color(0x0d1b3d);
 // surroundings
 // Surround colours are authored in sRGB and converted: r149 takes hex colours as linear, which turned the
 // dark arena floor, runoff and stands into a pale slate grey that washed out the whole picture.
+// Venue: the open Lowveld rooftop (default) or the old stadium with crowd stands (?venue=arena).
+const VENUE = (() => { try { return new URLSearchParams(location.search).get('venue') === 'arena' ? 'arena' : 'rooftop'; } catch (e) { return 'rooftop'; } })();
 const srgb = hex => new THREE.Color(hex).convertSRGBToLinear();
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: srgb(0x070b12), roughness: 1 }));
 ground.visible = false; // the painted Lowveld backdrop shows beyond the court surround and stands
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
 // court turf
-const COURT_COLOURS = { blue: ['#0836b4', 0x1a2433], midnight: ['#0b2a66', 0x171f2b], green: ['#0c5a45', 0x18241f], grey: ['#45566c', 0x222d3a] };
+const COURT_COLOURS = { blue: ['#0a48c4', 0x1a2433], teal: ['#1b7aa3', 0x16252c], midnight: ['#0b2a66', 0x171f2b], green: ['#0c5a45', 0x18241f], grey: ['#45566c', 0x222d3a] };
 // One texture for the whole court (not tiled): fine turf grain plus a soft light falloff - brightest in the
 // middle under the floodlights, a little darker along the glass and in the corners - so the surface reads
 // as a deep, even professional court instead of a flat sheet.
@@ -192,15 +195,15 @@ const glassTex = canvasTex(128,256,(g,w,h)=>{
   g.fillStyle='rgba(217,240,255,.82)';g.fillRect(0,0,1,h);g.fillRect(w-1,0,1,h);g.fillRect(0,0,w,2);
   g.fillStyle='rgba(215,239,255,.40)';g.fillRect(8,0,2,h);
 },[4,1]);
-const glassMat = new THREE.MeshStandardMaterial({ color: 0xc7eaff, map:glassTex, transparent: true, opacity: .26, roughness: .09, metalness: .18, side: THREE.DoubleSide, depthWrite: false });
+const glassMat = new THREE.MeshStandardMaterial({ color: 0xc7eaff, map:glassTex, transparent: true, opacity: .32, roughness: .09, metalness: .18, side: THREE.DoubleSide, depthWrite: false });
 glassMat.forceSinglePass=true;
 const sideGlassTex=glassTex.clone();sideGlassTex.repeat.set(2,1);sideGlassTex.needsUpdate=true;
 const sideGlassMat=glassMat.clone();sideGlassMat.map=sideGlassTex;sideGlassMat.forceSinglePass=true;
-const meshTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(24,34,48,.88)'; g.lineWidth = 3;
+const meshTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(6,8,11,.97)'; g.lineWidth = 4.5;
   g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.moveTo(w, 0); g.lineTo(0, h); g.stroke(); }, [1, 1]);
 function meshMaterial(rx, ry) { const t = meshTex.clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
   return new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false }); }
-const frameMat = new THREE.MeshStandardMaterial({ color: 0x0e1726, roughness: .42, metalness: .64 });
+const frameMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x15181d).convertSRGBToLinear(), roughness: .38, metalness: .55 }); // black powder-coated steel
 function panel(w, h, mat, x, y, z, ry) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m; }
 function post(x, z, h) { const p = new THREE.Mesh(new THREE.BoxGeometry(.08, h, .08), frameMat); p.position.set(x, h / 2, z); p.castShadow = true; scene.add(p); }
 // The back glass at your end sits between the follow camera and the court: a near-clear pane (no reflection
@@ -217,8 +220,13 @@ for (const s of [-1, 1]) {
   }
   if (s < 0) for (let k = -2; k <= 2; k++) post(k * 2.5, s * COURT_Z, BACK_H);
 }
+// Black steel rails along the top of the glass so every pane reads as a framed panel (not on your back glass,
+// which would draw a bar across the bottom of the picture).
+{ const rail = (len, x, y, z, ry) => { const m = new THREE.Mesh(new THREE.BoxGeometry(len, .07, .07), frameMat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; scene.add(m); };
+  rail(COURT_X * 2, BACK_GLASS_H, 0, -COURT_Z, 0); rail(COURT_X * 2, BACK_H, 0, -COURT_Z, 0);
+  for (const sx of [-1, 1]) for (const s of [-1, 1]) { rail(COURT_Z - SIDE_GLASS_Z, SIDE_H, sx * COURT_X, s * (SIDE_GLASS_Z + COURT_Z) / 2, Math.PI / 2); rail(SIDE_GLASS_Z - GATE_HI, SIDE_H, sx * COURT_X, s * (SIDE_GLASS_Z + GATE_HI) / 2, Math.PI / 2); } }
 // The fence is physically split around the access openings; no transparent mesh in the doorway.
-const gatePad = new THREE.MeshStandardMaterial({ color: 0x203b50, roughness: .88 });
+const gatePad = frameMat;   // gate frames in the same black steel as the posts
 function gateFrame(x,z,w,h,y) { const m = new THREE.Mesh(new THREE.BoxGeometry(.12,h,w),gatePad); m.position.set(x,y,z); m.castShadow = true; scene.add(m); }
 for (const sx of [-1,1]) {
   for (const s of [-1,1]) {
@@ -234,25 +242,36 @@ for (const sx of [-1,1]) {
 }
 // back-glass branding
 for (const s of [-1, 1]) {
-  const t = canvasTex(512, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = '800 64px "Saira Condensed", Arial Narrow, sans-serif';
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,255,255,.22)'; g.fillText('PLAYPADEL', w / 2, h / 2 + 4); });
-  const m = panel(5, 1.25, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }), 0, 1.7, s * (COURT_Z + .01), s > 0 ? Math.PI : 0);
+  const t = canvasTex(1024, 256, (g, w, h) => { g.clearRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '800 54px "Saira Condensed", Arial Narrow, sans-serif'; g.fillStyle = 'rgba(216,242,58,.95)'; g.fillText('N O M Z', w / 2, h * .26);
+    g.font = '800 120px "Saira Condensed", Arial Narrow, sans-serif'; g.fillStyle = 'rgba(255,255,255,.9)'; g.fillText('PLAYPADEL', w / 2, h * .66); });
+  if (s > 0) continue;   // your own back glass stays clear
+  const m = panel(4.4, 1.1, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false }), 0, 1.75, s * (COURT_Z + .01), s > 0 ? Math.PI : 0);
 }
 // net
-const netTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(15,18,24,.9)'; g.lineWidth = 2; g.strokeRect(0, 0, w, h); }, [40, 4]);
+// Tournament net: fine black knotted mesh with a faint dark body, white headband, black side posts.
+const netTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = 'rgba(6,8,12,.16)'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(8,10,14,.96)'; g.lineWidth = 3; g.strokeRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,1)'; for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) g.fillRect(x - 3, y - 3, 6, 6); }, [72, 6]);
+netTex.anisotropy = 4;
 const net = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X * 2, NET_H - .06), new THREE.MeshBasicMaterial({ map: netTex, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
 net.position.set(0, (NET_H - .06) / 2, 0); scene.add(net);
-const tape = new THREE.Mesh(new THREE.BoxGeometry(COURT_X * 2, .06, .03), lineMat); tape.position.set(0, NET_H - .03, 0); scene.add(tape);
-for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, 1.0, 10), frameMat); p.position.set(sx * (COURT_X + .05), .5, 0); scene.add(p); }
+const tape = new THREE.Mesh(new THREE.BoxGeometry(COURT_X * 2, .075, .035), lineMat); tape.position.set(0, NET_H - .035, 0); scene.add(tape);
+{ const bt = canvasTex(512, 96, (g, w, h) => { g.fillStyle = '#0b1424'; g.fillRect(0, 0, w, h); g.fillStyle = '#d8f23a'; g.fillRect(0, 0, w, 5); g.fillRect(0, h - 5, w, 5);
+    g.textBaseline = 'middle'; g.font = '800 50px "Saira Condensed", Arial Narrow, sans-serif'; const a = g.measureText('NOMZ ').width, b = g.measureText('PLAYPADEL').width, k = Math.min(1, (w * .86) / (a + b));
+    g.save(); g.translate(w / 2, h / 2 + 2); g.scale(k, 1); g.textAlign = 'left'; g.fillStyle = '#d8f23a'; g.fillText('NOMZ ', -(a + b) / 2, 0); g.fillStyle = '#ffffff'; g.fillText('PLAYPADEL', -(a + b) / 2 + a, 0); g.restore(); });
+  for (const f of [1, -1]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(2.2, .36), new THREE.MeshBasicMaterial({ map: bt, toneMapped: false }));
+    b.position.set(0, NET_H - .26, f * .012); b.rotation.y = f > 0 ? 0 : Math.PI; scene.add(b); } }
+const netCable = new THREE.Mesh(new THREE.BoxGeometry(COURT_X * 2, .02, .02), frameMat); netCable.position.set(0, .03, 0); scene.add(netCable);
+for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, NET_H + .06, 14), frameMat); p.position.set(sx * (COURT_X + .06), (NET_H + .06) / 2, 0); p.castShadow = true; scene.add(p); }
 // floodlights + stands
-for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+if (VENUE === 'arena') for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(.08, .1, 8, 8), frameMat); pole.position.set(sx * 7.5, 4, sz * 11.5); scene.add(pole);
   const head = new THREE.Mesh(new THREE.BoxGeometry(1.2, .5, .25), new THREE.MeshBasicMaterial({ color: 0xfff4d8, toneMapped: false })); head.position.set(sx * 7.2, 8, sz * 11.3); head.lookAt(0, 0, 0); scene.add(head);
 }
 // Dark stadium fascia behind the instanced audience. Do not render a second
 // brightly coloured, painted crowd behind the actual fan sprites.
 const standBack = new THREE.MeshBasicMaterial({ color: 0x0b1321 });
-for (const sx of [-1, 1]) { const st = new THREE.Mesh(new THREE.PlaneGeometry(26, 4), standBack);
+if (VENUE === 'arena') for (const sx of [-1, 1]) { const st = new THREE.Mesh(new THREE.PlaneGeometry(26, 4), standBack);
   st.position.set(sx * 12.1, 2.2, 0); st.rotation.y = -sx * Math.PI / 2; scene.add(st); }
 
 // serve box highlight + landing ring

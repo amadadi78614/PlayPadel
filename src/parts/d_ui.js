@@ -343,7 +343,7 @@ function installInputDebug() {
     if(input.mx||input.mz)lastNonzero=[input.mx,input.mz,performance.now()];
     if(!lastPosition || Math.hypot(p.x-lastPosition.x,p.z-lastPosition.z)>.01)lastPosition={x:p.x,z:p.z,at:performance.now()};
     return {build:BUILD,phase:S.phase,paused:S.paused,simT:S.simT,controls:settings.controls,help:settings.auto,auto:S.lvl?.auto,
-      quality:qLevel,pixelRatio:renderer.getPixelRatio?.(),modelReady:REAL.ready,modelFailed:REAL.failed,real:!!J?.real,body:J?.body,hand:p?.mesh?.lefty?'L':'R',dpr:devicePixelRatio,counts:{...counts},stageCounts:{...stageCounts},events:history.slice(),
+      quality:qLevel,pixelRatio:renderer.getPixelRatio?.(),clarity:renderClarityInfo(),modelReady:REAL.ready,modelFailed:REAL.failed,real:!!J?.real,body:J?.body,hand:p?.mesh?.lefty?'L':'R',dpr:devicePixelRatio,counts:{...counts},stageCounts:{...stageCounts},events:history.slice(),
       mx:input.mx,mz:input.mz,steer:!!input.steer,joyId:input.joyId,gsId:GS.id,gsMode:GS.mode,serveId:DIRECT_SERVE.id,
       x:p?.x,z:p?.z,speed:v,visibleX:g?.position?.x,visibleZ:g?.position?.z,clip:J?.cur,settled:!!J?.settledReady,grounded:!!J?.readyGroundApplied,
       lastNonzero,lastPosition,error:lastError||window.__padelLastAnimationError||''};
@@ -354,6 +354,7 @@ function installInputDebug() {
     const a=snapshot();
     panel.textContent='INPUT '+a.build+' | '+a.phase+(a.paused?' PAUSED':'')+' t='+f(a.simT)+'\n'+
       'controls '+a.controls+' help '+a.help+' auto '+a.auto+' | '+(a.real?a.body+' '+a.hand:'classic')+' DPR '+a.dpr+' render '+a.quality+'/'+f(a.pixelRatio)+' GLB '+a.modelReady+'\n'+
+      'buffer '+a.clarity.width+'×'+a.clarity.height+' ('+a.clarity.nativePercent+'% native) · rally '+a.clarity.fps+' fps · >33ms '+a.clarity.over33+'/'+a.clarity.n+' · clock '+a.clarity.timeScale+'\n'+
       'all '+countsText(a.counts)+'\n'+'court '+countsText(a.stageCounts)+'\n'+
       'mx '+f(a.mx)+' mz '+f(a.mz)+' steer '+a.steer+'\n'+
       'IDs joy '+a.joyId+' GS '+a.gsId+'/'+a.gsMode+' serve '+a.serveId+'\n'+

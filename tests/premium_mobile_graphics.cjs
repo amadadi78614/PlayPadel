@@ -9,7 +9,7 @@ const {load,read}=require('./headless-candidate.cjs'),{rigs}=require('./candidat
  assert.deepEqual(JSON.parse(JSON.stringify(Q.courtMarkings)).map(v=>({...v,d:+v.d.toFixed(3)})),[{w:10,d:.05,x:0,z:6.95},{w:10,d:.05,x:0,z:-6.95},{w:.05,d:14.35,x:0,z:0}]);
  const original=P.gfx.court.material.map;P.gfx.setCourtColour('blue');assert.equal(P.gfx.court.material.map,original,'same colour should not rebuild');
  P.gfx.setCourtColour('green');assert.notEqual(P.gfx.court.material.map,original);
- c.devicePixelRatio=2.625;assert.equal(Q.renderRatio(Q.QUAL.medium,780,390),2);assert.equal(Q.renderRatio(Q.QUAL.low,780,390),1.5);
+ c.devicePixelRatio=2.625;assert.equal(Q.renderRatio(Q.QUAL.medium,780,390),2.625);assert.equal(Q.renderRatio(Q.QUAL.low,780,390),1.5);
  for(const q of Object.values(Q.QUAL)){const r=Q.renderRatio(q,1920,1080);assert(r*r*1920*1080<=q.pixels+.1);}
  await rigs(c);P.settings.players='real';P.settings.quality='low';Q.applyQuality('low');assert(Q.realWanted(),'low quality must not choose classic');
  P.startMatch({mode:'quick',partner:P.career.partner,games:3,opp:P.makeOpp([.5,.6]),label:'',seed:11});

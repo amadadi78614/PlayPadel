@@ -1416,7 +1416,7 @@ function drawBackdrop() { const im = BACKDROP.img; if (!im) return;
   if (BACKDROP.tex) BACKDROP.tex.dispose(); BACKDROP.tex = t; scene.background = t; }
 let backdropTimer = 0;
 function resize() { const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
-  if(renderer.userData?.qualityPixelBudget) renderer.setPixelRatio(renderRatio(renderer.userData.qualityPixelBudget,w,h));
+  if(renderer.userData?.qualityPixelBudget) renderer.setPixelRatio(qualityRenderRatio(renderer.userData.qualityPixelBudget,w,h));
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); setCamera(true);
   clearTimeout(backdropTimer); backdropTimer = setTimeout(drawBackdrop, 150); }
 addEventListener('resize', resize); resize();
@@ -1424,7 +1424,8 @@ let last = performance.now(), acc = 0;
 const STEP = 1 / 120;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(MAX_CATCHUP, (now - last) / 1000); last = now;
+  const rawDt = (now - last) / 1000, dt = Math.min(MAX_CATCHUP, rawDt); last = now;
+  sampleRenderTiming(rawDt);
   if (PROF) { const t0 = performance.now(), pr0 = renderer.info.programs ? renderer.info.programs.length : 0; stepFrame(dt); const t1 = performance.now(); draw(dt); const t2 = performance.now(); renderer.render(scene, camera); const t3 = performance.now(); drawPreview(dt);
     const gap = now - PROF.prev; PROF.prev = now; const pr1 = renderer.info.programs ? renderer.info.programs.length : 0, i = PROF.n++ % PROF.N, vis = document.visibilityState === 'visible';
     PROF.gap[i] = gap; PROF.sim[i] = t1 - t0; PROF.anim[i] = t2 - t1; PROF.sub[i] = t3 - t2; PROF.vis[i] = vis ? 1 : 0; PROF.play[i] = inMatch() ? 1 : 0;
@@ -1552,8 +1553,8 @@ approach.rotation.x = -Math.PI / 2; approach.visible = false; scene.add(approach
 // players and ball soft contact shadows instead, which removes the whole per-frame shadow pass (about a third of
 // the draw calls with realistic players) on laptops with integrated graphics and on phones.
 const QUAL = {
-  high:{pr:2.5,pixels:mobile?2800000:8300000,sh:mobile?1024:2048,shadows:true,dyn:true},
-  medium:{pr:2,pixels:mobile?2100000:4200000,sh:1024,shadows:true,dyn:false},
+  high:{pr:mobile?3.5:2.5,pixels:mobile?3400000:8300000,sh:mobile?1024:2048,shadows:true,dyn:!mobile},
+  medium:{pr:mobile?3:2,pixels:mobile?3200000:4200000,sh:1024,shadows:true,dyn:false},
   low:{pr:1.5,pixels:mobile?1250000:2100000,sh:512,shadows:true,dyn:false}
 };
 function renderRatio(q,w=innerWidth,h=innerHeight){
@@ -1561,17 +1562,56 @@ function renderRatio(q,w=innerWidth,h=innerHeight){
 }
 function dynShadows() { return typeof qLevel === 'undefined' || !qLevel || !QUAL[qLevel] || QUAL[qLevel].dyn; }
 let qLevel = null, qFrames = 0, qTime = 0;
-function applyQuality(l) { if (qLevel === l || !QUAL[l]) return; qLevel = l; const q = QUAL[l];
-  renderer.userData=renderer.userData||{};renderer.userData.qualityPixelBudget=q;renderer.setPixelRatio(renderRatio(q)); renderer.setSize(innerWidth, innerHeight, false); sun.castShadow = q.shadows;
+// Mobile clarity scales only the drawing buffer, not physics, models, shaders
+// or shadows. The high/Sharp option is a static-shadow native-density A/B.
+const SHARP_MOBILE=mobile&&/[?&]sharp=1(?:&|$)/.test(location.search);
+const Q_STEPS=[1.5,1.75,2,2.25,2.5,2.75,3,3.25,3.5];
+let qAutoIndex=2,qPendingIndex=null,qLastChange=-Infinity;
+const Q_TIMING={n:0,total:0,over20:0,over33:0,over50:0,wall:0,fps:0,last:{fps:0,over20:0,over33:0,over50:0,n:0}};
+function qualityRenderRatio(q,w=innerWidth,h=innerHeight){
+  const limit=renderRatio(q,w,h);
+  return mobile&&settings.quality==='auto'&&!SHARP_MOBILE?Math.min(limit,Q_STEPS[qAutoIndex]):limit;
+}
+function clearRenderTiming(){Q_TIMING.n=Q_TIMING.total=Q_TIMING.over20=Q_TIMING.over33=Q_TIMING.over50=0;}
+function sampleRenderTiming(dt){
+  if(document.hidden||S.paused||!inMatch()||!(dt>0)||!Number.isFinite(dt)){clearRenderTiming();qPendingIndex=null;return;}
+  Q_TIMING.wall+=dt;
+  // Resolution changes only between points. Never reallocate the backbuffer
+  // during a rally or serve swing; never rebuild the shadow map here.
+  if(qPendingIndex!==null&&Q_TIMING.wall-qLastChange>=8&&(S.phase==='after'||(S.phase==='serveWait'&&!S.toss&&!S.pendingServe))){
+    qAutoIndex=qPendingIndex;qPendingIndex=null;qLastChange=Q_TIMING.wall;
+    const q=renderer.userData?.qualityPixelBudget;
+    if(q)renderer.setPixelRatio(qualityRenderRatio(q));
+    clearRenderTiming();return;
+  }
+  if(S.phase!=='rally')return;
+  const m=dt*1000;Q_TIMING.n++;Q_TIMING.total+=dt;
+  if(m>20)Q_TIMING.over20++;if(m>33.4)Q_TIMING.over33++;if(m>50)Q_TIMING.over50++;
+  if(Q_TIMING.n<90)return;
+  const n=Q_TIMING.n,fps=n/Q_TIMING.total;
+  Q_TIMING.last={fps:+fps.toFixed(1),over20:Q_TIMING.over20,over33:Q_TIMING.over33,over50:Q_TIMING.over50,n};
+  if(mobile&&settings.quality==='auto'&&!SHARP_MOBILE&&qPendingIndex===null&&Q_TIMING.wall-qLastChange>=8){
+    const top=renderRatio(QUAL[qLevel]||QUAL.medium);
+    if((fps<45||Q_TIMING.over33/n>.22)&&qAutoIndex>0&&Q_STEPS[qAutoIndex-1]<top)qPendingIndex=qAutoIndex-1;
+    else if(fps>=57&&Q_TIMING.over20/n<.08&&qAutoIndex<Q_STEPS.length-1&&Q_STEPS[qAutoIndex]<top-.04)qPendingIndex=qAutoIndex+1;
+  }
+  clearRenderTiming();
+}
+function renderClarityInfo(){
+  const ratio=renderer.getPixelRatio?.()||1,dpr=devicePixelRatio||1;
+  return {ratio,dpr,nativePercent:Math.round(100*ratio/dpr),width:renderer.domElement.width||Math.round(innerWidth*ratio),height:renderer.domElement.height||Math.round(innerHeight*ratio),...Q_TIMING.last,autoIndex:qAutoIndex,pending:qPendingIndex,timeScale:S.lvl.time};
+}
+function applyQuality(l) { if(!QUAL[l])return; if(qLevel===l){qPendingIndex=null;clearRenderTiming();renderer.setPixelRatio(qualityRenderRatio(QUAL[l]));return;} qLevel = l; const q = QUAL[l];
+  renderer.userData=renderer.userData||{};renderer.userData.qualityPixelBudget=q;qPendingIndex=null;clearRenderTiming();renderer.setPixelRatio(qualityRenderRatio(q)); renderer.setSize(innerWidth, innerHeight, false); sun.castShadow = q.shadows;
   renderer.shadowMap.autoUpdate = q.dyn; renderer.shadowMap.needsUpdate = true; ballMesh.castShadow = q.dyn;
   for (const k in players) if (players[k].mesh) players[k].mesh.g.traverse(o => { if (o.isMesh && o.userData.caster) o.castShadow = q.dyn; });
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; if (typeof PROF !== "undefined" && PROF) PROF.mark.push([Math.round(performance.now()), "shadow-realloc " + l]); } sun.shadow.mapSize.set(q.sh, q.sh); }
 function autoQuality(dt) {
-  if(settings.quality!=='auto'||S.phase!=='menu'||document.hidden||(realWanted()&&!REAL.ready)){qFrames=0;qTime=0;return;}
+  if(mobile||settings.quality!=='auto'||S.phase!=='menu'||document.hidden||(realWanted()&&!REAL.ready)){qFrames=0;qTime=0;return;}
   qFrames++;qTime+=dt;
   if(qTime>6){const fps=qFrames/qTime;qFrames=0;qTime=0;
     if(fps<30&&qLevel!=='low')applyQuality(qLevel==='high'?'medium':'low');
   }
 }   // settle quality on the menu; a change mid-match rebuilds the shadows (about 1 s on a laptop)
 const weakGPU = (() => { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return /intel|hd graphics|uhd|mali|adreno|powervr|swiftshader/i.test(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch (x) { return false; } })();
-applyQuality(settings.quality === 'auto' ? (mobile || weakGPU ? 'medium' : 'high') : settings.quality);
+applyQuality(SHARP_MOBILE?'high':settings.quality === 'auto' ? (mobile || weakGPU ? 'medium' : 'high') : settings.quality);

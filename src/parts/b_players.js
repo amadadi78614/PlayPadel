@@ -308,6 +308,9 @@ function loadRealPlayers(done) {
       let lo = 1e9, hi = -1e9; const v = new THREE.Vector3();
       g.traverse(o => { if (o.isSkinnedMesh) { o.skeleton.update(); const pos = o.geometry.attributes.position;
         for (let k = 0; k < pos.count; k += 5) { v.fromBufferAttribute(pos, k); o.boneTransform(k, v); v.applyMatrix4(o.matrixWorld); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); } } });
+      // Keep the original skin/hair/shoe maps sharp at oblique court angles.
+      const af=Math.min(8,renderer.capabilities?.getMaxAnisotropy?.()||1);
+      g.traverse(o=>{if(o.isMesh&&o.material)for(const m of [].concat(o.material))if(m.map&&m.map.anisotropy<af){m.map.anisotropy=af;m.map.needsUpdate=true;}});
       markShared(g);                                                   // cloned players reuse these: never dispose them
       REAL.chars[b] = { scene: g, h: hi - lo, lo }; });
     [...normal, ...extra].forEach((n, i) => { const asset = list[REAL_BODIES.length + i], c = asset && asset.animations[0];

@@ -4,7 +4,7 @@ const V=()=>new THREE.Vector3(),names=['shuffle_pos','shuffle_neg','backpedal','
 async function attach(search,trial){
  const c=load(read('web/index.html'),[1280,720],false,search);await rigs(c);
  for(const n of [...names,'ready_athletic']){const clip=(await loadRig('a_'+n)).animations[0];clip.tracks=clip.tracks.filter(t=>!/\.(position|scale)$/.test(t.name));c.__qa.REAL.clips[n]=clip}
- if(trial)c.__qa.REAL.clips.idle=c.__qa.REAL.clips.ready_athletic;
+ if(trial){c.__qa.REAL.clips.idle=c.__qa.REAL.clips.ready_athletic;c.__qa.REAL.clips.idle.athleticReady=true;}
  return c;
 }
 function sample(mesh,name,t){for(const a of Object.values(mesh.J.act))a.stop();const a=mesh.J.act[name];a.reset().play();a.paused=true;a.time=t;mesh.J.mixer.update(0);mesh.g.updateMatrixWorld(true)}
@@ -14,7 +14,13 @@ function spread(ps){let d=0;for(let i=0;i<ps.length;i++)for(let j=i+1;j<ps.lengt
  const base=await attach('?athletic=off',false),trial=await attach('',true),results=[],evidence={};
  const ready=(ctx,body,hand,trial)=>{const m=ctx.__qa.makeRealPlayer({body,hand,shirt:'#d2a15a',racket:'#252b35'},1,null,0),pts=[[],[]],pose=[];
   for(let i=0;i<61;i++){sample(m,'idle',m.J.act.idle.getClip().duration*i/61);const q=points(m);q.forEach((l,j)=>pts[j].push(l[2]));if(i%15===0)pose.push(q)}
-  return {drift:Math.max(...pts.map(spread)),pose}
+  const settled=ctx.__qa.makeRealPlayer({body,hand,shirt:'#ccc',racket:'#222'},1,null,0);
+  const p={mesh:settled,x:0,z:0,vx:0,vz:0,yaw:0,swing:0,cool:0,split:0,prep:null};
+  for(let i=0;i<60;i++)ctx.__qa.animateReal(p,1/60);
+  let min=Infinity;settled.g.updateMatrixWorld(true);
+  settled.g.traverse(o=>{if(!o.isSkinnedMesh||! /Shoes|Sneakers/.test(o.name))return;o.skeleton.update();const pos=o.geometry.attributes.position,v=V();for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i);o.boneTransform(i,v);v.applyMatrix4(o.matrixWorld);min=Math.min(min,v.y)}});
+  if(trial)assert(min>=-.005&&min<.012,body+' ready sole gap '+min);
+  return {drift:Math.max(...pts.map(spread)),pose,min}
  };
  for(const body of ['remy','josh','sophie'])for(const hand of ['R','L']){
   const b=ready(base,body,hand,false),t=ready(trial,body,hand,true);assert(t.drift<.005,body+' planted ready drift '+t.drift);assert(b.drift>t.drift);
@@ -37,9 +43,9 @@ function spread(ps){let d=0;for(let i=0;i<ps.length;i++)for(let j=i+1;j<ps.lengt
    }
    const b=run(base),t=run(trial);gait.push({k,b,t});if(body==='remy')assert.equal(t.locked,0);else assert(t.locked>0,'support lock never applied'); assert(t.mean<=b.mean+1e-7,body+' '+k+' support drift regressed');
   }
-  results.push({body,hand,readyBefore:b.drift,readyAfter:t.drift,gait});
+  results.push({body,hand,readyBefore:b.drift,readyAfter:t.drift,soleBefore:b.min,soleAfter:t.min,gait});
  }
  const flat=results.flatMap(r=>r.gait), avg=(a)=>a.reduce((x,y)=>x+y,0)/a.length;
- const summary={rigs:results.length,readyBeforeMean:avg(results.map(r=>r.readyBefore)),readyAfterMax:Math.max(...results.map(r=>r.readyAfter)),gaitMeanBefore:avg(flat.map(r=>r.b.mean)),gaitMeanAfter:avg(flat.map(r=>r.t.mean)),supportSegments:flat.reduce((a,r)=>a+r.t.segments,0),appliedFrames:flat.reduce((a,r)=>a+r.t.locked,0),maxBoneLengthError:Math.max(...flat.map(r=>r.t.maxErr))};console.log(JSON.stringify(summary,null,2));console.log(JSON.stringify(results));assert(summary.gaitMeanAfter<summary.gaitMeanBefore,'foot lock did not improve mean drift');
+ const summary={rigs:results.length,readyBeforeMean:avg(results.map(r=>r.readyBefore)),readyAfterMax:Math.max(...results.map(r=>r.readyAfter)),soleBeforeMean:avg(results.map(r=>r.soleBefore)),soleAfterMax:Math.max(...results.map(r=>r.soleAfter)),gaitMeanBefore:avg(flat.map(r=>r.b.mean)),gaitMeanAfter:avg(flat.map(r=>r.t.mean)),supportSegments:flat.reduce((a,r)=>a+r.t.segments,0),appliedFrames:flat.reduce((a,r)=>a+r.t.locked,0),maxBoneLengthError:Math.max(...flat.map(r=>r.t.maxErr))};console.log(JSON.stringify(summary,null,2));console.log(JSON.stringify(results));assert(summary.gaitMeanAfter<summary.gaitMeanBefore,'foot lock did not improve mean drift');
  require('fs').writeFileSync('/tmp/padel_ready_evidence.json',JSON.stringify(evidence));
 })().catch(e=>{console.error(e);process.exitCode=1});

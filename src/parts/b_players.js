@@ -304,7 +304,7 @@ function loadRealPlayers(done) {
       markShared(g);                                                   // cloned players reuse these: never dispose them
       REAL.chars[b] = { scene: g, h: hi - lo, lo }; });
     [...normal, ...extra].forEach((n, i) => { const asset = list[REAL_BODIES.length + i], c = asset && asset.animations[0];
-      if (!c) return; c.tracks = c.tracks.filter(t => !/\.(position|scale)$/.test(t.name)); c.name = n; REAL.clips[n] = c; });   // rotations only: the game moves the player
+      if (!c) return; c.athleticReady = n === 'idle' && c.name === 'ready_athletic'; c.tracks = c.tracks.filter(t => !/\.(position|scale)$/.test(t.name)); c.name = n; REAL.clips[n] = c; });   // rotations only: the game moves the player
     REAL.ready = true; done && done();
   }).catch(() => { REAL.failed = true; });
 }
@@ -347,6 +347,21 @@ function makeRealPlayer(look, num, marker, slot) {
   J.contactRig = makeContactRig(g, m, rk);
   J.prepLayer = makePrepLayer(m);
   realPlay(J, 'idle', 0);
+  // Sample actual skinned shoe soles once per body, not ankle joint heights.
+  // This correction is visual-only and applies only to a fully settled ready pose.
+  J.readyGround = 0; J.readyGroundApplied = false;
+  if (ATHLETIC_MOTION && J.act.idle && J.act.idle.getClip().athleticReady) {
+    if (src.readyGround == null) {
+      J.mixer.update(0); g.updateMatrixWorld(true);
+      let sole = Infinity; const v = new THREE.Vector3();
+      m.traverse(o => { if (!o.isSkinnedMesh || !/Shoes|Sneakers/.test(o.name)) return;
+        o.skeleton.update(); const pos=o.geometry.attributes.position;
+        for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i);o.boneTransform(i,v);v.applyMatrix4(o.matrixWorld);sole=Math.min(sole,v.y);}
+      });
+      src.readyGround = Number.isFinite(sole) ? clamp(sole-.003,0,.085) : 0;
+    }
+    J.readyGround = src.readyGround;
+  }
   return { g, J, lefty };
 }
 function realPlay(J, n, fade, opts) {
@@ -615,6 +630,7 @@ function animateReal(p, dt) {
   // frame in the time left (about 1-1.5x real speed) and the follow-through plays at real speed. Before, the whole
   // stroke was squeezed into 0.32 s at 2.2x speed.
   const J = p.mesh.J, sp = Math.hypot(p.vx || 0, p.vz || 0), LOAD = .2, BACK = .55;
+  if (J.readyGroundApplied) { J.motion.model.position.y=J.motion.baseY; J.readyGroundApplied=false; }
   restoreAthleticPlant(J.motion,J.plant);
   restoreSplitRig(J.motion);
   restoreContactRig(J.contactRig);
@@ -703,6 +719,13 @@ function animateReal(p, dt) {
     if (J.liftT > 0) J.liftT -= dt; else J.lift = (J.lift || 0) + ((k && p.cy ? clamp(p.cy - STRIKE_Y[k], -CROUCH_MAX, k === 'smash' ? .35 : .05) : 0) - (J.lift || 0)) * Math.min(1, dt * 6);
     J.yawFx = (J.yawFx || 0) * Math.max(0, 1 - dt * 4);
     applyStance(J.motion, J.lift || 0); }
+  // Crossfade the visual height alongside the idle weight. Early contact/serve
+  // branches restore the nominal pose above, so contact calibration is untouched.
+  if (J.motion && !J.motion.applied && J.readyGround>0 && J.cur==='idle' && !p.prep && !p.split && !p.holdBall && !p.celebrate) {
+    const w=J.act.idle.getEffectiveWeight();
+    J.motion.model.position.y=J.motion.baseY-J.readyGround*clamp((w-.55)/.45,0,1);
+    J.readyGroundApplied=true; J.motion.g.updateMatrixWorld(true);
+  }
   applyAthleticPlant(J,p,sp,dt);
   if (J.contactRig) {
     if (J.cur !== 'fore' && J.cur !== 'back' && J.cur !== 'smash' && J.cur !== 'serve_procedural') J.contactRig.remaining = 0;

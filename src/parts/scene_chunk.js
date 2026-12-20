@@ -117,8 +117,8 @@ const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
 const hemi = new THREE.HemisphereLight(0xb9c4ff, 0x1a120c, 0.5); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffcf96, 1.85);
 // High arena floodlights instead of a low harsh sun: short shadows preserve ball/feet clarity.
-sun.position.set(-7, 11, -19); sun.castShadow = true; sun.shadow.normalBias = .018; sun.shadow.bias = -.00015;
-sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
+sun.position.set(-6, 14, -16); sun.castShadow = true; sun.shadow.normalBias = .018; sun.shadow.bias = -.00015;
+sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 15, bottom: -15, near: 2, far: 50 });
 scene.add(sun);
 
@@ -197,12 +197,16 @@ const glassTex = canvasTex(128,256,(g,w,h)=>{
 },[4,1]);
 const glassMat = new THREE.MeshStandardMaterial({ color: 0xc7eaff, map:glassTex, transparent: true, opacity: .32, roughness: .09, metalness: .18, side: THREE.DoubleSide, depthWrite: false });
 glassMat.forceSinglePass=true;
+// Fresnel sheen: glass brightens and becomes more opaque at grazing angles, so the walls read as real glass panes.
+const glassFresnel = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>',
+  'float frn = pow(1.0 - abs(dot(normalize(-vViewPosition), normalize(normal))), 3.0); gl_FragColor.rgb += vec3(.75, .85, .95) * frn * .35; gl_FragColor.a = min(1.0, gl_FragColor.a + frn * .45);\n#include <dithering_fragment>'); };
+glassMat.onBeforeCompile = glassFresnel; glassMat.customProgramCacheKey = () => 'glass-fresnel';
 const sideGlassTex=glassTex.clone();sideGlassTex.repeat.set(2,1);sideGlassTex.needsUpdate=true;
-const sideGlassMat=glassMat.clone();sideGlassMat.map=sideGlassTex;sideGlassMat.forceSinglePass=true;
+const sideGlassMat=glassMat.clone();sideGlassMat.map=sideGlassTex;sideGlassMat.forceSinglePass=true;sideGlassMat.onBeforeCompile=glassFresnel;sideGlassMat.customProgramCacheKey=()=>'glass-fresnel';
 // Welded square wire mesh (50 x 50 mm look), as on real padel fences.
-const meshTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(6,8,11,.97)'; g.lineWidth = 4;
+const meshTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(14,16,20,.82)'; g.lineWidth = 3;
   g.strokeRect(0, 0, w, h); }, [1, 1]);
-function meshMaterial(rx, ry) { const t = meshTex.clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
+function meshMaterial(rx, ry) { const t = meshTex.clone(); t.needsUpdate = true; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
   return new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false }); }
 const frameMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x15181d).convertSRGBToLinear(), roughness: .38, metalness: .55 }); // black powder-coated steel
 function panel(w, h, mat, x, y, z, ry) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m; }
@@ -214,16 +218,16 @@ const nearGlassMat = new THREE.MeshStandardMaterial({ color: 0xc7eaff, map: near
 nearGlassMat.forceSinglePass = true;
 for (const s of [-1, 1]) {
   panel(COURT_X * 2, BACK_GLASS_H, s > 0 ? nearGlassMat : glassMat, 0, BACK_GLASS_H / 2, s * COURT_Z, 0);               // back glass
-  if (s < 0) panel(COURT_X * 2, BACK_H - BACK_GLASS_H, meshMaterial(50, 5), 0, BACK_GLASS_H + .5, s * COURT_Z, 0); // camera side left open for the view
+  if (s < 0) panel(COURT_X * 2, BACK_H - BACK_GLASS_H, meshMaterial(30, 3), 0, BACK_GLASS_H + .5, s * COURT_Z, 0); // camera side left open for the view
   for (const sx of [-1, 1]) {
     panel(COURT_Z - SIDE_GLASS_Z, SIDE_H, sideGlassMat, sx * COURT_X, SIDE_H / 2, s * (SIDE_GLASS_Z + COURT_Z) / 2, Math.PI / 2);
     // corner panel: 1 m of mesh above the glass, stepping the wall from 4 m down to 3 m (FIP layout)
-    panel(2, 1, meshMaterial(10, 5), sx * COURT_X, SIDE_H + .5, s * (COURT_Z - 1), Math.PI / 2);
+    panel(2, 1, meshMaterial(6, 3), sx * COURT_X, SIDE_H + .5, s * (COURT_Z - 1), Math.PI / 2);
   }
 }
 // Steel structure as on a real court: square columns every 2 m with base plates, rails along the glass and mesh
 // tops and a bottom beam; orange accent frame at the corners and a portal across the far end (owner's pick).
-{ const accent = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xf26a1b).convertSRGBToLinear(), roughness: .45, metalness: .35 });
+{ const accent = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x2c3036).convertSRGBToLinear(), roughness: .4, metalness: .6 });   // anthracite powder-coat (orange read as a toy gantry)
   const col = (x, z, h, mat, w) => { const c = new THREE.Mesh(new THREE.BoxGeometry(w || .1, h, w || .1), mat || frameMat); c.position.set(x, h / 2, z); c.castShadow = true; scene.add(c);
     const plate = new THREE.Mesh(new THREE.BoxGeometry(.24, .02, .24), frameMat); plate.position.set(x, .01, z); scene.add(plate); };
   for (const sx of [-1, 1]) for (let z = -8; z <= 8; z += 2) { if (Math.abs(z) < 1) continue; col(sx * COURT_X, z, Math.abs(z) === 8 ? BACK_H : SIDE_H); }
@@ -232,13 +236,14 @@ for (const s of [-1, 1]) {
   const beam = new THREE.Mesh(new THREE.BoxGeometry(COURT_X * 2 + .3, .18, .16), accent); beam.position.set(0, 4.6, -(COURT_Z + .07)); beam.castShadow = true; scene.add(beam);
   // side beams run the full length, so the orange frame is one closed structure (no stub beams or lone pillars)
   for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.16, .18, COURT_Z * 2 + .3), accent); b.position.set(sx * (COURT_X + .07), 4.6, 0); b.castShadow = true; scene.add(b); }
-  // curved LED light posts on the frame, two each side, arms reaching over the court like the reference courts
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff1d6, toneMapped: false });
-  for (const sx of [-1, 1]) for (const z of [-5.5, 5.5]) {
-    const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(sx * (COURT_X + .07), 4.6, z), new THREE.Vector3(sx * (COURT_X + .1), 6.2, z), new THREE.Vector3(sx * (COURT_X - .4), 6.9, z), new THREE.Vector3(sx * (COURT_X - 1.3), 6.8, z)]);
-    const arm = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, .06, 8), frameMat); arm.castShadow = true; scene.add(arm);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(.6, .08, .32), frameMat); head.position.set(sx * (COURT_X - 1.35), 6.74, z); head.rotation.z = sx * .25; scene.add(head);
-    const led = new THREE.Mesh(new THREE.PlaneGeometry(.52, .26), lampMat); led.rotation.x = Math.PI / 2; led.position.set(sx * (COURT_X - 1.35), 6.69, z); led.rotation.y = sx * .25; scene.add(led); }
+  // floodlight masts: straight anthracite masts outside the far corners and at mid-court, each with an LED panel
+  // angled down at the court (no curved arms floating over the court)
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff3dc, toneMapped: false });
+  for (const [x, z] of [[-(COURT_X + 1.1), -(COURT_Z + 1.1)], [COURT_X + 1.1, -(COURT_Z + 1.1)], [-(COURT_X + 1.4), 0], [COURT_X + 1.4, 0]]) {
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(.07, .09, 7, 10), accent); mast.position.set(x, 3.5, z); scene.add(mast);
+    const fx = new THREE.Group(); fx.position.set(x, 7, z); fx.lookAt(0, 0, z * .5); scene.add(fx);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(.9, .5, .12), accent); fx.add(body);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(.8, .42), lampMat); face.position.z = .065; fx.add(face); }
   const base = (len, x, z, ry) => { const m = new THREE.Mesh(new THREE.BoxGeometry(len, .06, .08), frameMat); m.position.set(x, .03, z); m.rotation.y = ry; scene.add(m); };
   base(COURT_X * 2, 0, -COURT_Z, 0); for (const sx of [-1, 1]) base(COURT_Z * 2, sx * COURT_X, 0, Math.PI / 2);
   // navy kick band with the club name along the outside foot of the court, as on pro courts
@@ -261,11 +266,11 @@ function gateFrame(x,z,w,h,y) { const m = new THREE.Mesh(new THREE.BoxGeometry(.
 for (const sx of [-1,1]) {
   for (const s of [-1,1]) {
     const width = SIDE_GLASS_Z-GATE_HI;
-    const fence = panel(width,SIDE_H,meshMaterial(width*5,15),sx*COURT_X,SIDE_H/2,s*(SIDE_GLASS_Z+GATE_HI)/2,Math.PI/2);
+    const fence = panel(width,SIDE_H,meshMaterial(width*3,9),sx*COURT_X,SIDE_H/2,s*(SIDE_GLASS_Z+GATE_HI)/2,Math.PI/2);
     fence.name = 'entrance-side-fence';
     gateFrame(sx*COURT_X,s*(GATE_HI+.06),.12,GATE_H+.12,(GATE_H+.12)/2);
     // Opening above is fenced; 2.1m of actual clear headroom below.
-    panel(GATE_HI-GATE_LO,SIDE_H-GATE_H,meshMaterial(5,4.5),sx*COURT_X,(SIDE_H+GATE_H)/2,s*(GATE_LO+GATE_HI)/2,Math.PI/2).name='entrance-header-mesh';
+    panel(GATE_HI-GATE_LO,SIDE_H-GATE_H,meshMaterial(3,2.7),sx*COURT_X,(SIDE_H+GATE_H)/2,s*(GATE_LO+GATE_HI)/2,Math.PI/2).name='entrance-header-mesh';
     gateFrame(sx*COURT_X,s*(GATE_LO+GATE_HI)/2,GATE_HI-GATE_LO,.12,GATE_H+.06);
   }
   gateFrame(sx*COURT_X,0,GATE_LO*2,SIDE_H,SIDE_H/2);

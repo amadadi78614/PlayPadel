@@ -1008,8 +1008,8 @@ const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
 const hemi = new THREE.HemisphereLight(0xb9c4ff, 0x1a120c, 0.5); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffcf96, 1.85);
 // High arena floodlights instead of a low harsh sun: short shadows preserve ball/feet clarity.
-sun.position.set(-7, 11, -19); sun.castShadow = true; sun.shadow.normalBias = .018; sun.shadow.bias = -.00015;
-sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
+sun.position.set(-6, 14, -16); sun.castShadow = true; sun.shadow.normalBias = .018; sun.shadow.bias = -.00015;
+sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 15, bottom: -15, near: 2, far: 50 });
 scene.add(sun);
 
@@ -1088,12 +1088,16 @@ const glassTex = canvasTex(128,256,(g,w,h)=>{
 },[4,1]);
 const glassMat = new THREE.MeshStandardMaterial({ color: 0xc7eaff, map:glassTex, transparent: true, opacity: .32, roughness: .09, metalness: .18, side: THREE.DoubleSide, depthWrite: false });
 glassMat.forceSinglePass=true;
+// Fresnel sheen: glass brightens and becomes more opaque at grazing angles, so the walls read as real glass panes.
+const glassFresnel = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>',
+  'float frn = pow(1.0 - abs(dot(normalize(-vViewPosition), normalize(normal))), 3.0); gl_FragColor.rgb += vec3(.75, .85, .95) * frn * .35; gl_FragColor.a = min(1.0, gl_FragColor.a + frn * .45);\n#include <dithering_fragment>'); };
+glassMat.onBeforeCompile = glassFresnel; glassMat.customProgramCacheKey = () => 'glass-fresnel';
 const sideGlassTex=glassTex.clone();sideGlassTex.repeat.set(2,1);sideGlassTex.needsUpdate=true;
-const sideGlassMat=glassMat.clone();sideGlassMat.map=sideGlassTex;sideGlassMat.forceSinglePass=true;
+const sideGlassMat=glassMat.clone();sideGlassMat.map=sideGlassTex;sideGlassMat.forceSinglePass=true;sideGlassMat.onBeforeCompile=glassFresnel;sideGlassMat.customProgramCacheKey=()=>'glass-fresnel';
 // Welded square wire mesh (50 x 50 mm look), as on real padel fences.
-const meshTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(6,8,11,.97)'; g.lineWidth = 4;
+const meshTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(14,16,20,.82)'; g.lineWidth = 3;
   g.strokeRect(0, 0, w, h); }, [1, 1]);
-function meshMaterial(rx, ry) { const t = meshTex.clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
+function meshMaterial(rx, ry) { const t = meshTex.clone(); t.needsUpdate = true; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
   return new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false }); }
 const frameMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x15181d).convertSRGBToLinear(), roughness: .38, metalness: .55 }); // black powder-coated steel
 function panel(w, h, mat, x, y, z, ry) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m; }
@@ -1105,16 +1109,16 @@ const nearGlassMat = new THREE.MeshStandardMaterial({ color: 0xc7eaff, map: near
 nearGlassMat.forceSinglePass = true;
 for (const s of [-1, 1]) {
   panel(COURT_X * 2, BACK_GLASS_H, s > 0 ? nearGlassMat : glassMat, 0, BACK_GLASS_H / 2, s * COURT_Z, 0);               // back glass
-  if (s < 0) panel(COURT_X * 2, BACK_H - BACK_GLASS_H, meshMaterial(50, 5), 0, BACK_GLASS_H + .5, s * COURT_Z, 0); // camera side left open for the view
+  if (s < 0) panel(COURT_X * 2, BACK_H - BACK_GLASS_H, meshMaterial(30, 3), 0, BACK_GLASS_H + .5, s * COURT_Z, 0); // camera side left open for the view
   for (const sx of [-1, 1]) {
     panel(COURT_Z - SIDE_GLASS_Z, SIDE_H, sideGlassMat, sx * COURT_X, SIDE_H / 2, s * (SIDE_GLASS_Z + COURT_Z) / 2, Math.PI / 2);
     // corner panel: 1 m of mesh above the glass, stepping the wall from 4 m down to 3 m (FIP layout)
-    panel(2, 1, meshMaterial(10, 5), sx * COURT_X, SIDE_H + .5, s * (COURT_Z - 1), Math.PI / 2);
+    panel(2, 1, meshMaterial(6, 3), sx * COURT_X, SIDE_H + .5, s * (COURT_Z - 1), Math.PI / 2);
   }
 }
 // Steel structure as on a real court: square columns every 2 m with base plates, rails along the glass and mesh
 // tops and a bottom beam; orange accent frame at the corners and a portal across the far end (owner's pick).
-{ const accent = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xf26a1b).convertSRGBToLinear(), roughness: .45, metalness: .35 });
+{ const accent = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x2c3036).convertSRGBToLinear(), roughness: .4, metalness: .6 });   // anthracite powder-coat (orange read as a toy gantry)
   const col = (x, z, h, mat, w) => { const c = new THREE.Mesh(new THREE.BoxGeometry(w || .1, h, w || .1), mat || frameMat); c.position.set(x, h / 2, z); c.castShadow = true; scene.add(c);
     const plate = new THREE.Mesh(new THREE.BoxGeometry(.24, .02, .24), frameMat); plate.position.set(x, .01, z); scene.add(plate); };
   for (const sx of [-1, 1]) for (let z = -8; z <= 8; z += 2) { if (Math.abs(z) < 1) continue; col(sx * COURT_X, z, Math.abs(z) === 8 ? BACK_H : SIDE_H); }
@@ -1123,13 +1127,14 @@ for (const s of [-1, 1]) {
   const beam = new THREE.Mesh(new THREE.BoxGeometry(COURT_X * 2 + .3, .18, .16), accent); beam.position.set(0, 4.6, -(COURT_Z + .07)); beam.castShadow = true; scene.add(beam);
   // side beams run the full length, so the orange frame is one closed structure (no stub beams or lone pillars)
   for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.16, .18, COURT_Z * 2 + .3), accent); b.position.set(sx * (COURT_X + .07), 4.6, 0); b.castShadow = true; scene.add(b); }
-  // curved LED light posts on the frame, two each side, arms reaching over the court like the reference courts
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff1d6, toneMapped: false });
-  for (const sx of [-1, 1]) for (const z of [-5.5, 5.5]) {
-    const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(sx * (COURT_X + .07), 4.6, z), new THREE.Vector3(sx * (COURT_X + .1), 6.2, z), new THREE.Vector3(sx * (COURT_X - .4), 6.9, z), new THREE.Vector3(sx * (COURT_X - 1.3), 6.8, z)]);
-    const arm = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, .06, 8), frameMat); arm.castShadow = true; scene.add(arm);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(.6, .08, .32), frameMat); head.position.set(sx * (COURT_X - 1.35), 6.74, z); head.rotation.z = sx * .25; scene.add(head);
-    const led = new THREE.Mesh(new THREE.PlaneGeometry(.52, .26), lampMat); led.rotation.x = Math.PI / 2; led.position.set(sx * (COURT_X - 1.35), 6.69, z); led.rotation.y = sx * .25; scene.add(led); }
+  // floodlight masts: straight anthracite masts outside the far corners and at mid-court, each with an LED panel
+  // angled down at the court (no curved arms floating over the court)
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff3dc, toneMapped: false });
+  for (const [x, z] of [[-(COURT_X + 1.1), -(COURT_Z + 1.1)], [COURT_X + 1.1, -(COURT_Z + 1.1)], [-(COURT_X + 1.4), 0], [COURT_X + 1.4, 0]]) {
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(.07, .09, 7, 10), accent); mast.position.set(x, 3.5, z); scene.add(mast);
+    const fx = new THREE.Group(); fx.position.set(x, 7, z); fx.lookAt(0, 0, z * .5); scene.add(fx);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(.9, .5, .12), accent); fx.add(body);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(.8, .42), lampMat); face.position.z = .065; fx.add(face); }
   const base = (len, x, z, ry) => { const m = new THREE.Mesh(new THREE.BoxGeometry(len, .06, .08), frameMat); m.position.set(x, .03, z); m.rotation.y = ry; scene.add(m); };
   base(COURT_X * 2, 0, -COURT_Z, 0); for (const sx of [-1, 1]) base(COURT_Z * 2, sx * COURT_X, 0, Math.PI / 2);
   // navy kick band with the club name along the outside foot of the court, as on pro courts
@@ -1152,11 +1157,11 @@ function gateFrame(x,z,w,h,y) { const m = new THREE.Mesh(new THREE.BoxGeometry(.
 for (const sx of [-1,1]) {
   for (const s of [-1,1]) {
     const width = SIDE_GLASS_Z-GATE_HI;
-    const fence = panel(width,SIDE_H,meshMaterial(width*5,15),sx*COURT_X,SIDE_H/2,s*(SIDE_GLASS_Z+GATE_HI)/2,Math.PI/2);
+    const fence = panel(width,SIDE_H,meshMaterial(width*3,9),sx*COURT_X,SIDE_H/2,s*(SIDE_GLASS_Z+GATE_HI)/2,Math.PI/2);
     fence.name = 'entrance-side-fence';
     gateFrame(sx*COURT_X,s*(GATE_HI+.06),.12,GATE_H+.12,(GATE_H+.12)/2);
     // Opening above is fenced; 2.1m of actual clear headroom below.
-    panel(GATE_HI-GATE_LO,SIDE_H-GATE_H,meshMaterial(5,4.5),sx*COURT_X,(SIDE_H+GATE_H)/2,s*(GATE_LO+GATE_HI)/2,Math.PI/2).name='entrance-header-mesh';
+    panel(GATE_HI-GATE_LO,SIDE_H-GATE_H,meshMaterial(3,2.7),sx*COURT_X,(SIDE_H+GATE_H)/2,s*(GATE_LO+GATE_HI)/2,Math.PI/2).name='entrance-header-mesh';
     gateFrame(sx*COURT_X,s*(GATE_LO+GATE_HI)/2,GATE_HI-GATE_LO,.12,GATE_H+.06);
   }
   gateFrame(sx*COURT_X,0,GATE_LO*2,SIDE_H,SIDE_H/2);
@@ -1427,9 +1432,9 @@ scoreboardDraw(0, 0, 0, 0, 'P', false);
 // planters with bush, aloes and palms, and lamp posts. Everything beyond is the painted Lowveld backdrop.
 // Repeated pieces are instanced; static pieces are merged below, so this adds only a handful of draw calls.
 if (VENUE === 'rooftop') {
-  const deckTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#7d6a58'; g.fillRect(0, 0, w, h); const r = mulberry32(77);
-    for (let y = 0; y < h; y += 32) for (let x = (y / 32) % 2 * 32; x < w + 64; x += 64) { g.fillStyle = `rgba(${90 + r() * 30},${74 + r() * 22},${58 + r() * 18},.55)`; g.fillRect(x - 64, y, 63, 31); }
-    g.strokeStyle = 'rgba(40,30,22,.5)'; g.lineWidth = 1.5; for (let y = 0; y <= h; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } }, [14, 16]);
+  const deckTex = canvasTex(256, 256, (g, w, h) => { const r = mulberry32(77); for (let y = 0; y < h; y += 64) for (let x = 0; x < w; x += 128) {
+      const v = 70 + r() * 14; g.fillStyle = `rgb(${v + 8},${v + 2},${v - 6})`; g.fillRect(x + 1, y + 1, 126, 62); }
+    g.fillStyle = 'rgba(25,22,20,.9)'; for (let y = 0; y <= h; y += 64) g.fillRect(0, y, w, 2); for (let y = 0; y < h; y += 64) for (let x = 0; x <= w; x += 128) g.fillRect(x, y, 2, 64); }, [7.5, 17]);
   const deck = new THREE.Mesh(new THREE.PlaneGeometry(30, 34), new THREE.MeshStandardMaterial({ map: deckTex, roughness: .9 }));
   deck.rotation.x = -Math.PI / 2; deck.position.y = -.06; deck.receiveShadow = true; scene.add(deck);
   apron.visible = false;                                            // outside the walls is terrace, not a dark slab
@@ -1452,28 +1457,27 @@ if (VENUE === 'rooftop') {
   for (let z = -EZ + 1; z <= EZ - 3; z += 2.2) for (const sx of [-1, 1]) spots.push([sx * (EX - .7), z]);
   for (let x = -EX + 1.2; x <= EX - 1.2; x += 2.4) spots.push([x, -EZ + .7]);
   const pot = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .7, .9), new THREE.MeshStandardMaterial({ color: srgb(0x2b2b2d), roughness: .7 }), spots.length);
-  const bushGeo = new THREE.IcosahedronGeometry(.62, 3), bush = new THREE.InstancedMesh(bushGeo, new THREE.MeshStandardMaterial({ color: srgb(0x4f8a3c), emissive: srgb(0x0e1a08), roughness: .95 }), spots.length * 2);
-  const aloeGeo = new THREE.ConeGeometry(.05, .75, 5); aloeGeo.translate(0, .375, 0);
-  const aloe = new THREE.InstancedMesh(aloeGeo, new THREE.MeshStandardMaterial({ color: srgb(0xe2551f), emissive: srgb(0x5a1a05), roughness: .6 }), spots.length * 3);
+  // agave rosettes and aloe flowers in the planters (leaf instances, one draw call), not round bushes
+  const leafGeo = new THREE.ConeGeometry(.07, .8, 4); leafGeo.translate(0, .4, 0); leafGeo.scale(1, 1, .35);
+  const LEAVES = 14, bush = new THREE.InstancedMesh(leafGeo, new THREE.MeshStandardMaterial({ color: srgb(0x6f9c86), emissive: srgb(0x0d1a14), roughness: .7 }), spots.length * LEAVES);
+  const aloeGeo = new THREE.ConeGeometry(.04, .55, 5); aloeGeo.translate(0, .275, 0);
+  const aloe = new THREE.InstancedMesh(aloeGeo, new THREE.MeshStandardMaterial({ color: srgb(0xe2551f), emissive: srgb(0x5a1a05), roughness: .6 }), spots.length * 2);
   const d = new THREE.Object3D(); let bi = 0, ai = 0;
   spots.forEach(([x, z], i) => { d.position.set(x, .35, z); d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1); d.updateMatrix(); pot.setMatrixAt(i, d.matrix);
-    for (let k = 0; k < 2; k++) { d.position.set(x + (r() - .5) * .45, .95 + r() * .2, z + (r() - .5) * .35); const sc = .55 + r() * .4; d.scale.set(sc, sc * (.8 + r() * .4), sc); d.rotation.set(r(), r() * 6, 0); d.updateMatrix(); bush.setMatrixAt(bi++, d.matrix); }
-    for (let k = 0; k < 3; k++) { d.position.set(x + (r() - .5) * .6, 1.05, z + (r() - .5) * .5); d.scale.set(1, .8 + r() * .5, 1); d.rotation.set((r() - .5) * .3, 0, (r() - .5) * .3); d.updateMatrix(); aloe.setMatrixAt(ai++, d.matrix); } });
-  for (const m of [pot, bush, aloe]) { m.castShadow = true; m.receiveShadow = true; scene.add(m); }
+    for (let k = 0; k < LEAVES; k++) { const yaw = k / LEAVES * Math.PI * 2 + r() * .3, tilt = .35 + (k % 3) * .28 + r() * .15;
+      d.position.set(x, .72, z); d.rotation.set(0, 0, 0); d.rotateY(yaw); d.rotateX(tilt); const sc = .75 + r() * .45; d.scale.set(sc, sc, sc); d.updateMatrix(); bush.setMatrixAt(bi++, d.matrix); }
+    for (let k = 0; k < 2; k++) { d.position.set(x + (r() - .5) * .3, .9, z + (r() - .5) * .3); d.rotation.set((r() - .5) * .2, 0, (r() - .5) * .2); d.scale.set(1, .9 + r() * .6, 1); d.updateMatrix(); aloe.setMatrixAt(ai++, d.matrix); } });
+  for (const m of [pot, bush, aloe]) { m.castShadow = false; m.receiveShadow = true; scene.add(m); }
   // (3D palms removed: their flat fronds read as black bars against the sun; the painting already has palms)
-  const lampHead = new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false });
-  for (const [x, z] of [[-EX + .5, -9], [EX - .5, -9], [-EX + .5, 7], [EX - .5, 7]]) {
-    const pl = new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, 3.2, 8), frameMat); pl.position.set(x, 1.6, z); scene.add(pl);
-    const hd = new THREE.Mesh(new THREE.BoxGeometry(.22, .3, .22), lampHead); hd.position.set(x, 3.3, z); scene.add(hd);
-    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffc070, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .55 }));
-    gl.position.set(x, 3.3, z); gl.scale.set(1.6, 1.6, 1); scene.add(gl); }
+  // (terrace lamp posts removed: the floodlight masts on the court frame replace them)
 }
 // Open-air championship arena: no overhead steel across the camera-to-court sightlines.
-const ballGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xe6ff6a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .35 }));
+const ballGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xe6ff6a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .16 }));
 ballGlow.scale.set(.55, .55, 1); scene.add(ballGlow);
 // Static scenery is built from many small boxes and planes (posts, frames, stand steps, court
 // lines). Each was its own draw call. Pieces that never move and share a material are merged into one mesh
 // per material: about 55 fewer draw calls every frame, the biggest CPU cost of a frame on phones.
+scene.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && o.material && (o.material === frameMat || o.material.metalness >= .55)) o.castShadow = false; });   // thin steel: no jagged stripe shadows
 (function mergeStatic() {
   const groups = new Map();
   for (const o of scene.children) { if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.visible || o.children.length || Array.isArray(o.material) || o.material.transparent) continue;
@@ -1828,7 +1832,7 @@ function makeRealPlayer(look, num, marker, slot) {
   J.racket = rk;
   const contact = new THREE.Mesh(GEO.contact, CONTACT_MAT); contact.rotation.x = -Math.PI / 2; contact.position.y = .009; g.add(contact);
   const lefty = look.hand === 'L'; if (lefty) g.scale.x = -1;
-  if (marker) { const mk = new THREE.Mesh(new THREE.RingGeometry(.42, .5, 32), new THREE.MeshBasicMaterial({ color: marker, transparent: true, opacity: .9, depthWrite: false }));
+  if (marker) { const mk = new THREE.Mesh(new THREE.RingGeometry(.44, .48, 40), new THREE.MeshBasicMaterial({ color: marker, transparent: true, opacity: .45, depthWrite: false }));
     mk.rotation.x = -Math.PI / 2; mk.position.y = .012; g.add(mk); J.marker = mk; }
   J.mixer = new THREE.AnimationMixer(m); J.act = {}; for (const n in REAL.clips) J.act[n] = J.mixer.clipAction(REAL.clips[n]);
   J.cur = null; J.swingFor = 0;
@@ -3456,7 +3460,7 @@ function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0)
   outPos.copy(outLook).addScaledVector(CAM_BACK, distance + .3);
   return fov;
 }
-const CAMC = { l: { y: 6.0, z: 23.0, fz: 0, lz: 0, fx: 0, bx: 0, fov: 25 }, lw: { y: 6.2, z: 23.0, fz: 0, lz: 0.2, fx: 0, bx: 0, fov: 24 }, p: { y: 12.2, z: 18.6, fz: .1, lz: 1.2, fx: .08, bx: .04, fov: 62 } };
+const CAMC = { l: { y: 6.0, z: 23.0, fz: 0, lz: 0, fx: 0, bx: 0, fov: 25 }, lw: { y: 6.2, z: 23.0, fz: 0, lz: 0.2, fx: 0, bx: 0, fov: 24 }, p: { y: 11.2, z: 16.4, fz: .08, lz: .6, fx: .06, bx: .03, fov: 62 } };
 function setCamera(snap) {
   let fov;
   if (S.phase === 'menu') {
@@ -3885,7 +3889,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '152861e', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = 'f23e17d', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -3894,7 +3898,7 @@ const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Cap
 const LIVE_HOST = /(^|\.)lowveldpadel\.co\.za$/i.test(location.hostname) || PLATFORM !== 'web';
 const TEST_BUILD = !EMBEDDED && !LIVE_HOST;
 if (TEST_BUILD) addEventListener('DOMContentLoaded', () => { const b = document.createElement('div'); b.textContent = 'TEST BUILD · scores stay on this device';
-  b.style.cssText = 'position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:9999;font:600 10px system-ui,sans-serif;letter-spacing:.06em;color:#0a1120;background:#ffd166;padding:2px 8px;border-radius:9px;opacity:.85;pointer-events:none'; document.body.appendChild(b); });
+  b.style.cssText = 'position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:9999;font:600 9px system-ui,sans-serif;letter-spacing:.06em;color:#0a1120;background:#ffd166;padding:1px 6px;border-radius:8px;opacity:.6;pointer-events:none;transition:opacity 1s'; document.body.appendChild(b); setTimeout(() => b.style.opacity = '.22', 6000); });
 const online = { on: !EMBEDDED && LIVE_HOST, id: null, secret: null, code: null, sig: '', saveSig: '', busy: false };
 const COUNTRIES = [['', 'Not set'], ['ZA', 'South Africa'], ['ES', 'Spain'], ['AR', 'Argentina'], ['IT', 'Italy'], ['SE', 'Sweden'], ['GB', 'United Kingdom'], ['PT', 'Portugal'], ['FR', 'France'],
   ['MX', 'Mexico'], ['AE', 'UAE'], ['SA', 'Saudi Arabia'], ['QA', 'Qatar'], ['KW', 'Kuwait'], ['EG', 'Egypt'], ['NL', 'Netherlands'], ['BE', 'Belgium'], ['DE', 'Germany'], ['FI', 'Finland'],

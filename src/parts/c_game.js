@@ -1318,7 +1318,7 @@ function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0)
   outPos.copy(outLook).addScaledVector(CAM_BACK, distance + .3);
   return fov;
 }
-const CAMC = { l: { y: 6.0, z: 23.0, fz: 0, lz: 0, fx: 0, bx: 0, fov: 25 }, lw: { y: 6.2, z: 23.0, fz: 0, lz: 0.2, fx: 0, bx: 0, fov: 24 }, p: { y: 12.2, z: 18.6, fz: .1, lz: 1.2, fx: .08, bx: .04, fov: 62 } };
+const CAMC = { l: { y: 6.0, z: 23.0, fz: 0, lz: 0, fx: 0, bx: 0, fov: 25 }, lw: { y: 6.2, z: 23.0, fz: 0, lz: 0.2, fx: 0, bx: 0, fov: 24 }, p: { y: 11.2, z: 16.4, fz: .08, lz: .6, fx: .06, bx: .03, fov: 62 } };
 function setCamera(snap) {
   let fov;
   if (S.phase === 'menu') {

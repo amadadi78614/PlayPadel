@@ -9,7 +9,7 @@ const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Cap
 const LIVE_HOST = /(^|\.)lowveldpadel\.co\.za$/i.test(location.hostname) || PLATFORM !== 'web';
 const TEST_BUILD = !EMBEDDED && !LIVE_HOST;
 if (TEST_BUILD) addEventListener('DOMContentLoaded', () => { const b = document.createElement('div'); b.textContent = 'TEST BUILD · scores stay on this device';
-  b.style.cssText = 'position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:9999;font:600 10px system-ui,sans-serif;letter-spacing:.06em;color:#0a1120;background:#ffd166;padding:2px 8px;border-radius:9px;opacity:.85;pointer-events:none'; document.body.appendChild(b); });
+  b.style.cssText = 'position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:9999;font:600 9px system-ui,sans-serif;letter-spacing:.06em;color:#0a1120;background:#ffd166;padding:1px 6px;border-radius:8px;opacity:.6;pointer-events:none;transition:opacity 1s'; document.body.appendChild(b); setTimeout(() => b.style.opacity = '.22', 6000); });
 const online = { on: !EMBEDDED && LIVE_HOST, id: null, secret: null, code: null, sig: '', saveSig: '', busy: false };
 const COUNTRIES = [['', 'Not set'], ['ZA', 'South Africa'], ['ES', 'Spain'], ['AR', 'Argentina'], ['IT', 'Italy'], ['SE', 'Sweden'], ['GB', 'United Kingdom'], ['PT', 'Portugal'], ['FR', 'France'],
   ['MX', 'Mexico'], ['AE', 'UAE'], ['SA', 'Saudi Arabia'], ['QA', 'Qatar'], ['KW', 'Kuwait'], ['EG', 'Egypt'], ['NL', 'Netherlands'], ['BE', 'Belgium'], ['DE', 'Germany'], ['FI', 'Finland'],

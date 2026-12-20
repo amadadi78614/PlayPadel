@@ -333,7 +333,7 @@ function makeRealPlayer(look, num, marker, slot) {
   J.racket = rk;
   const contact = new THREE.Mesh(GEO.contact, CONTACT_MAT); contact.rotation.x = -Math.PI / 2; contact.position.y = .009; g.add(contact);
   const lefty = look.hand === 'L'; if (lefty) g.scale.x = -1;
-  if (marker) { const mk = new THREE.Mesh(new THREE.RingGeometry(.42, .5, 32), new THREE.MeshBasicMaterial({ color: marker, transparent: true, opacity: .9, depthWrite: false }));
+  if (marker) { const mk = new THREE.Mesh(new THREE.RingGeometry(.44, .48, 40), new THREE.MeshBasicMaterial({ color: marker, transparent: true, opacity: .45, depthWrite: false }));
     mk.rotation.x = -Math.PI / 2; mk.position.y = .012; g.add(mk); J.marker = mk; }
   J.mixer = new THREE.AnimationMixer(m); J.act = {}; for (const n in REAL.clips) J.act[n] = J.mixer.clipAction(REAL.clips[n]);
   J.cur = null; J.swingFor = 0;

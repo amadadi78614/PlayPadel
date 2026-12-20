@@ -145,9 +145,9 @@ scoreboardDraw(0, 0, 0, 0, 'P', false);
 // planters with bush, aloes and palms, and lamp posts. Everything beyond is the painted Lowveld backdrop.
 // Repeated pieces are instanced; static pieces are merged below, so this adds only a handful of draw calls.
 if (VENUE === 'rooftop') {
-  const deckTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#7d6a58'; g.fillRect(0, 0, w, h); const r = mulberry32(77);
-    for (let y = 0; y < h; y += 32) for (let x = (y / 32) % 2 * 32; x < w + 64; x += 64) { g.fillStyle = `rgba(${90 + r() * 30},${74 + r() * 22},${58 + r() * 18},.55)`; g.fillRect(x - 64, y, 63, 31); }
-    g.strokeStyle = 'rgba(40,30,22,.5)'; g.lineWidth = 1.5; for (let y = 0; y <= h; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } }, [14, 16]);
+  const deckTex = canvasTex(256, 256, (g, w, h) => { const r = mulberry32(77); for (let y = 0; y < h; y += 64) for (let x = 0; x < w; x += 128) {
+      const v = 70 + r() * 14; g.fillStyle = `rgb(${v + 8},${v + 2},${v - 6})`; g.fillRect(x + 1, y + 1, 126, 62); }
+    g.fillStyle = 'rgba(25,22,20,.9)'; for (let y = 0; y <= h; y += 64) g.fillRect(0, y, w, 2); for (let y = 0; y < h; y += 64) for (let x = 0; x <= w; x += 128) g.fillRect(x, y, 2, 64); }, [7.5, 17]);
   const deck = new THREE.Mesh(new THREE.PlaneGeometry(30, 34), new THREE.MeshStandardMaterial({ map: deckTex, roughness: .9 }));
   deck.rotation.x = -Math.PI / 2; deck.position.y = -.06; deck.receiveShadow = true; scene.add(deck);
   apron.visible = false;                                            // outside the walls is terrace, not a dark slab
@@ -170,28 +170,27 @@ if (VENUE === 'rooftop') {
   for (let z = -EZ + 1; z <= EZ - 3; z += 2.2) for (const sx of [-1, 1]) spots.push([sx * (EX - .7), z]);
   for (let x = -EX + 1.2; x <= EX - 1.2; x += 2.4) spots.push([x, -EZ + .7]);
   const pot = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .7, .9), new THREE.MeshStandardMaterial({ color: srgb(0x2b2b2d), roughness: .7 }), spots.length);
-  const bushGeo = new THREE.IcosahedronGeometry(.62, 3), bush = new THREE.InstancedMesh(bushGeo, new THREE.MeshStandardMaterial({ color: srgb(0x4f8a3c), emissive: srgb(0x0e1a08), roughness: .95 }), spots.length * 2);
-  const aloeGeo = new THREE.ConeGeometry(.05, .75, 5); aloeGeo.translate(0, .375, 0);
-  const aloe = new THREE.InstancedMesh(aloeGeo, new THREE.MeshStandardMaterial({ color: srgb(0xe2551f), emissive: srgb(0x5a1a05), roughness: .6 }), spots.length * 3);
+  // agave rosettes and aloe flowers in the planters (leaf instances, one draw call), not round bushes
+  const leafGeo = new THREE.ConeGeometry(.07, .8, 4); leafGeo.translate(0, .4, 0); leafGeo.scale(1, 1, .35);
+  const LEAVES = 14, bush = new THREE.InstancedMesh(leafGeo, new THREE.MeshStandardMaterial({ color: srgb(0x6f9c86), emissive: srgb(0x0d1a14), roughness: .7 }), spots.length * LEAVES);
+  const aloeGeo = new THREE.ConeGeometry(.04, .55, 5); aloeGeo.translate(0, .275, 0);
+  const aloe = new THREE.InstancedMesh(aloeGeo, new THREE.MeshStandardMaterial({ color: srgb(0xe2551f), emissive: srgb(0x5a1a05), roughness: .6 }), spots.length * 2);
   const d = new THREE.Object3D(); let bi = 0, ai = 0;
   spots.forEach(([x, z], i) => { d.position.set(x, .35, z); d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1); d.updateMatrix(); pot.setMatrixAt(i, d.matrix);
-    for (let k = 0; k < 2; k++) { d.position.set(x + (r() - .5) * .45, .95 + r() * .2, z + (r() - .5) * .35); const sc = .55 + r() * .4; d.scale.set(sc, sc * (.8 + r() * .4), sc); d.rotation.set(r(), r() * 6, 0); d.updateMatrix(); bush.setMatrixAt(bi++, d.matrix); }
-    for (let k = 0; k < 3; k++) { d.position.set(x + (r() - .5) * .6, 1.05, z + (r() - .5) * .5); d.scale.set(1, .8 + r() * .5, 1); d.rotation.set((r() - .5) * .3, 0, (r() - .5) * .3); d.updateMatrix(); aloe.setMatrixAt(ai++, d.matrix); } });
-  for (const m of [pot, bush, aloe]) { m.castShadow = true; m.receiveShadow = true; scene.add(m); }
+    for (let k = 0; k < LEAVES; k++) { const yaw = k / LEAVES * Math.PI * 2 + r() * .3, tilt = .35 + (k % 3) * .28 + r() * .15;
+      d.position.set(x, .72, z); d.rotation.set(0, 0, 0); d.rotateY(yaw); d.rotateX(tilt); const sc = .75 + r() * .45; d.scale.set(sc, sc, sc); d.updateMatrix(); bush.setMatrixAt(bi++, d.matrix); }
+    for (let k = 0; k < 2; k++) { d.position.set(x + (r() - .5) * .3, .9, z + (r() - .5) * .3); d.rotation.set((r() - .5) * .2, 0, (r() - .5) * .2); d.scale.set(1, .9 + r() * .6, 1); d.updateMatrix(); aloe.setMatrixAt(ai++, d.matrix); } });
+  for (const m of [pot, bush, aloe]) { m.castShadow = false; m.receiveShadow = true; scene.add(m); }
   // (3D palms removed: their flat fronds read as black bars against the sun; the painting already has palms)
-  const lampHead = new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false });
-  for (const [x, z] of [[-EX + .5, -9], [EX - .5, -9], [-EX + .5, 7], [EX - .5, 7]]) {
-    const pl = new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, 3.2, 8), frameMat); pl.position.set(x, 1.6, z); scene.add(pl);
-    const hd = new THREE.Mesh(new THREE.BoxGeometry(.22, .3, .22), lampHead); hd.position.set(x, 3.3, z); scene.add(hd);
-    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffc070, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .55 }));
-    gl.position.set(x, 3.3, z); gl.scale.set(1.6, 1.6, 1); scene.add(gl); }
+  // (terrace lamp posts removed: the floodlight masts on the court frame replace them)
 }
 // Open-air championship arena: no overhead steel across the camera-to-court sightlines.
-const ballGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xe6ff6a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .35 }));
+const ballGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xe6ff6a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .16 }));
 ballGlow.scale.set(.55, .55, 1); scene.add(ballGlow);
 // Static scenery is built from many small boxes and planes (posts, frames, stand steps, court
 // lines). Each was its own draw call. Pieces that never move and share a material are merged into one mesh
 // per material: about 55 fewer draw calls every frame, the biggest CPU cost of a frame on phones.
+scene.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && o.material && (o.material === frameMat || o.material.metalness >= .55)) o.castShadow = false; });   // thin steel: no jagged stripe shadows
 (function mergeStatic() {
   const groups = new Map();
   for (const o of scene.children) { if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.visible || o.children.length || Array.isArray(o.material) || o.material.transparent) continue;

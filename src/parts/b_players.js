@@ -222,7 +222,10 @@ function realWanted() { return settings.players !== 'classic' && typeof THREE.GL
 // The offline aligned derivative retains CMU timing, stride height, depth and arms,
 // but corrects the knee/ankle lateral targets. ?mocap=raw is diagnostic only.
 const MOCAP_MODE = (() => { try { return new URLSearchParams(location.search).get('mocap') || ''; } catch (e) { return ''; } })();
+// Independent A/B switch: only the animation presentation changes, never the simulation.
+const ATHLETIC_MOTION = (() => { try { return new URLSearchParams(location.search).get('athletic') !== 'off'; } catch (e) { return true; } })();
 function motionAsset(n) {
+  if (n === 'idle' && ATHLETIC_MOTION) return 'a_ready_athletic';
   // Default is now the original clip: the owner saw the CMU-retargeted run as legs swinging "like a fish tail".
   if (n === 'jog' && (MOCAP_MODE === 'cmu' || MOCAP_MODE === 'cmu-jog' || MOCAP_MODE === 'raw'))
     return MOCAP_MODE === 'raw' ? 'a_jog_cmu' : 'a_jog_cmu_aligned';
@@ -340,6 +343,7 @@ function makeRealPlayer(look, num, marker, slot) {
   // The existing simulation already raises p.split when the other team strikes.
   // Give the realistic rig a short, original split-step rather than ignoring it.
   J.motion = makeSplitRig(g, m);
+  J.plant = makeAthleticPlant(J.motion);
   J.contactRig = makeContactRig(g, m, rk);
   J.prepLayer = makePrepLayer(m);
   realPlay(J, 'idle', 0);
@@ -371,6 +375,69 @@ function restoreSplitRig(M) {
   M.model.position.y = M.baseY;
   for (const L of M.legs) { L.hip.quaternion.copy(L.saved[0]); L.knee.quaternion.copy(L.saved[1]); L.foot.quaternion.copy(L.saved[2]); }
   M.applied = false;
+}
+// Visual-only support-foot correction. The baseline pose is restored before the
+// next mixer update; never write p.x/p.z/yaw, contact data, or simulation time.
+function makeAthleticPlant(M) {
+  if (!M || !ATHLETIC_MOTION) return null;
+  return { kind: '', phase: -1, legs: M.legs.map(() => ({
+    anchor: new THREE.Vector3(), current: new THREE.Vector3(), goal: new THREE.Vector3(),
+    saved: [new THREE.Quaternion(),new THREE.Quaternion(),new THREE.Quaternion()],
+    locked: false, applied: false, weight: 0
+  })) };
+}
+function restoreAthleticPlant(M, P) {
+  if (!M || !P) return;
+  for(let i=0;i<M.legs.length;i++){
+    const L=M.legs[i], F=P.legs[i];
+    if(F.applied){ L.hip.quaternion.copy(F.saved[0]); L.knee.quaternion.copy(F.saved[1]); L.foot.quaternion.copy(F.saved[2]); F.applied=false; }
+  }
+}
+function resetAthleticPlant(P) {
+  if(!P)return;
+  P.kind=''; P.phase=-1;
+  for(const F of P.legs){F.locked=false;F.weight=0;}
+}
+function applyAthleticPlant(J,p,sp,dt) {
+  const M=J.motion,P=J.plant,k=J.cur,a=J.act[k];
+  // The contact and split-step solvers own these poses. Do not fight them.
+  // Remy is the rig the existing gait was baked against: its measured support
+  // drift is already below 1 cm at nominal speed. Preserve its authored gait.
+  // The correction is for the differently proportioned retargeted bodies.
+  if(J.body==='remy' || !M || !P || !a || M.applied || p.swing>0 || J.swingFor>0 || p.split>0 || p.celebrate>0 || p.holdBall
+     || !(k==='shuffle_pos'||k==='shuffle_neg'||k==='backpedal') || sp<.35 || dt>.08) {resetAthleticPlant(P);return;}
+  const duration=a.getClip().duration, phase=(a.time/duration)%1;
+  if(P.kind!==k || (P.phase>=0 && (phase-P.phase+1)%1>.3)){resetAthleticPlant(P);P.kind=k;}
+  P.phase=phase; M.g.updateMatrixWorld(true);
+  for(let i=0;i<2;i++){
+    const L=M.legs[i],F=P.legs[i],u=(phase+(i===0?0:.5)+(k==='shuffle_neg'?.5:0))%1;
+    // Authored gait: support 0-.60. Fade at heel strike/toe-off.
+    const w=clamp(Math.min((u-.035)/.08,(.57-u)/.08),0,1);
+    L.foot.getWorldPosition(F.current);
+    if(w<=0){F.locked=false;F.weight=0;continue;}
+    if(!F.locked){F.anchor.copy(F.current);F.locked=true;F.weight=0;}
+    // Keep the anchor horizontally fixed while preserving the original height
+    // and ankle orientation. Hard reach budget prevents dragging/overstretch.
+    F.goal.copy(F.anchor);F.goal.y=F.current.y;
+    if(F.goal.distanceTo(F.current)>.14){F.locked=false;F.weight=0;continue;}
+    F.weight+=(w-F.weight)*(1-Math.exp(-dt*35));
+    F.goal.lerp(F.current,1-F.weight);
+    if(F.goal.distanceTo(F.current)<.002)continue;
+    L.hip.getWorldPosition(L.h);L.knee.getWorldPosition(L.k);L.foot.getWorldPosition(L.f);
+    const upper=L.h.distanceTo(L.k),lower=L.k.distanceTo(L.f);
+    M.dir.copy(F.goal).sub(L.h);const d=M.dir.length();
+    if(d>upper+lower-.001 || d<Math.abs(upper-lower)+.001)continue;
+    M.dir.normalize();
+    M.pole.copy(L.k).sub(L.h);M.pole.addScaledVector(M.dir,-M.pole.dot(M.dir));
+    if(M.pole.lengthSq()<1e-7)continue;M.pole.normalize();
+    const along=(upper*upper-lower*lower+d*d)/(2*d);
+    M.kneeGoal.copy(L.h).addScaledVector(M.dir,along).addScaledVector(M.pole,Math.sqrt(Math.max(0,upper*upper-along*along)));
+    F.saved[0].copy(L.hip.quaternion);F.saved[1].copy(L.knee.quaternion);F.saved[2].copy(L.foot.quaternion);
+    L.worldFoot.copy(L.foot.matrixWorld);
+    rotateJointTo(M,L.hip,L.knee,M.kneeGoal);rotateJointTo(M,L.knee,L.foot,F.goal);
+    M.matrix.copy(L.foot.parent.matrixWorld).invert().multiply(L.worldFoot);M.matrix.decompose(M.a,L.foot.quaternion,M.b);L.foot.quaternion.normalize();
+    F.applied=true;
+  }
 }
 function rotateJointTo(M, bone, child, target) {
   // Work in the joint parent's local frame so this also works for mirrored left-hand players.
@@ -548,6 +615,7 @@ function animateReal(p, dt) {
   // frame in the time left (about 1-1.5x real speed) and the follow-through plays at real speed. Before, the whole
   // stroke was squeezed into 0.32 s at 2.2x speed.
   const J = p.mesh.J, sp = Math.hypot(p.vx || 0, p.vz || 0), LOAD = .2, BACK = .55;
+  restoreAthleticPlant(J.motion,J.plant);
   restoreSplitRig(J.motion);
   restoreContactRig(J.contactRig);
   restorePrepLayer(J.prepLayer);
@@ -563,7 +631,7 @@ function animateReal(p, dt) {
     for (const n in J.act) if (n !== 'serve_procedural') J.act[n].stop();
     const a = J.act.serve_procedural; a.stopFading(); a.setEffectiveWeight(1); a.time = .4;
     J.swingFor = .36; J.prevSwing = p.swing; J.mixer.update(0);
-    solveContactArm(J.contactRig, service, 0); return;
+    resetAthleticPlant(J.plant); solveContactArm(J.contactRig, service, 0); return;
   }
   const contact = p.visualHit && J.seenHit !== p.visualHit ? p.visualHit : null;
   if (contact) {
@@ -589,7 +657,7 @@ function animateReal(p, dt) {
     a.time = atT; a.timeScale = 1; J.swingFor = .32;
     J.prevSwing = p.swing; J.mixer.update(0);
     applyStance(J.motion, J.lift);
-    solveContactArm(J.contactRig, contact, 0);
+    resetAthleticPlant(J.plant); solveContactArm(J.contactRig, contact, 0);
     return;
   }
   if (p.swing > 0) {
@@ -635,8 +703,10 @@ function animateReal(p, dt) {
     if (J.liftT > 0) J.liftT -= dt; else J.lift = (J.lift || 0) + ((k && p.cy ? clamp(p.cy - STRIKE_Y[k], -CROUCH_MAX, k === 'smash' ? .35 : .05) : 0) - (J.lift || 0)) * Math.min(1, dt * 6);
     J.yawFx = (J.yawFx || 0) * Math.max(0, 1 - dt * 4);
     applyStance(J.motion, J.lift || 0); }
+  applyAthleticPlant(J,p,sp,dt);
   if (J.contactRig) {
     if (J.cur !== 'fore' && J.cur !== 'back' && J.cur !== 'smash' && J.cur !== 'serve_procedural') J.contactRig.remaining = 0;
     solveContactArm(J.contactRig, null, dt);
   }
 }
+

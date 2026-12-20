@@ -21,7 +21,11 @@ for(const [w,h,touch] of [[320,568,true],[390,844,true],[844,390,true],[1280,720
  for(const cam of ['behind','high','tv'])for(const sx of [-1,1]){
   test(w+'x'+h+' '+cam+' '+sx+' click/drag freely targets T, body, wide and depths',()=>{
    for(const [m,z] of [[.55,-4.4],[2.85,-5.5],[4.35,-6.2]]){init(sx,cam);tap(-sx*m,z);}
-   init(sx,cam);emit('pointerdown',-sx*3,-5);idle();emit('pointermove',-sx*.55,-5.9);idle();aim(-sx*.55,-5.9);emit('pointerup',-sx*.75,-6.2);aim(-sx*.75,-6.2);assert.equal(S.pendingServe,'auto');
+   // Owner decision (20 Dec): on touch screens a drag that starts on the court walks your player, it never re-aims or serves;
+   // aiming on touch is by tapping the box. With a mouse, dragging the target still works.
+   if(!touch){init(sx,cam);emit('pointerdown',-sx*3,-5);idle();emit('pointermove',-sx*.55,-5.9);idle();aim(-sx*.55,-5.9);emit('pointerup',-sx*.75,-6.2);aim(-sx*.75,-6.2);assert.equal(S.pendingServe,'auto');}
+   else{init(sx,cam);const x0=P.players.Player.x,a0={...S.serveAim};emit('pointerdown',-sx*3,-5);idle();emit('pointermove',-sx*.55,-5.9);idle();emit('pointerup',-sx*.75,-6.2);for(let f=0;f<30;f++)P.advance(1/60);
+     assert.notEqual(S.pendingServe,'auto','a touch drag must not serve');assert.equal(S.phase,'serveWait');assert(Math.abs(P.players.Player.x-x0)>.05||Math.abs(P.players.Player.target?.[0]-x0)>.05,'a touch drag walks the player');}
   });
  }
  test(w+'x'+h+' no serve in wrong box, beyond service line, cancellation or invalid release',()=>{

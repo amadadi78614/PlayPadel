@@ -652,7 +652,7 @@ function aimServeAt(hit) {
   S.serveAim.z=clamp(hit.z,-SVC_Z+.12,-.9); showServeAim();
 }
 function serveHelp(second=false) {
-  const action=mobile?'Tap or drag in the highlighted box to serve':'Click or drag in the highlighted box • arrows aim, Space serves';
+  const action=mobile?'Tap the highlighted box to serve · drag anywhere to move':'Click or drag in the highlighted box • arrows aim, Space serves';
   return (second?'Second serve · ':'')+action;
 }
 function resetDirectServe(restore=false) {
@@ -670,7 +670,7 @@ function beginDirectServe(e) {
   const hit=serveCourtAt(e);
   if(!hit || hit.z>.025 || hit.z < -COURT_Z || Math.abs(hit.x)>COURT_X+.025)return false;
   // Opposite half but wrong service box: consume, do not accidentally start a toss.
-  Object.assign(DIRECT_SERVE,{id:e.pointerId,epoch:S.serveStart,x:S.serveAim.x,z:S.serveAim.z,preset:S.servePreset,accepted:serveTargetLegal(hit)});
+  Object.assign(DIRECT_SERVE,{id:e.pointerId,epoch:S.serveStart,x:S.serveAim.x,z:S.serveAim.z,preset:S.servePreset,accepted:serveTargetLegal(hit),sx:e.clientX,sy:e.clientY,st:e.timeStamp||performance.now(),touch:e.pointerType==='touch'||(typeof navigator!=='undefined'&&navigator.maxTouchPoints>0)});
   try{stageEl.setPointerCapture(e.pointerId);}catch(_){}
   if(DIRECT_SERVE.accepted){aimServeAt(hit);prompt('Release to serve');}
   else prompt('Aim inside the highlighted service box');
@@ -679,6 +679,11 @@ function beginDirectServe(e) {
 function updateDirectServe(e) {
   if(e.pointerId!==DIRECT_SERVE.id)return false;
   if(S.paused || S.phase!=='serveWait'||S.server!=='Player'||S.serveStart!==DIRECT_SERVE.epoch){resetDirectServe(false);return true;}
+  // Owner: a drag must move your player wherever it starts. Only a tap serves; a finger that travels is a walk.
+  // touch only: on desktop you walk with the keys, and a mouse drag still moves the serve target
+  if(stick() && (e.pointerType==='touch' || DIRECT_SERVE.touch) && Math.hypot(e.clientX-DIRECT_SERVE.sx,e.clientY-DIRECT_SERVE.sy)>14){ const x0=DIRECT_SERVE.sx,y0=DIRECT_SERVE.sy,t0=DIRECT_SERVE.st; resetDirectServe(true);
+    Object.assign(GS,{id:e.pointerId,t0,x0,y0,mode:'walk',lastD:Math.hypot(e.clientX-x0,e.clientY-y0),px:players.Player.x,pz:players.Player.z});
+    try{stageEl.setPointerCapture(e.pointerId);}catch(_){} prompt(mobile?'Tap the highlighted box to serve · drag anywhere to move':'Click the highlighted box to serve'); walkTo(e.clientX-x0,e.clientY-y0); return true; }
   const hit=serveCourtAt(e);
   const valid=!!serveTargetLegal(hit);
   if(valid)aimServeAt(hit);

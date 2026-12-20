@@ -215,7 +215,7 @@ function shot(who, aim) {
          const cross = !loose && grand() < (A.style === 'attacker' ? .45 : .6);
          tx = cross ? -Math.sign(p.x || (grand() < .5 ? -1 : 1)) * rand(1.6, 4.0) : (gapL > gapR ? -1 : 1) * rand(1.5, 4.2);
          // Playing on one opponent is a real padel tactic, and the one they pick on is you: you came to play.
-         const you = players.Player; if (p.team === 'C' && !loose && Math.abs(you.x) > .4 && Math.sign(tx) !== Math.sign(you.x) && grand() < .12) tx = Math.sign(you.x) * rand(1.4, 3.8);
+         const you = players.Player; if (p.team === 'C' && !loose && Math.abs(you.x) > .4 && Math.sign(tx) !== Math.sign(you.x) && grand() < .27) tx = Math.sign(you.x) * rand(1.4, 3.8);
          tx += rand(-.6, .6); }
   let tz, T, speed, spin = null, netErr = false, tagKind = kind;
   const power = p.human ? aim.power : rand(.5, 1), pw = p.human ? 1 : A.power;
@@ -546,7 +546,7 @@ const stick = () => settings.controls === 'stick';
 // Assisted mobile play uses the same gesture grammar across the whole court.
 // Manual footwork retains the existing left-hand stick.
 const assistedSwipe = () => mobile && stick() && !!S.lvl?.auto;
-const returnAssist = () => settings.assist === '1' && S.phase === 'rally' && S.rally.serveState > 0 && S.rally.lastHit !== 'P';   // returning serve: assist steps you in
+const returnAssist = () => false;   // owner: on the return you move yourself (it used to walk you into position automatically)
 const pro = () => settings.controls === 'pro';
 // Console controls: left thumb = run + aim, right = DRIVE / LOB / DROP / SMASH. Hold to build power, release as the ring closes.
 const PRO = { id: null, shot: null, t0: 0, btn: null };
@@ -1197,7 +1197,7 @@ function movePlayers(dt) {
       if (az * (p.team === 'P' ? 1 : -1) > 0) az *= BACKPEDAL;   // running backwards is slower than running forwards
       const ovx = p.vx, ovz = p.vz, a = Math.min(1, dt * ((ax || az) ? 28 : 34)); p.vx += (ax * speed - p.vx) * a; p.vz += (az * speed - p.vz) * a;
       if (settings.assist === '1' && S.hc && S.hc.ttc < .55 && legal('P') && !(isServeReturn() && receiverName() !== 'Player') && !(S.hc.type === 'over' && (S.hc.z - p.z) * (p.team === 'P' ? 1 : -1) > .3)) { const dx = S.hc.tx - p.x, dz = S.hc.tz - p.z, d = Math.hypot(dx, dz);   // step to where the racket meets the ball
-        if (d > .12) { const pull = Math.min(speed * .7, (d - .12) / Math.max(.12, S.hc.ttc)); p.vx += (dx / d * pull - p.vx) * .25; p.vz += (dz / d * pull - p.vz) * .25; } }
+        if (d > .12 && d < .9 && (ax || az)) { const pull = Math.min(speed * .35, (d - .12) / Math.max(.2, S.hc.ttc)); p.vx += (dx / d * pull - p.vx) * .1; p.vz += (dz / d * pull - p.vz) * .1; } }   // a small nudge while you are already running at it, never a lunge
       if (Math.hypot(ovx - p.vx, ovz - p.vz) > 6 && (p.squeak = (p.squeak || 0) - 1) < 0) { sfx('squeak', .8); p.squeak = 25; }
     } else if (p.target) {
       const route=OUTSIDE_PLAY && S.mode!=='drill' ? gateWaypoint(p,p.target[0],p.target[1]):p.target;
@@ -1220,8 +1220,8 @@ function movePlayers(dt) {
       let want = waiting ? face : face + clamp(((look - face + Math.PI * 3) % (Math.PI * 2)) - Math.PI, -.7, .7);
       if (p.prep && p.prepYaw) want = p.yaw + p.prepYaw * .5;                          // shoulders already turning into the stroke
       const s2 = p.team === 'P' ? 1 : -1;                                               // a ball past you heading for your glass: turn round to play it off the glass / contrapared
-      if (S.phase === 'rally' && sideOf(ball.z) === p.team && ball.vz * s2 > 0 && (ball.z - p.z) * s2 > .2 && Math.abs(ball.z) > 7 && Math.abs(ball.x - p.x) < 2.2 && S.rally.lastHit !== p.team) want = face + Math.PI * (ball.x - p.x >= 0 === (s2 > 0) ? 1 : -1);
-      if (p.yaw == null) p.yaw = face; p.yaw += (want - p.yaw) * Math.min(1, dt * 8); }
+      if (S.phase === 'rally' && sideOf(ball.z) === p.team && ball.vz * s2 > 0 && (ball.z - p.z) * s2 > .2 && Math.abs(ball.z) > 8 && Math.abs(p.z) > 7 && Math.abs(ball.x - p.x) < 1.6 && S.rally.lastHit !== p.team) want = face + Math.PI * (ball.x - p.x >= 0 === (s2 > 0) ? 1 : -1);
+      if (p.yaw == null) p.yaw = face; p.yaw += (want - p.yaw) * Math.min(1, dt * 5); }
     p.swing = Math.max(0, p.swing - dt); p.cool = Math.max(0, p.cool - dt);
     for (let ti = 0; ti < 4; ti++) { const k = TIMERS[ti]; if (p[k] > 0) p[k] -= dt; }
     // racket preparation as the ball comes
@@ -1343,7 +1343,7 @@ function setCamera(snap) {
 // fixed camera. The painting is scaled so its horizon and wildlife band sit above the far wall (seen through the
 // glass), with mirrored copies filling wide screens; no extra geometry or draw calls.
 const BACKDROP = { img: null, tex: null };
-{ const im = new Image(); im.onload = () => { BACKDROP.img = im; drawBackdrop(); setTimeout(drawBackdrop, 1500); };
+if (typeof Image !== 'undefined') { const im = new Image(); im.onload = () => { BACKDROP.img = im; drawBackdrop(); setTimeout(drawBackdrop, 1500); };
   im.onerror = () => { if (!im.dataset.f) { im.dataset.f = '1'; im.src = 'backdrop-lowveld.jpg'; } }; im.src = '__BACKDROP_SRC__'; }
 function drawBackdrop() { const im = BACKDROP.img; if (!im) return;
   const w = Math.min(2048, Math.round(innerWidth * Math.min(devicePixelRatio || 1, 1.5))), h = Math.max(1, Math.round(w * innerHeight / innerWidth));
@@ -1426,7 +1426,7 @@ function update(dt, realDt) {
       if(mode==='manual') startToss(); else input.tap=true;
     }
     if ((pro() || stick()) && S.server !== 'Player' && (S.autoServe -= realDt) <= 0 && !(stick() && (GS.mode === 'walk' || input.joyId !== null))) input.tap = true;
-    if (input.tap) { input.tap = false; if (S.server === 'Player') { if (!servePositionReady(players.Player)) { S.pendingServe='auto'; prompt('Moving to service position…'); } else { S.pendingServe=null; S.phase = 'humanServe'; S.wait = stick() && input.swId !== null ? 4 : .35; if (!stick() || input.swId === null) S.toss = { t: 0, auto: true }; } } else { S.phase = 'aiServe'; S.wait = .55; prompt(''); } }
+    if (input.tap) { input.tap = false; if (S.server === 'Player') { if (!servePositionReady(players.Player)) { S.pendingServe=null; prompt('Move behind the service line on your side to serve'); } else { S.pendingServe=null; S.phase = 'humanServe'; S.wait = stick() && input.swId !== null ? 4 : .35; if (!stick() || input.swId === null) S.toss = { t: 0, auto: true }; } } else { S.phase = 'aiServe'; S.wait = .55; prompt(''); } }
   } else if (S.phase === 'humanServe') { S.wait -= realDt; if (!(S.toss && S.toss.auto) && (input.swId === null || S.wait <= 0)) doServe();
   } else if (S.phase === 'aiServe') { S.wait -= dt; if (S.wait <= 0 && !S.toss) { const srv=players[S.server]; const near = !srv.target || Math.hypot(srv.x-srv.target[0],srv.z-srv.target[1]) < (australianServe() ? .16 : .3); if (servePositionReady(srv) && (near || S.wait < -2.5)) S.toss = { t: 0, auto: true }; } }
   if (S.mode === 'drill') drillTick(dt, realDt);

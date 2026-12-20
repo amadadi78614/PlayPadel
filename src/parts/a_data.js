@@ -24,7 +24,7 @@ const other = t => (t === 'P' ? 'C' : 'P');
 const store = { get(k, d) { try { const v = localStorage.getItem('padel3d.' + k); return v == null ? d : v; } catch (e) { return d; } },
                 set(k, v) { try { localStorage.setItem('padel3d.' + k, v); } catch (e) {} } };
 const settings = { games: +store.get('games', 3), diff: store.get('diff', 'easy'), cam: store.get('cam_v2', 'behind'), sound: store.get('sound', '1') === '1',
-  side: store.get('side', 'left'), formation: store.get('formation', 'standard'), first: store.get('first', 'you'), start: 'serve', auto: store.get('auto', '0'), haptics: store.get('haptics', '1'), ring: store.get('ring', '1'),
+  side: store.get('side', 'left'), formation: store.get('formation', 'standard'), first: store.get('first', 'you'), start: 'serve', auto: (store.get('auto_reset_v9', '') ? store.get('auto', '0') : (store.set('auto', '0'), store.set('auto_reset_v9', '1'), '0')), haptics: store.get('haptics', '1'), ring: store.get('ring', '1'),
   controls: store.get('controls_v3', 'stick'), roster: store.get('roster', 'lowveld'), court: store.get('court', 'blue'), assist: store.get('assist', '1'), voice: store.get('voice', '1'), quality: store.get('quality', 'auto'), players: store.get('players', 'real'), deuce: store.get('deuce', 'adv') };
 
 // ------------------------------------------------------------------ look options

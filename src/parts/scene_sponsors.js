@@ -19,7 +19,7 @@ const sponsorBoards = new THREE.Group(); scene.add(sponsorBoards);
       if (img) { const sc = Math.min(860 / img.width, 170 / img.height), w = img.width * sc, h = img.height * sc; g.drawImage(img, (1024 - w) / 2, (256 - h) / 2 + 3, w, h); }
       else { g.fillStyle = '#fff'; g.font = '800 90px "Saira Condensed", Arial Narrow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(SPONSORS[i % SPONSORS.length].name.toUpperCase(), 512, 132); }
       t.needsUpdate = true; };
-    paint(null); const im = new Image(); im.onload = () => paint(im); im.src = SPONSORS[i % SPONSORS.length].logo; return t; };
+    paint(null); if (typeof Image !== 'undefined') { const im = new Image(); im.onload = () => paint(im); im.src = SPONSORS[i % SPONSORS.length].logo; } return t; };
   // Corner side panels as on the London Padel Club court: solid navy wall panels, 1.9 m tall across each 4 m corner
   // section, with the club wordmark big at your end and the sponsors at the far end. Glass and mesh continue above.
   const brand = (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d');

@@ -254,7 +254,7 @@ for (const s of [-1, 1]) {
       const face = new THREE.Mesh(new THREE.PlaneGeometry(.44, .27), lampMat); face.rotation.x = Math.PI / 2; face.rotation.y = sx * .35; face.position.set(hx + sx * .01, 6.52, hz); scene.add(face);
       const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .8, toneMapped: false }));
       halo.position.set(hx, 6.45, hz); halo.scale.set(1.1, 1.1, 1); scene.add(halo); }
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), poolMat); pool.rotation.x = -Math.PI / 2; pool.position.set(sx * (COURT_X - 3), .004, z + 1); scene.add(pool); }
+    void poolMat; }   // light pools on the turf removed: they flickered on phones
   const base = (len, x, z, ry) => { const m = new THREE.Mesh(new THREE.BoxGeometry(len, .06, .08), frameMat); m.position.set(x, .03, z); m.rotation.y = ry; scene.add(m); };
   base(COURT_X * 2, 0, -COURT_Z, 0); for (const sx of [-1, 1]) base(COURT_Z * 2, sx * COURT_X, 0, Math.PI / 2);
   // navy kick band with the club name along the outside foot of the court, as on pro courts

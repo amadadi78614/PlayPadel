@@ -149,8 +149,14 @@ if (VENUE === 'rooftop') {
     for (let y = 0; y < h; y += 32) for (let x = (y / 32) % 2 * 32; x < w + 64; x += 64) { g.fillStyle = `rgba(${90 + r() * 30},${74 + r() * 22},${58 + r() * 18},.55)`; g.fillRect(x - 64, y, 63, 31); }
     g.strokeStyle = 'rgba(40,30,22,.5)'; g.lineWidth = 1.5; for (let y = 0; y <= h; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } }, [14, 16]);
   const deck = new THREE.Mesh(new THREE.PlaneGeometry(30, 34), new THREE.MeshStandardMaterial({ map: deckTex, roughness: .9 }));
-  deck.rotation.x = -Math.PI / 2; deck.position.y = -.01; deck.receiveShadow = true; scene.add(deck);
+  deck.rotation.x = -Math.PI / 2; deck.position.y = -.06; deck.receiveShadow = true; scene.add(deck);
   apron.visible = false;                                            // outside the walls is terrace, not a dark slab
+  // the court sits on a low plinth with a warm LED lip all round, like the reference rooftop court
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(COURT_X * 2 + .8, .05, COURT_Z * 2 + .8), new THREE.MeshStandardMaterial({ color: srgb(0x111720), roughness: .6 }));
+  plinth.position.y = -.036; plinth.receiveShadow = true; scene.add(plinth);
+  const lip = new THREE.MeshBasicMaterial({ color: 0xffb35c, toneMapped: false });
+  for (const [w, d, x, z] of [[COURT_X * 2 + .8, .04, 0, COURT_Z + .4], [COURT_X * 2 + .8, .04, 0, -COURT_Z - .4], [.04, COURT_Z * 2 + .8, COURT_X + .4, 0], [.04, COURT_Z * 2 + .8, -COURT_X - .4, 0]]) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, .03, d), lip); m.position.set(x, .012, z); scene.add(m); }
   const EX = 13.5, EZ = 15.5;                                       // balustrade line (court is ±5 x ±10, apron ±9 x ±11.5)
   const glassRail = new THREE.MeshStandardMaterial({ color: 0xd8ecff, transparent: true, opacity: .16, roughness: .05, metalness: .1, depthWrite: false, side: THREE.DoubleSide });
   const led = new THREE.MeshBasicMaterial({ color: 0xffc47a, toneMapped: false });

@@ -230,7 +230,15 @@ for (const s of [-1, 1]) {
   for (let x = -3; x <= 3; x += 2) col(x, -COURT_Z, BACK_H);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) col(sx * (COURT_X + .07), sz * (COURT_Z + .07), 4.6, accent, .16);
   const beam = new THREE.Mesh(new THREE.BoxGeometry(COURT_X * 2 + .3, .18, .16), accent); beam.position.set(0, 4.6, -(COURT_Z + .07)); beam.castShadow = true; scene.add(beam);
-  for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.16, .18, 2.2), accent); b.position.set(sx * (COURT_X + .07), 4.6, -(COURT_Z - 1)); scene.add(b); }
+  // side beams run the full length, so the orange frame is one closed structure (no stub beams or lone pillars)
+  for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.16, .18, COURT_Z * 2 + .3), accent); b.position.set(sx * (COURT_X + .07), 4.6, 0); b.castShadow = true; scene.add(b); }
+  // curved LED light posts on the frame, two each side, arms reaching over the court like the reference courts
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff1d6, toneMapped: false });
+  for (const sx of [-1, 1]) for (const z of [-5.5, 5.5]) {
+    const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(sx * (COURT_X + .07), 4.6, z), new THREE.Vector3(sx * (COURT_X + .1), 6.2, z), new THREE.Vector3(sx * (COURT_X - .4), 6.9, z), new THREE.Vector3(sx * (COURT_X - 1.3), 6.8, z)]);
+    const arm = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, .06, 8), frameMat); arm.castShadow = true; scene.add(arm);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(.6, .08, .32), frameMat); head.position.set(sx * (COURT_X - 1.35), 6.74, z); head.rotation.z = sx * .25; scene.add(head);
+    const led = new THREE.Mesh(new THREE.PlaneGeometry(.52, .26), lampMat); led.rotation.x = Math.PI / 2; led.position.set(sx * (COURT_X - 1.35), 6.69, z); led.rotation.y = sx * .25; scene.add(led); }
   const base = (len, x, z, ry) => { const m = new THREE.Mesh(new THREE.BoxGeometry(len, .06, .08), frameMat); m.position.set(x, .03, z); m.rotation.y = ry; scene.add(m); };
   base(COURT_X * 2, 0, -COURT_Z, 0); for (const sx of [-1, 1]) base(COURT_Z * 2, sx * COURT_X, 0, Math.PI / 2);
   // navy kick band with the club name along the outside foot of the court, as on pro courts

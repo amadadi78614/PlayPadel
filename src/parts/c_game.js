@@ -685,9 +685,16 @@ function updateDirectServe(e) {
   if(S.paused || S.phase!=='serveWait'||S.server!=='Player'||S.serveStart!==DIRECT_SERVE.epoch){resetDirectServe(false);return true;}
   // Owner: a drag must move your player wherever it starts. Only a tap serves; a finger that travels is a walk.
   // touch only: on desktop you walk with the keys, and a mouse drag still moves the serve target
-  if(stick() && (e.pointerType==='touch' || DIRECT_SERVE.touch) && Math.hypot(e.clientX-DIRECT_SERVE.sx,e.clientY-DIRECT_SERVE.sy)>14){ const x0=DIRECT_SERVE.sx,y0=DIRECT_SERVE.sy,t0=DIRECT_SERVE.st; resetDirectServe(true);
-    Object.assign(GS,{id:e.pointerId,t0,x0,y0,mode:'walk',lastD:Math.hypot(e.clientX-x0,e.clientY-y0),px:players.Player.x,pz:players.Player.z});
-    try{stageEl.setPointerCapture(e.pointerId);}catch(_){} prompt(mobile?'Tap the highlighted box to serve · drag anywhere to move':'Click the highlighted box to serve'); walkTo(e.clientX-x0,e.clientY-y0); return true; }
+  if((stick() || pro()) && (e.pointerType==='touch' || DIRECT_SERVE.touch) && Math.hypot(e.clientX-DIRECT_SERVE.sx,e.clientY-DIRECT_SERVE.sy)>14){ const x0=DIRECT_SERVE.sx,y0=DIRECT_SERVE.sy,t0=DIRECT_SERVE.st; resetDirectServe(true);
+    if(pro()) {
+      input.joyId=e.pointerId; input.joy0=[x0,y0]; input.steer=true;
+      const [mx,mz,kx,ky]=stickVec(e.clientX-x0,e.clientY-y0,46); input.mx=mx;input.mz=mz;
+      $('joyKnob').style.transform=`translate(${kx}px,${ky}px)`;
+    } else {
+      Object.assign(GS,{id:e.pointerId,t0,x0,y0,mode:'walk',lastD:Math.hypot(e.clientX-x0,e.clientY-y0),px:players.Player.x,pz:players.Player.z});
+      walkTo(e.clientX-x0,e.clientY-y0);
+    }
+    try{stageEl.setPointerCapture(e.pointerId);}catch(_){} prompt(mobile?'Tap the highlighted box to serve · drag anywhere to move':'Click the highlighted box to serve'); return true; }
   const hit=serveCourtAt(e);
   const valid=!!serveTargetLegal(hit);
   if(valid)aimServeAt(hit);
@@ -744,9 +751,25 @@ addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 'p' || e.key === 'Escape') togglePause();
 });
 addEventListener('keyup', e => { if (PRO.id === 'key:' + e.key.toLowerCase()) proRelease(false); input.keys.delete(e.key.toLowerCase()); if (e.key === ' ') $('swing').classList.remove('hot'); });
-addEventListener('blur', () => {input.keys.clear();resetDirectServe(true);});
+// Recover from browser interruptions and pointer-ID reuse. Touch normally has
+// implicit capture, but explicitly capture owned stage gestures so a drag that
+// crosses HUD elements or a browser edge cannot strand an old gesture ID.
+function cancelStageGestures() {
+  resetDirectServe(true);
+  const ids=[GS.id,input.joyId,input.swId];
+  GS.id=null; GS.mode=null; GS.auto=false; GS.moved=false;
+  input.joyId=input.swId=null; stopSteer();
+  $('swing').classList.remove('hot');
+  for(const id of ids) if(id!==null) try { if(stageEl.hasPointerCapture(id)) stageEl.releasePointerCapture(id); } catch(_) {}
+}
+addEventListener('blur', () => {input.keys.clear();cancelStageGestures();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelStageGestures();});
+
 stageEl.addEventListener('pointerdown', e => {
   audio(); if (!inMatch() || S.paused) return;
+  // A new primary touch means there is no previous active touch. Recover even
+  // if Android/WebView discarded its terminal event or reused the pointer ID.
+  if(e.pointerType==='touch' && e.isPrimary && (GS.id!==null || input.joyId!==null || input.swId!==null || DIRECT_SERVE.id!==null)) cancelStageGestures();
   if (beginDirectServe(e)) return;
   if (S.phase==='serveWait' && S.server==='Player' && S.pendingServe) return;
   if (stick()) {
@@ -765,6 +788,11 @@ stageEl.addEventListener('pointerdown', e => {
   else if (!left && input.swId === null) { input.swId = e.pointerId; input.sw0 = [e.clientX, e.clientY]; input.aim = { x: 0, power: 0, kind: 'auto' };
     input.aim0 = S.serveAim ? { ...S.serveAim } : null; swingStart(); }
 });
+// The previous handler assigns ownership. Do not capture unrelated HUD touches.
+stageEl.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='touch' && (e.pointerId===GS.id || e.pointerId===input.joyId || e.pointerId===input.swId || e.pointerId===DIRECT_SERVE.id))
+    try { stageEl.setPointerCapture(e.pointerId); } catch(_) {}
+});
 stageEl.addEventListener('pointermove', e => {
   if(updateDirectServe(e)) return;
   if (stick() && e.pointerId === input.joyId) { input.joyMax = Math.max(input.joyMax || 0, Math.hypot(e.clientX - input.joy0[0], e.clientY - input.joy0[1])); const [mx, mz, kx, ky] = stickVec(e.clientX - input.joy0[0], e.clientY - input.joy0[1], 34);
@@ -774,9 +802,9 @@ stageEl.addEventListener('pointermove', e => {
     if (preServePhase() && !S.toss && (GS.mode === 'walk' || (GS.mode === null && GS.lastD > 10))) { GS.mode = 'walk'; walkTo(dx, dy); return; }
     if (GS.mode === null && GS.lastD > 28) {
       if (myServeReady(GS.t0) && S.toss) { GS.mode = 'serve'; } // finish the gesture on release, including its final direction
-      else if (S.phase === 'rally' && ms < 280) { GS.mode = 'flick'; input.aim = aimFromFlick(dx, dy, ms); swingStart(); }     // quick swipe = shot
-      else if (S.phase === 'rally') { startSteer(GS.x0, GS.y0); GS.auto = false; GS.moved = true; steerTo(e.clientX, e.clientY); } }                            // slow drag = run
-    else if (GS.mode === 'move' && GS.auto && !GS.moved && ms < 280 && GS.lastD > 28 && S.phase === 'rally') {   // a slow frame started 'run' before the flick arrived: it was a shot
+      else if (S.phase === 'rally' && ms < 280 && (e.pointerType !== 'touch' || assistedSwipe())) { GS.mode = 'flick'; input.aim = aimFromFlick(dx, dy, ms); swingStart(); }     // desktop/assisted swipe = shot; manual phone drag is always footwork
+      else if (S.phase === 'rally') { startSteer(GS.x0, GS.y0); GS.auto = false; GS.moved = true; steerTo(e.clientX, e.clientY); } }                            // manual touch drag = run, regardless of event timing
+    else if (GS.mode === 'move' && GS.auto && !GS.moved && ms < 280 && GS.lastD > 28 && S.phase === 'rally' && (e.pointerType !== 'touch' || assistedSwipe())) {   // a slow frame started 'run' before the flick arrived: it was a shot
       stopSteer(); GS.mode = 'flick'; input.aim = aimFromFlick(dx, dy, ms); swingStart(); }
     else if (GS.mode === 'move') { GS.moved = true; steerTo(e.clientX, e.clientY); }
     else if (GS.mode === 'flick' && input.swingT > 0) input.aim = aimFromFlick(dx, dy, Math.min(ms, 450));        // keep refining until the ball is struck
@@ -820,7 +848,17 @@ for (const t of ['touchstart', 'touchmove']) {
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#hud button'); if (b && e.detail > 0) b.blur(); }, true);   // mouse clicks don't leave focus on HUD buttons
 document.documentElement.style.overscrollBehavior = 'none'; document.body.style.overscrollBehavior = 'none';
 stageEl.addEventListener('pointerup', endPointer); stageEl.addEventListener('pointercancel', endPointer);
-stageEl.addEventListener('lostpointercapture',e=>{if(e.pointerId===DIRECT_SERVE.id)resetDirectServe(true);});
+stageEl.addEventListener('lostpointercapture',e=>{
+  // Direct-serve drag may release and immediately recapture this same pointer.
+  try { if(stageEl.hasPointerCapture(e.pointerId)) return; } catch(_) {}
+  if(e.pointerId===DIRECT_SERVE.id)resetDirectServe(true);
+  if(e.pointerId===input.joyId || e.pointerId===input.swId || e.pointerId===GS.id)
+    endPointer({type:'pointercancel',pointerId:e.pointerId,timeStamp:e.timeStamp});
+});
+// Terminal event fallback when capture fails or the browser changes hit target.
+for(const t of ['pointerup','pointercancel']) addEventListener(t,e=>{
+  if(e.pointerId===input.joyId || e.pointerId===input.swId || e.pointerId===GS.id || e.pointerId===DIRECT_SERVE.id)endPointer(e);
+});
 addEventListener('contextmenu', e => e.preventDefault());
 for (const [id, kind] of [['btnLob', 'lob'], ['btnDrop', 'drop']]) {
   const b = $(id);
@@ -1019,6 +1057,7 @@ function startMatch(ctx) {
   // carries over (needed for replayable matches and for fairness).
   for (const p of Object.values(players)) Object.assign(p, { x: p.home[0], z: p.home[1], vx: 0, vz: 0, target: null, prep: null, cool: 0, swing: 0, cy: 0, visualHit: null, visualServe: null, yaw: null, prepYaw: 0, swingType: 'fore', squeak: 0, run: 0, lunge: 0, lungeDir: 0, formZ: undefined, formFor: undefined });
   Object.assign(ball, { x: 0, y: 1, z: 5, vx: 0, vy: 0, vz: 0, out: false, spin: null, spinUsed: true });
+  cancelStageGestures();
   Object.assign(input, { mx: 0, mz: 0, swingT: 0, aim: { x: 0, power: 0, kind: 'auto' }, tap: false });
   S.rally = { active: false, lastHit: 'P', hitter: null, bounces: 0, serveState: 0, shots: 0 }; S.simT = 0; S.toss = null; S.prevShot = null; S.lastKind = null;
   acc = 0; simAcc = 0; planT = 0;
@@ -1028,7 +1067,7 @@ function startMatch(ctx) {
   showScreen(null); $('hud').hidden = false; crowd(true);
   newPoint(); setCamera(true); warmShaders(); call(ctx.label || 'Quick match', (ctx.opp.full ? 'vs ' + ctx.opp.full.join(' & ') + ' · ' + ctx.opp.team + ' · ' : '') + 'First to ' + ctx.games + ' games', 2.6);
 }
-function togglePause() { if (!inMatch() || dialogOpen()) return; S.paused = !S.paused; if(S.paused)resetDirectServe(true); $('pause').hidden = !S.paused;
+function togglePause() { if (!inMatch() || dialogOpen()) return; S.paused = !S.paused; if(S.paused)cancelStageGestures(); $('pause').hidden = !S.paused;
   $('pauseNote').textContent = S.ctx && S.ctx.mode === 'career' ? 'Quitting a championship match counts as a loss.' : ''; }
 
 // ------------------------------------------------------------------ AI

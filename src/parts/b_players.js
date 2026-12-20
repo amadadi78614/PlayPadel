@@ -349,18 +349,20 @@ function makeRealPlayer(look, num, marker, slot) {
   realPlay(J, 'idle', 0);
   // Sample actual skinned shoe soles once per body, not ankle joint heights.
   // This correction is visual-only and applies only to a fully settled ready pose.
-  J.readyGround = 0; J.readyGroundApplied = false;
-  if (ATHLETIC_MOTION && J.act.idle && J.act.idle.getClip().athleticReady) {
+  J.readyGround = 0; J.readyGroundApplied = false; J.settledReady = false;
+  if (ATHLETIC_MOTION && J.motion && J.act.idle && J.act.idle.getClip().athleticReady) {
+    try {
     if (src.readyGround == null) {
       J.mixer.update(0); g.updateMatrixWorld(true);
       let sole = Infinity; const v = new THREE.Vector3();
-      m.traverse(o => { if (!o.isSkinnedMesh || !/Shoes|Sneakers/.test(o.name)) return;
+      m.traverse(o => { if (!o.isSkinnedMesh || !o.skeleton || !o.geometry?.attributes?.position || !/Shoes|Sneakers/.test(o.name)) return;
         o.skeleton.update(); const pos=o.geometry.attributes.position;
         for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i);o.boneTransform(i,v);v.applyMatrix4(o.matrixWorld);sole=Math.min(sole,v.y);}
       });
       src.readyGround = Number.isFinite(sole) ? clamp(sole-.003,0,.085) : 0;
     }
     J.readyGround = src.readyGround;
+    } catch(e) { J.readyGround=0; reportAthleticError(J, 'shoe calibration', e); }
   }
   return { g, J, lefty };
 }
@@ -393,6 +395,12 @@ function restoreSplitRig(M) {
 }
 // Visual-only support-foot correction. The baseline pose is restored before the
 // next mixer update; never write p.x/p.z/yaw, contact data, or simulation time.
+function reportAthleticError(J, stage, e) {
+  // Optional visual corrections must never stop the match or other rigs.
+  const message = J.body + ' ' + stage + ': ' + (e && e.message || String(e));
+  window.__padelLastAnimationError = message;
+  console.error('PlayPadel athletic layer disabled:', message);
+}
 function makeAthleticPlant(M) {
   if (!M || !ATHLETIC_MOTION) return null;
   return { kind: '', phase: -1, legs: M.legs.map(() => ({
@@ -449,6 +457,7 @@ function applyAthleticPlant(J,p,sp,dt) {
     M.kneeGoal.copy(L.h).addScaledVector(M.dir,along).addScaledVector(M.pole,Math.sqrt(Math.max(0,upper*upper-along*along)));
     F.saved[0].copy(L.hip.quaternion);F.saved[1].copy(L.knee.quaternion);F.saved[2].copy(L.foot.quaternion);
     L.worldFoot.copy(L.foot.matrixWorld);
+    F.applied=true; // mark before editing, so an exception can roll back the partial solve
     rotateJointTo(M,L.hip,L.knee,M.kneeGoal);rotateJointTo(M,L.knee,L.foot,F.goal);
     M.matrix.copy(L.foot.parent.matrixWorld).invert().multiply(L.worldFoot);M.matrix.decompose(M.a,L.foot.quaternion,M.b);L.foot.quaternion.normalize();
     F.applied=true;
@@ -630,7 +639,8 @@ function animateReal(p, dt) {
   // frame in the time left (about 1-1.5x real speed) and the follow-through plays at real speed. Before, the whole
   // stroke was squeezed into 0.32 s at 2.2x speed.
   const J = p.mesh.J, sp = Math.hypot(p.vx || 0, p.vz || 0), LOAD = .2, BACK = .55;
-  if (J.readyGroundApplied) { J.motion.model.position.y=J.motion.baseY; J.readyGroundApplied=false; }
+  J.settledReady=false;
+  if (J.readyGroundApplied) { if(J.motion) J.motion.model.position.y=J.motion.baseY; J.readyGroundApplied=false; }
   restoreAthleticPlant(J.motion,J.plant);
   restoreSplitRig(J.motion);
   restoreContactRig(J.contactRig);
@@ -721,12 +731,22 @@ function animateReal(p, dt) {
     applyStance(J.motion, J.lift || 0); }
   // Crossfade the visual height alongside the idle weight. Early contact/serve
   // branches restore the nominal pose above, so contact calibration is untouched.
-  if (J.motion && !J.motion.applied && J.readyGround>0 && J.cur==='idle' && !p.prep && !p.split && !p.holdBall && !p.celebrate) {
-    const w=J.act.idle.getEffectiveWeight();
-    J.motion.model.position.y=J.motion.baseY-J.readyGround*clamp((w-.55)/.45,0,1);
-    J.readyGroundApplied=true; J.motion.g.updateMatrixWorld(true);
+  // A gait crossfade can still be called 'idle' while accelerating. That is
+  // not a settled pose. Release the grounding on the very first steering input,
+  // including a held drag before the next fixed tick has updated velocity.
+  const steering = p.human && (input.mx !== 0 || input.mz !== 0);
+  if (J.motion && !J.motion.applied && J.readyGround>0 && J.cur==='idle' &&
+      !steering && sp === 0 && !p.swing && !(J.swingFor>0) && !p.prep && !p.split && !p.holdBall && !p.celebrate) {
+    const w=J.act.idle.getEffectiveWeight(), offset=J.readyGround*clamp((w-.55)/.45,0,1);
+    if(offset>0) {
+      J.motion.model.position.y=J.motion.baseY-offset;
+      J.settledReady=J.readyGroundApplied=true; J.motion.g.updateMatrixWorld(true);
+    }
   }
-  applyAthleticPlant(J,p,sp,dt);
+  if(J.plant) {
+    try { applyAthleticPlant(J,p,sp,dt); }
+    catch(e) { restoreAthleticPlant(J.motion,J.plant); J.plant=null; reportAthleticError(J,'foot support',e); }
+  }
   if (J.contactRig) {
     if (J.cur !== 'fore' && J.cur !== 'back' && J.cur !== 'smash' && J.cur !== 'serve_procedural') J.contactRig.remaining = 0;
     solveContactArm(J.contactRig, null, dt);

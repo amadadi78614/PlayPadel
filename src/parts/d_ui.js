@@ -310,6 +310,61 @@ $('btnSound').addEventListener('click', () => { settings.sound = !settings.sound
 $('snWave').style.opacity = settings.sound ? 1 : .15;
 document.addEventListener('visibilitychange', () => { if (document.hidden && inMatch() && !S.paused) togglePause(); });
 
+// Owner-phone diagnostic, explicitly opt-in. It uses an independent timer:
+ // if the render loop throws, pointer events and the last error remain visible.
+function installInputDebug() {
+  if(new URLSearchParams(location.search).get('debug')!=='input')return;
+  const panel=document.createElement('pre');panel.id='inputDebug';panel.setAttribute('aria-label','Input diagnostics');
+  Object.assign(panel.style,{position:'fixed',top:'max(4px,env(safe-area-inset-top))',right:'4px',zIndex:'2147483647',
+    margin:'0',padding:'7px',borderRadius:'6px',background:'rgba(0,10,16,.91)',color:'#c8ffe6',
+    font:'11px/1.25 monospace',whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxWidth:'min(94vw,440px)',pointerEvents:'none'});
+  document.body.appendChild(panel);
+  const types=['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'];
+  const counts={down:0,move:0,up:0,cancel:0,lost:0},stageCounts={down:0,move:0,up:0,cancel:0,lost:0};
+  const key=t=>t==='lostpointercapture'?'lost':t.replace('pointer','');
+  const history=[];let lastError='',lastNonzero=null,lastPosition=null;
+  for(const type of types) {
+    window.addEventListener(type,e=>{
+      counts[key(type)]++;
+      const target=e.target;
+      const entry=key(type)+' #'+e.pointerId+' '+(e.pointerType||'?')+' '+Math.round(e.clientX||0)+','+Math.round(e.clientY||0)+' '+(target?.id||target?.tagName||'?');
+      if(type==='pointermove' && history[0]?.startsWith('move #'+e.pointerId+' '))history[0]=entry;
+      else {history.unshift(entry);if(history.length>4)history.pop();}
+    },{capture:true,passive:true});
+    stageEl.addEventListener(type,()=>{stageCounts[key(type)]++;},{capture:true,passive:true});
+    if(type==='pointermove')stageEl.addEventListener(type,()=>{if(input.mx||input.mz)lastNonzero=[input.mx,input.mz,performance.now()];},{passive:true});
+  }
+  window.addEventListener('error',e=>{if(e.message)lastError=e.message+(e.lineno?' @'+e.lineno+':'+e.colno:'');},true);
+  window.addEventListener('unhandledrejection',e=>{lastError='Promise: '+(e.reason?.message||String(e.reason));});
+  const f=x=>Number.isFinite(x)?x.toFixed(3):'-';
+  function snapshot() {
+    const p=players.Player,J=p?.mesh?.J,g=p?.mesh?.g;
+    const v=Math.hypot(p?.vx||0,p?.vz||0);
+    if(input.mx||input.mz)lastNonzero=[input.mx,input.mz,performance.now()];
+    if(!lastPosition || Math.hypot(p.x-lastPosition.x,p.z-lastPosition.z)>.01)lastPosition={x:p.x,z:p.z,at:performance.now()};
+    return {build:BUILD,phase:S.phase,paused:S.paused,simT:S.simT,controls:settings.controls,help:settings.auto,auto:S.lvl?.auto,
+      real:!!J?.real,body:J?.body,hand:p?.mesh?.lefty?'L':'R',dpr:devicePixelRatio,counts:{...counts},stageCounts:{...stageCounts},events:history.slice(),
+      mx:input.mx,mz:input.mz,steer:!!input.steer,joyId:input.joyId,gsId:GS.id,gsMode:GS.mode,serveId:DIRECT_SERVE.id,
+      x:p?.x,z:p?.z,speed:v,visibleX:g?.position?.x,visibleZ:g?.position?.z,clip:J?.cur,settled:!!J?.settledReady,grounded:!!J?.readyGroundApplied,
+      lastNonzero,lastPosition,error:lastError||window.__padelLastAnimationError||''};
+  }
+  window.__padelInputDebug={snapshot};
+  const countsText=a=>['down','move','up','cancel','lost'].map(k=>k+':'+a[k]).join(' ');
+  function tick() {
+    const a=snapshot();
+    panel.textContent='INPUT '+a.build+' | '+a.phase+(a.paused?' PAUSED':'')+' t='+f(a.simT)+'\n'+
+      'controls '+a.controls+' help '+a.help+' auto '+a.auto+' | '+(a.real?a.body+' '+a.hand:'classic')+' DPR '+a.dpr+'\n'+
+      'all '+countsText(a.counts)+'\n'+'court '+countsText(a.stageCounts)+'\n'+
+      'mx '+f(a.mx)+' mz '+f(a.mz)+' steer '+a.steer+'\n'+
+      'IDs joy '+a.joyId+' GS '+a.gsId+'/'+a.gsMode+' serve '+a.serveId+'\n'+
+      'sim '+f(a.x)+','+f(a.z)+' speed '+f(a.speed)+'\n'+
+      'body '+f(a.visibleX)+','+f(a.visibleZ)+' '+(a.clip||'-')+' settled '+a.settled+' ground '+a.grounded+'\n'+
+      'last move '+(a.lastNonzero?f(a.lastNonzero[0])+','+f(a.lastNonzero[1])+' '+Math.round((performance.now()-a.lastNonzero[2])/1000)+'s ago':'none')+'\n'+
+      a.events.slice(0,3).join('\n')+'\nERROR: '+(a.error||'none');
+  }
+  tick();setInterval(tick,125);
+}
+installInputDebug();
 initPreview(); goHome(); requestAnimationFrame(frame); initCloud(); renderOnlineBits(); onlineInit();
 
 // test hook (state + fast-forward for automated checks)

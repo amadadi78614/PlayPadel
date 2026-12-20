@@ -1860,18 +1860,20 @@ function makeRealPlayer(look, num, marker, slot) {
   realPlay(J, 'idle', 0);
   // Sample actual skinned shoe soles once per body, not ankle joint heights.
   // This correction is visual-only and applies only to a fully settled ready pose.
-  J.readyGround = 0; J.readyGroundApplied = false;
-  if (ATHLETIC_MOTION && J.act.idle && J.act.idle.getClip().athleticReady) {
+  J.readyGround = 0; J.readyGroundApplied = false; J.settledReady = false;
+  if (ATHLETIC_MOTION && J.motion && J.act.idle && J.act.idle.getClip().athleticReady) {
+    try {
     if (src.readyGround == null) {
       J.mixer.update(0); g.updateMatrixWorld(true);
       let sole = Infinity; const v = new THREE.Vector3();
-      m.traverse(o => { if (!o.isSkinnedMesh || !/Shoes|Sneakers/.test(o.name)) return;
+      m.traverse(o => { if (!o.isSkinnedMesh || !o.skeleton || !o.geometry?.attributes?.position || !/Shoes|Sneakers/.test(o.name)) return;
         o.skeleton.update(); const pos=o.geometry.attributes.position;
         for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i);o.boneTransform(i,v);v.applyMatrix4(o.matrixWorld);sole=Math.min(sole,v.y);}
       });
       src.readyGround = Number.isFinite(sole) ? clamp(sole-.003,0,.085) : 0;
     }
     J.readyGround = src.readyGround;
+    } catch(e) { J.readyGround=0; reportAthleticError(J, 'shoe calibration', e); }
   }
   return { g, J, lefty };
 }
@@ -1904,6 +1906,12 @@ function restoreSplitRig(M) {
 }
 // Visual-only support-foot correction. The baseline pose is restored before the
 // next mixer update; never write p.x/p.z/yaw, contact data, or simulation time.
+function reportAthleticError(J, stage, e) {
+  // Optional visual corrections must never stop the match or other rigs.
+  const message = J.body + ' ' + stage + ': ' + (e && e.message || String(e));
+  window.__padelLastAnimationError = message;
+  console.error('PlayPadel athletic layer disabled:', message);
+}
 function makeAthleticPlant(M) {
   if (!M || !ATHLETIC_MOTION) return null;
   return { kind: '', phase: -1, legs: M.legs.map(() => ({
@@ -1960,6 +1968,7 @@ function applyAthleticPlant(J,p,sp,dt) {
     M.kneeGoal.copy(L.h).addScaledVector(M.dir,along).addScaledVector(M.pole,Math.sqrt(Math.max(0,upper*upper-along*along)));
     F.saved[0].copy(L.hip.quaternion);F.saved[1].copy(L.knee.quaternion);F.saved[2].copy(L.foot.quaternion);
     L.worldFoot.copy(L.foot.matrixWorld);
+    F.applied=true; // mark before editing, so an exception can roll back the partial solve
     rotateJointTo(M,L.hip,L.knee,M.kneeGoal);rotateJointTo(M,L.knee,L.foot,F.goal);
     M.matrix.copy(L.foot.parent.matrixWorld).invert().multiply(L.worldFoot);M.matrix.decompose(M.a,L.foot.quaternion,M.b);L.foot.quaternion.normalize();
     F.applied=true;
@@ -2141,7 +2150,8 @@ function animateReal(p, dt) {
   // frame in the time left (about 1-1.5x real speed) and the follow-through plays at real speed. Before, the whole
   // stroke was squeezed into 0.32 s at 2.2x speed.
   const J = p.mesh.J, sp = Math.hypot(p.vx || 0, p.vz || 0), LOAD = .2, BACK = .55;
-  if (J.readyGroundApplied) { J.motion.model.position.y=J.motion.baseY; J.readyGroundApplied=false; }
+  J.settledReady=false;
+  if (J.readyGroundApplied) { if(J.motion) J.motion.model.position.y=J.motion.baseY; J.readyGroundApplied=false; }
   restoreAthleticPlant(J.motion,J.plant);
   restoreSplitRig(J.motion);
   restoreContactRig(J.contactRig);
@@ -2232,12 +2242,22 @@ function animateReal(p, dt) {
     applyStance(J.motion, J.lift || 0); }
   // Crossfade the visual height alongside the idle weight. Early contact/serve
   // branches restore the nominal pose above, so contact calibration is untouched.
-  if (J.motion && !J.motion.applied && J.readyGround>0 && J.cur==='idle' && !p.prep && !p.split && !p.holdBall && !p.celebrate) {
-    const w=J.act.idle.getEffectiveWeight();
-    J.motion.model.position.y=J.motion.baseY-J.readyGround*clamp((w-.55)/.45,0,1);
-    J.readyGroundApplied=true; J.motion.g.updateMatrixWorld(true);
+  // A gait crossfade can still be called 'idle' while accelerating. That is
+  // not a settled pose. Release the grounding on the very first steering input,
+  // including a held drag before the next fixed tick has updated velocity.
+  const steering = p.human && (input.mx !== 0 || input.mz !== 0);
+  if (J.motion && !J.motion.applied && J.readyGround>0 && J.cur==='idle' &&
+      !steering && sp === 0 && !p.swing && !(J.swingFor>0) && !p.prep && !p.split && !p.holdBall && !p.celebrate) {
+    const w=J.act.idle.getEffectiveWeight(), offset=J.readyGround*clamp((w-.55)/.45,0,1);
+    if(offset>0) {
+      J.motion.model.position.y=J.motion.baseY-offset;
+      J.settledReady=J.readyGroundApplied=true; J.motion.g.updateMatrixWorld(true);
+    }
   }
-  applyAthleticPlant(J,p,sp,dt);
+  if(J.plant) {
+    try { applyAthleticPlant(J,p,sp,dt); }
+    catch(e) { restoreAthleticPlant(J.motion,J.plant); J.plant=null; reportAthleticError(J,'foot support',e); }
+  }
   if (J.contactRig) {
     if (J.cur !== 'fore' && J.cur !== 'back' && J.cur !== 'smash' && J.cur !== 'serve_procedural') J.contactRig.remaining = 0;
     solveContactArm(J.contactRig, null, dt);
@@ -2932,9 +2952,16 @@ function updateDirectServe(e) {
   if(S.paused || S.phase!=='serveWait'||S.server!=='Player'||S.serveStart!==DIRECT_SERVE.epoch){resetDirectServe(false);return true;}
   // Owner: a drag must move your player wherever it starts. Only a tap serves; a finger that travels is a walk.
   // touch only: on desktop you walk with the keys, and a mouse drag still moves the serve target
-  if(stick() && (e.pointerType==='touch' || DIRECT_SERVE.touch) && Math.hypot(e.clientX-DIRECT_SERVE.sx,e.clientY-DIRECT_SERVE.sy)>14){ const x0=DIRECT_SERVE.sx,y0=DIRECT_SERVE.sy,t0=DIRECT_SERVE.st; resetDirectServe(true);
-    Object.assign(GS,{id:e.pointerId,t0,x0,y0,mode:'walk',lastD:Math.hypot(e.clientX-x0,e.clientY-y0),px:players.Player.x,pz:players.Player.z});
-    try{stageEl.setPointerCapture(e.pointerId);}catch(_){} prompt(mobile?'Tap the highlighted box to serve · drag anywhere to move':'Click the highlighted box to serve'); walkTo(e.clientX-x0,e.clientY-y0); return true; }
+  if((stick() || pro()) && (e.pointerType==='touch' || DIRECT_SERVE.touch) && Math.hypot(e.clientX-DIRECT_SERVE.sx,e.clientY-DIRECT_SERVE.sy)>14){ const x0=DIRECT_SERVE.sx,y0=DIRECT_SERVE.sy,t0=DIRECT_SERVE.st; resetDirectServe(true);
+    if(pro()) {
+      input.joyId=e.pointerId; input.joy0=[x0,y0]; input.steer=true;
+      const [mx,mz,kx,ky]=stickVec(e.clientX-x0,e.clientY-y0,46); input.mx=mx;input.mz=mz;
+      $('joyKnob').style.transform=`translate(${kx}px,${ky}px)`;
+    } else {
+      Object.assign(GS,{id:e.pointerId,t0,x0,y0,mode:'walk',lastD:Math.hypot(e.clientX-x0,e.clientY-y0),px:players.Player.x,pz:players.Player.z});
+      walkTo(e.clientX-x0,e.clientY-y0);
+    }
+    try{stageEl.setPointerCapture(e.pointerId);}catch(_){} prompt(mobile?'Tap the highlighted box to serve · drag anywhere to move':'Click the highlighted box to serve'); return true; }
   const hit=serveCourtAt(e);
   const valid=!!serveTargetLegal(hit);
   if(valid)aimServeAt(hit);
@@ -2991,9 +3018,25 @@ addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 'p' || e.key === 'Escape') togglePause();
 });
 addEventListener('keyup', e => { if (PRO.id === 'key:' + e.key.toLowerCase()) proRelease(false); input.keys.delete(e.key.toLowerCase()); if (e.key === ' ') $('swing').classList.remove('hot'); });
-addEventListener('blur', () => {input.keys.clear();resetDirectServe(true);});
+// Recover from browser interruptions and pointer-ID reuse. Touch normally has
+// implicit capture, but explicitly capture owned stage gestures so a drag that
+// crosses HUD elements or a browser edge cannot strand an old gesture ID.
+function cancelStageGestures() {
+  resetDirectServe(true);
+  const ids=[GS.id,input.joyId,input.swId];
+  GS.id=null; GS.mode=null; GS.auto=false; GS.moved=false;
+  input.joyId=input.swId=null; stopSteer();
+  $('swing').classList.remove('hot');
+  for(const id of ids) if(id!==null) try { if(stageEl.hasPointerCapture(id)) stageEl.releasePointerCapture(id); } catch(_) {}
+}
+addEventListener('blur', () => {input.keys.clear();cancelStageGestures();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelStageGestures();});
+
 stageEl.addEventListener('pointerdown', e => {
   audio(); if (!inMatch() || S.paused) return;
+  // A new primary touch means there is no previous active touch. Recover even
+  // if Android/WebView discarded its terminal event or reused the pointer ID.
+  if(e.pointerType==='touch' && e.isPrimary && (GS.id!==null || input.joyId!==null || input.swId!==null || DIRECT_SERVE.id!==null)) cancelStageGestures();
   if (beginDirectServe(e)) return;
   if (S.phase==='serveWait' && S.server==='Player' && S.pendingServe) return;
   if (stick()) {
@@ -3012,6 +3055,11 @@ stageEl.addEventListener('pointerdown', e => {
   else if (!left && input.swId === null) { input.swId = e.pointerId; input.sw0 = [e.clientX, e.clientY]; input.aim = { x: 0, power: 0, kind: 'auto' };
     input.aim0 = S.serveAim ? { ...S.serveAim } : null; swingStart(); }
 });
+// The previous handler assigns ownership. Do not capture unrelated HUD touches.
+stageEl.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='touch' && (e.pointerId===GS.id || e.pointerId===input.joyId || e.pointerId===input.swId || e.pointerId===DIRECT_SERVE.id))
+    try { stageEl.setPointerCapture(e.pointerId); } catch(_) {}
+});
 stageEl.addEventListener('pointermove', e => {
   if(updateDirectServe(e)) return;
   if (stick() && e.pointerId === input.joyId) { input.joyMax = Math.max(input.joyMax || 0, Math.hypot(e.clientX - input.joy0[0], e.clientY - input.joy0[1])); const [mx, mz, kx, ky] = stickVec(e.clientX - input.joy0[0], e.clientY - input.joy0[1], 34);
@@ -3021,9 +3069,9 @@ stageEl.addEventListener('pointermove', e => {
     if (preServePhase() && !S.toss && (GS.mode === 'walk' || (GS.mode === null && GS.lastD > 10))) { GS.mode = 'walk'; walkTo(dx, dy); return; }
     if (GS.mode === null && GS.lastD > 28) {
       if (myServeReady(GS.t0) && S.toss) { GS.mode = 'serve'; } // finish the gesture on release, including its final direction
-      else if (S.phase === 'rally' && ms < 280) { GS.mode = 'flick'; input.aim = aimFromFlick(dx, dy, ms); swingStart(); }     // quick swipe = shot
-      else if (S.phase === 'rally') { startSteer(GS.x0, GS.y0); GS.auto = false; GS.moved = true; steerTo(e.clientX, e.clientY); } }                            // slow drag = run
-    else if (GS.mode === 'move' && GS.auto && !GS.moved && ms < 280 && GS.lastD > 28 && S.phase === 'rally') {   // a slow frame started 'run' before the flick arrived: it was a shot
+      else if (S.phase === 'rally' && ms < 280 && (e.pointerType !== 'touch' || assistedSwipe())) { GS.mode = 'flick'; input.aim = aimFromFlick(dx, dy, ms); swingStart(); }     // desktop/assisted swipe = shot; manual phone drag is always footwork
+      else if (S.phase === 'rally') { startSteer(GS.x0, GS.y0); GS.auto = false; GS.moved = true; steerTo(e.clientX, e.clientY); } }                            // manual touch drag = run, regardless of event timing
+    else if (GS.mode === 'move' && GS.auto && !GS.moved && ms < 280 && GS.lastD > 28 && S.phase === 'rally' && (e.pointerType !== 'touch' || assistedSwipe())) {   // a slow frame started 'run' before the flick arrived: it was a shot
       stopSteer(); GS.mode = 'flick'; input.aim = aimFromFlick(dx, dy, ms); swingStart(); }
     else if (GS.mode === 'move') { GS.moved = true; steerTo(e.clientX, e.clientY); }
     else if (GS.mode === 'flick' && input.swingT > 0) input.aim = aimFromFlick(dx, dy, Math.min(ms, 450));        // keep refining until the ball is struck
@@ -3067,7 +3115,17 @@ for (const t of ['touchstart', 'touchmove']) {
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#hud button'); if (b && e.detail > 0) b.blur(); }, true);   // mouse clicks don't leave focus on HUD buttons
 document.documentElement.style.overscrollBehavior = 'none'; document.body.style.overscrollBehavior = 'none';
 stageEl.addEventListener('pointerup', endPointer); stageEl.addEventListener('pointercancel', endPointer);
-stageEl.addEventListener('lostpointercapture',e=>{if(e.pointerId===DIRECT_SERVE.id)resetDirectServe(true);});
+stageEl.addEventListener('lostpointercapture',e=>{
+  // Direct-serve drag may release and immediately recapture this same pointer.
+  try { if(stageEl.hasPointerCapture(e.pointerId)) return; } catch(_) {}
+  if(e.pointerId===DIRECT_SERVE.id)resetDirectServe(true);
+  if(e.pointerId===input.joyId || e.pointerId===input.swId || e.pointerId===GS.id)
+    endPointer({type:'pointercancel',pointerId:e.pointerId,timeStamp:e.timeStamp});
+});
+// Terminal event fallback when capture fails or the browser changes hit target.
+for(const t of ['pointerup','pointercancel']) addEventListener(t,e=>{
+  if(e.pointerId===input.joyId || e.pointerId===input.swId || e.pointerId===GS.id || e.pointerId===DIRECT_SERVE.id)endPointer(e);
+});
 addEventListener('contextmenu', e => e.preventDefault());
 for (const [id, kind] of [['btnLob', 'lob'], ['btnDrop', 'drop']]) {
   const b = $(id);
@@ -3266,6 +3324,7 @@ function startMatch(ctx) {
   // carries over (needed for replayable matches and for fairness).
   for (const p of Object.values(players)) Object.assign(p, { x: p.home[0], z: p.home[1], vx: 0, vz: 0, target: null, prep: null, cool: 0, swing: 0, cy: 0, visualHit: null, visualServe: null, yaw: null, prepYaw: 0, swingType: 'fore', squeak: 0, run: 0, lunge: 0, lungeDir: 0, formZ: undefined, formFor: undefined });
   Object.assign(ball, { x: 0, y: 1, z: 5, vx: 0, vy: 0, vz: 0, out: false, spin: null, spinUsed: true });
+  cancelStageGestures();
   Object.assign(input, { mx: 0, mz: 0, swingT: 0, aim: { x: 0, power: 0, kind: 'auto' }, tap: false });
   S.rally = { active: false, lastHit: 'P', hitter: null, bounces: 0, serveState: 0, shots: 0 }; S.simT = 0; S.toss = null; S.prevShot = null; S.lastKind = null;
   acc = 0; simAcc = 0; planT = 0;
@@ -3275,7 +3334,7 @@ function startMatch(ctx) {
   showScreen(null); $('hud').hidden = false; crowd(true);
   newPoint(); setCamera(true); warmShaders(); call(ctx.label || 'Quick match', (ctx.opp.full ? 'vs ' + ctx.opp.full.join(' & ') + ' · ' + ctx.opp.team + ' · ' : '') + 'First to ' + ctx.games + ' games', 2.6);
 }
-function togglePause() { if (!inMatch() || dialogOpen()) return; S.paused = !S.paused; if(S.paused)resetDirectServe(true); $('pause').hidden = !S.paused;
+function togglePause() { if (!inMatch() || dialogOpen()) return; S.paused = !S.paused; if(S.paused)cancelStageGestures(); $('pause').hidden = !S.paused;
   $('pauseNote').textContent = S.ctx && S.ctx.mode === 'career' ? 'Quitting a championship match counts as a loss.' : ''; }
 
 // ------------------------------------------------------------------ AI
@@ -4003,7 +4062,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '3caf189', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '302fbff', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -4474,6 +4533,61 @@ $('btnSound').addEventListener('click', () => { settings.sound = !settings.sound
 $('snWave').style.opacity = settings.sound ? 1 : .15;
 document.addEventListener('visibilitychange', () => { if (document.hidden && inMatch() && !S.paused) togglePause(); });
 
+// Owner-phone diagnostic, explicitly opt-in. It uses an independent timer:
+ // if the render loop throws, pointer events and the last error remain visible.
+function installInputDebug() {
+  if(new URLSearchParams(location.search).get('debug')!=='input')return;
+  const panel=document.createElement('pre');panel.id='inputDebug';panel.setAttribute('aria-label','Input diagnostics');
+  Object.assign(panel.style,{position:'fixed',top:'max(4px,env(safe-area-inset-top))',right:'4px',zIndex:'2147483647',
+    margin:'0',padding:'7px',borderRadius:'6px',background:'rgba(0,10,16,.91)',color:'#c8ffe6',
+    font:'11px/1.25 monospace',whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxWidth:'min(94vw,440px)',pointerEvents:'none'});
+  document.body.appendChild(panel);
+  const types=['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'];
+  const counts={down:0,move:0,up:0,cancel:0,lost:0},stageCounts={down:0,move:0,up:0,cancel:0,lost:0};
+  const key=t=>t==='lostpointercapture'?'lost':t.replace('pointer','');
+  const history=[];let lastError='',lastNonzero=null,lastPosition=null;
+  for(const type of types) {
+    window.addEventListener(type,e=>{
+      counts[key(type)]++;
+      const target=e.target;
+      const entry=key(type)+' #'+e.pointerId+' '+(e.pointerType||'?')+' '+Math.round(e.clientX||0)+','+Math.round(e.clientY||0)+' '+(target?.id||target?.tagName||'?');
+      if(type==='pointermove' && history[0]?.startsWith('move #'+e.pointerId+' '))history[0]=entry;
+      else {history.unshift(entry);if(history.length>4)history.pop();}
+    },{capture:true,passive:true});
+    stageEl.addEventListener(type,()=>{stageCounts[key(type)]++;},{capture:true,passive:true});
+    if(type==='pointermove')stageEl.addEventListener(type,()=>{if(input.mx||input.mz)lastNonzero=[input.mx,input.mz,performance.now()];},{passive:true});
+  }
+  window.addEventListener('error',e=>{if(e.message)lastError=e.message+(e.lineno?' @'+e.lineno+':'+e.colno:'');},true);
+  window.addEventListener('unhandledrejection',e=>{lastError='Promise: '+(e.reason?.message||String(e.reason));});
+  const f=x=>Number.isFinite(x)?x.toFixed(3):'-';
+  function snapshot() {
+    const p=players.Player,J=p?.mesh?.J,g=p?.mesh?.g;
+    const v=Math.hypot(p?.vx||0,p?.vz||0);
+    if(input.mx||input.mz)lastNonzero=[input.mx,input.mz,performance.now()];
+    if(!lastPosition || Math.hypot(p.x-lastPosition.x,p.z-lastPosition.z)>.01)lastPosition={x:p.x,z:p.z,at:performance.now()};
+    return {build:BUILD,phase:S.phase,paused:S.paused,simT:S.simT,controls:settings.controls,help:settings.auto,auto:S.lvl?.auto,
+      real:!!J?.real,body:J?.body,hand:p?.mesh?.lefty?'L':'R',dpr:devicePixelRatio,counts:{...counts},stageCounts:{...stageCounts},events:history.slice(),
+      mx:input.mx,mz:input.mz,steer:!!input.steer,joyId:input.joyId,gsId:GS.id,gsMode:GS.mode,serveId:DIRECT_SERVE.id,
+      x:p?.x,z:p?.z,speed:v,visibleX:g?.position?.x,visibleZ:g?.position?.z,clip:J?.cur,settled:!!J?.settledReady,grounded:!!J?.readyGroundApplied,
+      lastNonzero,lastPosition,error:lastError||window.__padelLastAnimationError||''};
+  }
+  window.__padelInputDebug={snapshot};
+  const countsText=a=>['down','move','up','cancel','lost'].map(k=>k+':'+a[k]).join(' ');
+  function tick() {
+    const a=snapshot();
+    panel.textContent='INPUT '+a.build+' | '+a.phase+(a.paused?' PAUSED':'')+' t='+f(a.simT)+'\n'+
+      'controls '+a.controls+' help '+a.help+' auto '+a.auto+' | '+(a.real?a.body+' '+a.hand:'classic')+' DPR '+a.dpr+'\n'+
+      'all '+countsText(a.counts)+'\n'+'court '+countsText(a.stageCounts)+'\n'+
+      'mx '+f(a.mx)+' mz '+f(a.mz)+' steer '+a.steer+'\n'+
+      'IDs joy '+a.joyId+' GS '+a.gsId+'/'+a.gsMode+' serve '+a.serveId+'\n'+
+      'sim '+f(a.x)+','+f(a.z)+' speed '+f(a.speed)+'\n'+
+      'body '+f(a.visibleX)+','+f(a.visibleZ)+' '+(a.clip||'-')+' settled '+a.settled+' ground '+a.grounded+'\n'+
+      'last move '+(a.lastNonzero?f(a.lastNonzero[0])+','+f(a.lastNonzero[1])+' '+Math.round((performance.now()-a.lastNonzero[2])/1000)+'s ago':'none')+'\n'+
+      a.events.slice(0,3).join('\n')+'\nERROR: '+(a.error||'none');
+  }
+  tick();setInterval(tick,125);
+}
+installInputDebug();
 initPreview(); goHome(); requestAnimationFrame(frame); initCloud(); renderOnlineBits(); onlineInit();
 
 // test hook (state + fast-forward for automated checks)

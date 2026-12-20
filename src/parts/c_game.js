@@ -147,6 +147,7 @@ function shot(who, aim) {
   S.rally.hits = S.rally.hits || {}; S.rally.hits[who] = (S.rally.hits[who] || 0) + 1;
   if (p.human) (S.rally.q = S.rally.q || []).push(aim && aim.quality || 'good');
   for (const q of PLIST) q.contraTried = false;
+  const incomingBounces = S.rally.bounces || 0, incomingServe = S.rally.serveState > 0;   // read before the reset: tells the animation a volley from a groundstroke
   const r = S.rally; r.lastHit = team; r.hitter = who; r.bounces = 0; r.serveState = 0; r.shots++; r.netTouch = false; p.cy = ball.y;   // contact height drives the arm pose
   if (!(p.swing > 0) || p.swing > .17) p.swing = .17;
   { const cf = S.forceKind === 'contrapared' ? contraFit(p, FIT) : null;                // contrapared: same model, body turned to the glass
@@ -200,6 +201,9 @@ function shot(who, aim) {
     // A loose ball (your early or late shot just came over) gets attacked: driven hard into the gap.
     if (loose && !overhead && kind === 'drive' && grand() < .6) kind = 'power';
   }
+  // Visual-only facts for the stroke animation (ChatGPT's request on PR #21): the shot actually selected and whether it
+  // was played before the ball bounced. Physics, ownership and the calibrated contact arc are unchanged.
+  if (p.visualHit) { p.visualHit.shotKind = kind; p.visualHit.isVolley = incomingBounces === 0 && !incomingServe && kind !== 'contrapared'; }
   let tx;
   const gapL = Math.min(...opp.map(q => Math.abs(q.x + 3))), gapR = Math.min(...opp.map(q => Math.abs(q.x - 3)));
   if (p.human) { const sc = Q === 'perfect' ? .15 : Q === 'good' ? .6 : 1;

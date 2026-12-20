@@ -1343,7 +1343,8 @@ function setCamera(snap) {
 // fixed camera. The painting is scaled so its horizon and wildlife band sit above the far wall (seen through the
 // glass), with mirrored copies filling wide screens; no extra geometry or draw calls.
 const BACKDROP = { img: null, tex: null };
-{ const im = new Image(); im.onload = () => { BACKDROP.img = im; drawBackdrop(); }; im.src = 'backdrop-lowveld.jpg'; }
+{ const im = new Image(); im.onload = () => { BACKDROP.img = im; drawBackdrop(); setTimeout(drawBackdrop, 1500); };
+  im.onerror = () => { if (!im.dataset.f) { im.dataset.f = '1'; im.src = 'backdrop-lowveld.jpg'; } }; im.src = '__BACKDROP_SRC__'; }
 function drawBackdrop() { const im = BACKDROP.img; if (!im) return;
   const w = Math.min(2048, Math.round(innerWidth * Math.min(devicePixelRatio || 1, 1.5))), h = Math.max(1, Math.round(w * innerHeight / innerWidth));
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');

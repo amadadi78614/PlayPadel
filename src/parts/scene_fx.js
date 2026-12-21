@@ -13,17 +13,72 @@ if (envTex) { for (const m of [glassMat,sideGlassMat]) { Object.assign(m, { envM
 // floodlight glow + soft light beams through the haze
 const glowTex = canvasTex(128, 128, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
   r.addColorStop(0, 'rgba(255,250,230,1)'); r.addColorStop(.18, 'rgba(255,240,200,.55)'); r.addColorStop(1, 'rgba(255,230,180,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); });
-if (VENUE === 'arena') for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending,
-    depthWrite: false, transparent: true, opacity: .65 }));
-  glow.position.set(sx * 7.2, 8, sz * 11.3); glow.scale.set(3.1, 3.1, 1); scene.add(glow);
-}
-// crowd: tiered stands with fans that bounce, and stand up when a point is won
+// Championship venue: finished open-air spectator bowl, built outside the
+// legal runoff. Use a small material palette so mergeStatic batches architecture.
 const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1, frame: 0 };
-if (VENUE === 'arena') { const rows = 6, cols = 42, n = rows * cols * 2, dummy = new THREE.Object3D();
-  const fasciaTex=canvasTex(128,128,(g,w,h)=>{const q=g.createLinearGradient(0,0,0,h);q.addColorStop(0,'#bfccdc');q.addColorStop(.1,'#78889d');q.addColorStop(1,'#414e64');g.fillStyle=q;g.fillRect(0,0,w,h);g.fillStyle='#d8e5f0';g.fillRect(0,0,w,2);});
-  const step = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x2a3546).convertSRGBToLinear(), map:fasciaTex, roughness: .92 });
-  for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) { const s = new THREE.Mesh(new THREE.BoxGeometry(.34, .5 + r * .5, 26), step); s.position.set(sx * (RUNOFF_X + .55 + r * .32), (.5 + r * .5) / 2 - .1, 0); scene.add(s); }
+if (VENUE === 'arena') {
+  const rows=6,cols=42,dummy=new THREE.Object3D(), aisle=c=>c%14===6||c%14===7;
+  const occupied=[];const rgen=mulberry32(0x4152454e);
+  const startX=RUNOFF_X+.62,pitch=.72, rise=.43, first=.47, stepWidth=.74;
+  const concrete=new THREE.MeshStandardMaterial({color:srgb(0x364352),roughness:.92});
+  const fascia=new THREE.MeshStandardMaterial({color:srgb(0x132135),roughness:.72});
+  const rails=new THREE.MeshStandardMaterial({color:srgb(0x637488),metalness:.4,roughness:.48});
+  const trim=new THREE.MeshBasicMaterial({color:srgb(0x879caf),toneMapped:false});
+  const accent=new THREE.MeshBasicMaterial({color:srgb(0xd8f23a),toneMapped:false});
+  const seatMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.72});
+  function box(name,w,h,d,x,y,z,mat){
+    const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.name=name;m.position.set(x,y,z);m.receiveShadow=true;scene.add(m);return m;
+  }
+  // Continuous, fully supported risers; row depth is independent of the crowd.
+  for(const sx of [-1,1]){
+    box('arena-plinth',rows*pitch+.4,.24,27,sx*(startX+(rows-1)*pitch/2),.08,0,fascia);
+    for(let r=0;r<rows;r++){
+      const x=sx*(startX+r*pitch),y=first+r*rise;
+      box('arena-tier',stepWidth,y,26,x,y/2,0,concrete);
+      box('arena-nosings',.05,.045,26,x-sx*(stepWidth/2-.025),y+.015,0,trim);
+      for(let c=0;c<cols;c++){
+        const z=-12.3+c*.6;if(aisle(c)){
+          if(c%14===6){box('arena-aisle-tread',.4,.055,1.12,x-sx*.18,y+.028,z+.3,fascia);
+            box('arena-aisle-edge',.065,.025,1.12,x-sx*.34,y+.067,z+.3,accent);}
+          continue;
+        }
+        occupied.push({sx,x,y,z,person:rgen()>.09});
+      }
+    }
+    const rear=startX+(rows-.5)*pitch;
+    box('arena-back-wall',.22,first+(rows-1)*rise+.85,26,sx*rear,(first+(rows-1)*rise+.85)/2,0,fascia);
+    box('arena-back-cap',.32,.1,26,sx*rear,first+(rows-1)*rise+.86,0,rails);
+    // Front barrier is outside 4 m of free runoff, with a real horizontal top rail.
+    box('arena-front-fascia',.16,.68,26,sx*(RUNOFF_X+.18),.34,0,fascia);
+    box('arena-front-handrail',.09,.07,26,sx*(RUNOFF_X+.18),1.02,0,rails);
+    for(let z=-12.6;z<=12.6;z+=1.8)box('arena-railing-post',.055,.4,.055,sx*(RUNOFF_X+.18),.84,z,rails);
+    for(const z of [-13,13]){
+      box('arena-end-retaining-wall',rows*pitch+.45,first+(rows-1)*rise+.25,.2,sx*(startX+(rows-1)*pitch/2),(first+(rows-1)*rise+.25)/2,z,fascia);
+    }
+  }
+  // End concourse and original championship identity, behind (not inside) glass.
+  box('arena-end-concourse',28,.18,3.1,0,.02,-14.1,concrete);
+  box('arena-end-wall',28,2.8,.30,0,1.4,-15.65,fascia);
+  box('arena-end-coping',28,.09,.42,0,2.83,-15.65,rails);
+  for(let x=-12;x<=12;x+=3)box('arena-end-pilaster',.1,2.8,.06,x,1.4,-15.46,rails);
+  const banner=canvasTex(2048,512,(g,w,h)=>{
+    g.fillStyle='#101e32';g.fillRect(0,0,w,h);g.fillStyle='#d8f23a';g.fillRect(0,h-12,w,12);
+    g.textAlign='center';g.textBaseline='middle';g.fillStyle='#eaf2fd';g.font='800 138px Arial, sans-serif';g.fillText('PLAYPADEL',w/2,h*.39);
+    g.fillStyle='#d8f23a';g.font='700 72px Arial, sans-serif';g.fillText('CHAMPIONSHIP COURT',w/2,h*.75);
+  });
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(9.6,2.4),new THREE.MeshBasicMaterial({map:banner,toneMapped:false}));
+  sign.name='arena-championship-brand';sign.position.set(0,1.48,-15.46);scene.add(sign);
+  // Molded seat backs and cushions use two instanced draws, no physics/animation.
+  const cushions=new THREE.InstancedMesh(new THREE.BoxGeometry(.44,.075,.47),seatMat,occupied.length);
+  const backs=new THREE.InstancedMesh(new THREE.BoxGeometry(.105,.43,.47),seatMat,occupied.length);
+  const colors=[0x263b56,0x2f4e72,0x172e49,0x455a70];
+  occupied.forEach((q,i)=>{
+    const color=srgb(colors[(i+Math.floor(i/12))%colors.length]);
+    dummy.position.set(q.x,q.y+.32,q.z);dummy.rotation.set(0,0,0);dummy.updateMatrix();cushions.setMatrixAt(i,dummy.matrix);cushions.setColorAt(i,color);
+    dummy.position.set(q.x+q.sx*.23,q.y+.52,q.z);dummy.rotation.set(0,0,-q.sx*.12);dummy.updateMatrix();backs.setMatrixAt(i,dummy.matrix);backs.setColorAt(i,color);
+  });
+  cushions.name='arena-seat-cushions';backs.name='arena-seat-backs';scene.add(cushions,backs);
+  const people=occupied.filter(q=>q.person),n=people.length;
   // Fans are flat painted figures (one textured quad each, turned to face the camera) instead of 3D capsules:
   // 1,000 triangles in one draw call instead of 175,000 in two, and they read as people, not bottles.
   const CW = 64, CH = 96, COLS = 16, shirtsHex = ['#9c7658', '#a44955', '#4c8584', '#b6a27e', '#6e8eac', '#b5c0ce', '#395579', '#716780', '#518a75', '#2e415a'];
@@ -52,12 +107,13 @@ if (VENUE === 'arena') { const rows = 6, cols = 42, n = rows * cols * 2, dummy =
   fm.customProgramCacheKey = () => 'crowd-atlas';
   const fans = new THREE.InstancedMesh(geo, fm, n); fans.frustumCulled = false; fans.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const half = shirtsHex.length * skins.length; let i = 0;
-  for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const x = sx * (RUNOFF_X + .55 + r * .32), y = .5 + r * .5 - .1, z = -12.3 + c * .6 + (Math.random() - .5) * .18, base = ((Math.random() * shirtsHex.length) | 0) * skins.length + ((Math.random() * skins.length) | 0);
-    CROWD.seeds.push({ x, y, z, ph: Math.random() * 6.3, sp: 2 + Math.random() * 2.5, fan: Math.random() < .35, base, up: 0, tint: .57 + .30 * Math.random() });
-    const rowShade = .78 + (r / Math.max(1, rows - 1)) * .28;   // back rows a touch brighter: depth in the stands (Gemini)
-    cellAttr.setX(i, base); fans.setColorAt(i, new THREE.Color().setScalar(CROWD.seeds[i].tint * rowShade)); dummy.position.set(x, y, z); dummy.updateMatrix(); fans.setMatrixAt(i, dummy.matrix); i++; }
-  scene.add(fans); Object.assign(CROWD, { fans, cellAttr, half, n, dummy }); }
+  for(const q of people){
+    const x=q.x-q.sx*.06,y=q.y+.30,z=q.z,base=((rgen()*shirtsHex.length)|0)*skins.length+((rgen()*skins.length)|0);
+    CROWD.seeds.push({x,y,z,ph:rgen()*6.3,sp:2+rgen()*2.5,fan:rgen()<.25,base,up:0,tint:.70+.23*rgen()});
+    cellAttr.setX(i,base);fans.setColorAt(i,new THREE.Color().setScalar(CROWD.seeds[i].tint));
+    dummy.position.set(x,y,z);dummy.rotation.set(0,Math.atan2(-x,16-z),0);dummy.updateMatrix();fans.setMatrixAt(i,dummy.matrix);i++;
+  }
+  fans.name='arena-seated-spectators';scene.add(fans);Object.assign(CROWD,{fans,cellAttr,half,n,dummy}); }
 // ball: squash on the bounce, stretch at speed, a flash where it hits the glass
 const FX = { squash: 0, flashes: [] };
 // glass impact: a white ripple that runs out from the contact point and fades in about a quarter of a second

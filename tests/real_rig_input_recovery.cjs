@@ -34,6 +34,16 @@ const assert=require('node:assert/strict');
       P.input.mx=0;p.vz=.001;P.draw(1/60);
       assert(!J.readyGroundApplied&&!J.settledReady,'even low velocity must release ready');
       p.vz=0;
+      // Before striking the serve the actual skinned player must obey a held drag.
+      assert.equal(P.S.server,'Player');
+      const sx=P.S.serveX,spx=sx*2.4;
+      Object.assign(p,{x:spx,z:7.6,vx:0,vz:0,target:[spx,7.6]});
+      P.draw(1/60);
+      fire('pointerdown',21,100,500);fire('pointermove',21,100-sx*34,500);
+      for(let i=0;i<18;i++){P.stepFrame(1/60);P.draw(1/60);}
+      assert((spx-p.x)*sx>.6&&Math.abs(p.mesh.g.position.x-p.x)<1e-6,'pre-serve visual movement');
+      assert.equal(P.S.phase,'serveWait');assert(!P.S.toss);
+      fire('pointerup',21,100-sx*34,500);assert(!P.input.steer&&P.input.mx===0);
       // Serve using the actual game path, then hold a drag during a real rally.
       for(let i=0;i<240&&P.S.phase!=='rally';i++){if(P.S.phase==='serveWait'&&P.S.server==='Player')P.input.tap=true;P.advance(1/60);}
       assert.equal(P.S.phase,'rally','must serve before testing movement: '+JSON.stringify({phase:P.S.phase,server:P.S.server,x:p.x,z:p.z,serveX:P.S.serveX}));

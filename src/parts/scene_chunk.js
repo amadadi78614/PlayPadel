@@ -136,7 +136,7 @@ scene.background = new THREE.Color(0x0d1b3d);
 const VENUE = (() => { try { return new URLSearchParams(location.search).get('venue') === 'arena' ? 'arena' : 'rooftop'; } catch (e) { return 'rooftop'; } })();
 const srgb = hex => new THREE.Color(hex).convertSRGBToLinear();
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: srgb(0x070b12), roughness: 1 }));
-ground.visible = false; // the painted Lowveld backdrop shows beyond the court surround and stands
+ground.visible = VENUE === 'arena'; // complete arena ground; rooftop retains the painted horizon
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
 // court turf
 // Original high-resolution turf: multi-scale, non-striped fibre and sand grain.
@@ -321,17 +321,9 @@ const tape = new THREE.Mesh(new THREE.BoxGeometry(COURT_X * 2, .075, .035), line
     b.position.set(0, NET_H - .26, f * .012); b.rotation.y = f > 0 ? 0 : Math.PI; scene.add(b); } }
 const netCable = new THREE.Mesh(new THREE.BoxGeometry(COURT_X * 2, .02, .02), frameMat); netCable.position.set(0, .03, 0); scene.add(netCable);
 for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, NET_H + .06, 14), frameMat); p.position.set(sx * (COURT_X + .06), (NET_H + .06) / 2, 0); p.castShadow = true; scene.add(p); }
-// floodlights + stands
-if (VENUE === 'arena') for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(.08, .1, 8, 8), frameMat); pole.position.set(sx * 7.5, 4, sz * 11.5); scene.add(pole);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(1.2, .5, .25), new THREE.MeshBasicMaterial({ color: 0xfff4d8, toneMapped: false })); head.position.set(sx * 7.2, 8, sz * 11.3); head.lookAt(0, 0, 0); scene.add(head);
-}
-// Dark stadium fascia behind the instanced audience. Do not render a second
-// brightly coloured, painted crowd behind the actual fan sprites.
-const standBack = new THREE.MeshBasicMaterial({ color: 0x0b1321 });
-if (VENUE === 'arena') for (const sx of [-1, 1]) { const st = new THREE.Mesh(new THREE.PlaneGeometry(26, 4), standBack);
-  st.position.set(sx * 12.1, 2.2, 0); st.rotation.y = -sx * Math.PI / 2; scene.add(st); }
-
+// Championship architecture is constructed in scene_fx.js. The common
+// far-half curved LED court masts above are the only luminaires for both venues.
+// No obsolete near-camera poles, suspended lamps or blank fascia planes.
 // serve box highlight + landing ring
 const boxHL = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X, SVC_Z), new THREE.MeshBasicMaterial({ color: 0xd8f23a, transparent: true, opacity: .24, depthWrite: false }));
 boxHL.rotation.x = -Math.PI / 2; boxHL.position.y = .006; boxHL.visible = false; scene.add(boxHL);

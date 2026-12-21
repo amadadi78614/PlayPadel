@@ -659,12 +659,13 @@ function aimServeAt(hit) {
   S.serveAim.z=clamp(hit.z,-SVC_Z+.12,-.9); showServeAim();
 }
 function serveHelp(second=false) {
-  const action=mobile?'Tap the highlighted box to serve · drag anywhere to move':'Click or drag in the highlighted box • arrows aim, Space serves';
+  const action=mobile?'Tap the highlighted box to serve · drag anywhere to move':'Drag your half or WASD to move · click target to serve';
   return (second?'Second serve · ':'')+action;
 }
 function resetDirectServe(restore=false) {
   if(DIRECT_SERVE.id===null)return;
-  const id=DIRECT_SERVE.id;DIRECT_SERVE.id=null;
+  const id=DIRECT_SERVE.id, walking=DIRECT_SERVE.walking;DIRECT_SERVE.id=null;DIRECT_SERVE.walking=false;
+  if(walking){stopSteer();const p=players.Player;p.target=[p.x,p.z];p.vx=p.vz=0;}
   if(restore && S.phase==='serveWait' && S.server==='Player' && DIRECT_SERVE.epoch===S.serveStart){
     S.serveAim.x=DIRECT_SERVE.x;S.serveAim.z=DIRECT_SERVE.z;S.servePreset=DIRECT_SERVE.preset;showServeAim();
   }
@@ -674,30 +675,32 @@ function beginDirectServe(e) {
   if(DIRECT_SERVE.id!==null)return true; // do not accept extra fingers
   if(S.paused || !myServeReady(e.timeStamp||performance.now()) || S.pendingServe || (e.button!=null&&e.button!==0))return false;
   if(GS.id!==null || input.joyId!==null || input.swId!==null || PRO.id!==null)return false;
-  const hit=serveCourtAt(e);
-  if(!hit || hit.z>.025 || hit.z < -COURT_Z || Math.abs(hit.x)>COURT_X+.025)return false;
-  // Opposite half but wrong service box: consume, do not accidentally start a toss.
-  Object.assign(DIRECT_SERVE,{id:e.pointerId,epoch:S.serveStart,x:S.serveAim.x,z:S.serveAim.z,preset:S.servePreset,accepted:serveTargetLegal(hit),sx:e.clientX,sy:e.clientY,st:e.timeStamp||performance.now(),touch:e.pointerType==='touch'||(typeof navigator!=='undefined'&&navigator.maxTouchPoints>0)});
+  const hit=serveCourtAt(e), touch=e.pointerType==='touch'||e.pointerType==='pen';
+  const targetSide=hit && hit.z<=.025 && hit.z>=-COURT_Z && Math.abs(hit.x)<=COURT_X+.025;
+  // Every touch owns one pre-serve gesture; a desktop drag outside the receiving
+  // half also moves the server. A mouse drag in that half still aims the serve.
+  Object.assign(DIRECT_SERVE,{id:e.pointerId,epoch:S.serveStart,x:S.serveAim.x,z:S.serveAim.z,preset:S.servePreset,accepted:serveTargetLegal(hit),sx:e.clientX,sy:e.clientY,st:e.timeStamp||performance.now(),touch,walkOnly:!targetSide,walking:false,maxD:0});
   try{stageEl.setPointerCapture(e.pointerId);}catch(_){}
-  if(DIRECT_SERVE.accepted){aimServeAt(hit);prompt('Release to serve');}
-  else prompt('Aim inside the highlighted service box');
+  if(!touch&&targetSide&&DIRECT_SERVE.accepted){aimServeAt(hit);prompt('Release to serve');}
+  else if(!touch&&targetSide)prompt('Aim inside the highlighted service box');
   if(e.preventDefault)e.preventDefault();return true;
 }
 function updateDirectServe(e) {
   if(e.pointerId!==DIRECT_SERVE.id)return false;
   if(S.paused || S.phase!=='serveWait'||S.server!=='Player'||S.serveStart!==DIRECT_SERVE.epoch){resetDirectServe(false);return true;}
-  // Owner: a drag must move your player wherever it starts. Only a tap serves; a finger that travels is a walk.
-  // touch only: on desktop you walk with the keys, and a mouse drag still moves the serve target
-  if((stick() || pro()) && (e.pointerType==='touch' || DIRECT_SERVE.touch) && Math.hypot(e.clientX-DIRECT_SERVE.sx,e.clientY-DIRECT_SERVE.sy)>14){ const x0=DIRECT_SERVE.sx,y0=DIRECT_SERVE.sy,t0=DIRECT_SERVE.st; resetDirectServe(true);
-    if(pro()) {
-      input.joyId=e.pointerId; input.joy0=[x0,y0]; input.steer=true;
-      const [mx,mz,kx,ky]=stickVec(e.clientX-x0,e.clientY-y0,46); input.mx=mx;input.mz=mz;
-      $('joyKnob').style.transform=`translate(${kx}px,${ky}px)`;
-    } else {
-      Object.assign(GS,{id:e.pointerId,t0,x0,y0,mode:'walk',lastD:Math.hypot(e.clientX-x0,e.clientY-y0),px:players.Player.x,pz:players.Player.z});
-      walkTo(e.clientX-x0,e.clientY-y0);
+  const dx=e.clientX-DIRECT_SERVE.sx,dy=e.clientY-DIRECT_SERVE.sy,d=Math.hypot(dx,dy);
+  DIRECT_SERVE.maxD=Math.max(DIRECT_SERVE.maxD,d);
+  if(DIRECT_SERVE.touch || DIRECT_SERVE.walkOnly){
+    if(!DIRECT_SERVE.walking && d>=MANUAL_DRAG){
+      DIRECT_SERVE.walking=true;
+      prompt(serveHelp(!!S.faults));
     }
-    try{stageEl.setPointerCapture(e.pointerId);}catch(_){} prompt(mobile?'Tap the highlighted box to serve · drag anywhere to move':'Click the highlighted box to serve'); return true; }
+    if(DIRECT_SERVE.walking){
+      const [mx,mz]=stickVec(dx,dy,JOY_R);
+      input.mx=mx;input.mz=mz;input.steer=true;
+    }
+    return true;
+  }
   const hit=serveCourtAt(e);
   const valid=!!serveTargetLegal(hit);
   if(valid)aimServeAt(hit);
@@ -707,6 +710,10 @@ function updateDirectServe(e) {
 }
 function endDirectServe(e) {
   if(e.pointerId!==DIRECT_SERVE.id)return false;
+  const distance=Math.hypot(e.clientX-DIRECT_SERVE.sx,e.clientY-DIRECT_SERVE.sy);
+  if(DIRECT_SERVE.walking || ((DIRECT_SERVE.touch||DIRECT_SERVE.walkOnly) && Math.max(DIRECT_SERVE.maxD,distance)>=MANUAL_DRAG) || (DIRECT_SERVE.walkOnly&&!DIRECT_SERVE.touch)){
+    resetDirectServe(true);if(S.phase==='serveWait'&&S.server==='Player')prompt(serveHelp(!!S.faults));return true;
+  }
   const hit=e.type==='pointerup'&&serveCourtAt(e);
   const valid=e.type==='pointerup' && !S.paused && S.phase==='serveWait' && S.server==='Player' && S.serveStart===DIRECT_SERVE.epoch && serveTargetLegal(hit);
   if(!valid){resetDirectServe(true);if(S.phase==='serveWait'&&S.server==='Player')prompt(serveHelp(!!S.faults));return true;}
@@ -1263,11 +1270,12 @@ function movePlayers(dt) {
       const a = Math.min(1, dt * (p.human ? 20 : 11));                     // accelerate and brake instead of snapping
       if (d > .05) { p.vx += (dx / d * Math.min(sp, d * 5) - p.vx) * a; p.vz += (dz / d * Math.min(sp, d * 5) - p.vz) * a; } else { p.vx *= 1 - a; p.vz *= 1 - a; }
     } else { p.vx *= .8; p.vz *= .8; }
+    const wasServeReady=p.human&&S.server==='Player'&&S.phase==='serveWait'&&servePositionReady(p);
     if (OUTSIDE_PLAY && S.mode!=='drill') moveThroughGate(p,p.x+p.vx*dt,p.z+p.vz*dt);
     else { p.x = clamp(p.x + p.vx * dt, -COURT_X + .3, COURT_X - .3);
       p.z = p.team === 'P' ? clamp(p.z + p.vz * dt, .5, COURT_Z - .3) : clamp(p.z + p.vz * dt, -COURT_Z + .3, -.5); }
     if (p.human && (pro() || stick() || S.server === 'Player') && (S.phase === 'serveWait' || S.phase === 'aiServe')) {          // free to take position before the serve
-      if (S.server === 'Player' && servePositionReady(p)) { const sx = S.serveX; p.x = sx > 0 ? clamp(p.x, .3, COURT_X - .3) : clamp(p.x, -COURT_X + .3, -.3); p.z = clamp(p.z, 7.1, COURT_Z - .4); }   // once there, you stay in the serving half
+      if (S.server === 'Player' && (wasServeReady||servePositionReady(p))) { const sx = S.serveX; p.x = sx > 0 ? clamp(p.x, .3, COURT_X - .3) : clamp(p.x, -COURT_X + .3, -.3); p.z = clamp(p.z, 7.1, COURT_Z - .4); }   // once there, you stay in the serving half
       if ((input.steer || deskWalk) && !walkIn) p.target = [p.x, p.z]; }
     p.run += Math.hypot(p.vx, p.vz) * dt * 3.2;
     if (p.human && S.stamina !== undefined && S.mode === 'match' && pro()) { const sp = Math.hypot(p.vx, p.vz) / speed;

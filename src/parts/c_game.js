@@ -1421,6 +1421,13 @@ function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0)
   return fov;
 }
 const CAMC = { l: { y: 6.0, z: 23.0, fz: 0, lz: 0, fx: 0, bx: 0, fov: 25 }, lw: { y: 6.2, z: 23.0, fz: 0, lz: 0.2, fx: 0, bx: 0, fov: 24 }, p: { y: 11.2, z: 16.4, fz: .08, lz: .6, fx: .06, bx: .03, fov: 62 } };
+// Upright phones (owner, S22 21 Dec: "the court is cut off on both sides"): the whole court must fit, both near corners
+// and your partner, with your player following as before. Solved for the biggest players that still fit the 10 m width,
+// with the court sitting low enough to leave the top for the scoreboard: a long lens from high behind. Tall S22-class
+// screens (0.47, full screen) and 0.6 screens (with browser bars) were solved separately; in between it blends.
+const PCAM = { y: 0, z: 0, fz: .08, lz: 0, fx: .06, bx: .03, fov: 0 };
+function portraitCam(a) { const t = clamp((a - .466) / (.604 - .466), -.5, 1), m = (u, v) => u + (v - u) * t;
+  PCAM.y = m(23.85, 22.5); PCAM.z = m(37.16, 39.97); PCAM.lz = m(-1, 1); PCAM.fov = m(36, 27); return PCAM; }
 function setCamera(snap) {
   let fov;
   if (S.phase === 'menu') {
@@ -1431,7 +1438,7 @@ function setCamera(snap) {
     // behind your baseline (6 m up, 13 m back, 25 deg lens) so the court fills the width with flat, TV-like perspective.
     // Wide phones (aspect > 1.95) get a slightly tighter lens so the court still fills the screen.
     const portrait = innerHeight > innerWidth, P = players.Player, inPlay = S.phase === 'rally' || S.phase === 'humanServe' || S.phase === 'serveWait';
-    const C = portrait ? CAMC.p : (innerWidth / innerHeight > 1.95 ? CAMC.lw : CAMC.l), px = inPlay ? P.x : 0, bx = S.phase === 'rally' ? ball.x : 0, pz = inPlay ? clamp(P.z, 2, 10) : 8;
+    const C = portrait ? portraitCam(innerWidth / innerHeight) : (innerWidth / innerHeight > 1.95 ? CAMC.lw : CAMC.l), px = inPlay ? P.x : 0, bx = S.phase === 'rally' ? ball.x : 0, pz = inPlay ? clamp(P.z, 2, 10) : 8;
     camPos.set(px * C.fx + bx * C.bx, C.y, C.z + (pz - 8) * C.fz); camLook.set(px * C.fx * .6 + bx * C.bx, 0, C.lz);
     fov = C.fov;
   } else {

@@ -617,10 +617,11 @@ function fxDraw() {
   for (let i = 1; i < fx.pts.length; i++) { const a = fx.pts[i - 1], b = fx.pts[i], age = (now - b[2]) / 320;
     g.strokeStyle = `rgba(216,242,58,${(1 - age) * .85})`; g.lineWidth = 3 + 9 * (1 - age) * (i / fx.pts.length); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
 }
+const JOY_R = 34;   // full speed at 34 px of thumb travel, left or right
 function stickVec(dx, dy, m) { const d = Math.hypot(dx, dy); if (d < 1) return [0, 0, 0, 0];
   const n = Math.min(1, d / m), k = n < .1 ? 0 : Math.pow((n - .1) / .9, .55);          // 10% dead zone, then fast response
   return [dx / d * k, dy / d * k, dx / d * Math.min(d, m), dy / d * Math.min(d, m)]; }
-function steerTo(x, y) { const [mx, mz, kx, ky] = stickVec(x - GS.ax, y - GS.ay, 46);
+function steerTo(x, y) { const [mx, mz, kx, ky] = stickVec(x - GS.ax, y - GS.ay, JOY_R);   // same stick size on both sides of the screen
   input.mx = mx; input.mz = mz; input.steer = true; $('joyKnob').style.transform = `translate(${kx}px,${ky}px)`; }
 function startSteer(x, y) { GS.mode = 'move'; GS.ax = x; GS.ay = y; if (assistedSwipe()) return; const j = $('joy'); j.classList.add('active'); j.style.left = (x - 60) + 'px'; j.style.top = (y - 60) + 'px'; j.style.bottom = 'auto'; }
 function stopSteer() { input.steer = false; input.mx = input.mz = 0; const j = $('joy'); j.classList.remove('active'); j.style.left = j.style.top = j.style.bottom = ''; $('joyKnob').style.transform = ''; }
@@ -795,12 +796,15 @@ stageEl.addEventListener('pointerdown',e=>{
 });
 stageEl.addEventListener('pointermove', e => {
   if(updateDirectServe(e)) return;
-  if (stick() && e.pointerId === input.joyId) { input.joyMax = Math.max(input.joyMax || 0, Math.hypot(e.clientX - input.joy0[0], e.clientY - input.joy0[1])); const [mx, mz, kx, ky] = stickVec(e.clientX - input.joy0[0], e.clientY - input.joy0[1], 34);
+  if (stick() && e.pointerId === input.joyId) { input.joyMax = Math.max(input.joyMax || 0, Math.hypot(e.clientX - input.joy0[0], e.clientY - input.joy0[1])); const [mx, mz, kx, ky] = stickVec(e.clientX - input.joy0[0], e.clientY - input.joy0[1], JOY_R);
     input.mx = mx; input.mz = mz; input.steer = true; $('joyKnob').style.transform = `translate(${kx}px,${ky}px)`; return; }
   if (stick()) { if (e.pointerId !== GS.id) return;
     const dx = e.clientX - GS.x0, dy = e.clientY - GS.y0, ms = (e.timeStamp || performance.now()) - GS.t0; GS.lastD = Math.hypot(dx, dy); fxAdd(e.clientX, e.clientY);
     if (preServePhase() && !S.toss && (GS.mode === 'walk' || (GS.mode === null && GS.lastD > 10))) { GS.mode = 'walk'; walkTo(dx, dy); return; }
-    if (GS.mode === null && GS.lastD > 28) {
+    // Manual phone footwork starts after 12 px, the same as the tap tolerance, so a short drag on the right moves you as
+    // readily as one on the left (it used to need 28 px and could be read as a tap). Serving and assisted swipes keep 28 px.
+    const manualRun = e.pointerType === 'touch' && !assistedSwipe() && S.phase === 'rally' && !(myServeReady(GS.t0) && S.toss);
+    if (GS.mode === null && GS.lastD > (manualRun ? 12 : 28)) {
       if (myServeReady(GS.t0) && S.toss) { GS.mode = 'serve'; } // finish the gesture on release, including its final direction
       else if (S.phase === 'rally' && ms < 280 && (e.pointerType !== 'touch' || assistedSwipe())) { GS.mode = 'flick'; input.aim = aimFromFlick(dx, dy, ms); swingStart(); }     // desktop/assisted swipe = shot; manual phone drag is always footwork
       else if (S.phase === 'rally') { startSteer(GS.x0, GS.y0); GS.auto = false; GS.moved = true; steerTo(e.clientX, e.clientY); } }                            // manual touch drag = run, regardless of event timing
@@ -1179,6 +1183,9 @@ function shadeFor(p) { if (p.team !== 'C' || !S.humanAims.length) return 0; retu
 function reachNow() { return me().reach + (settings.assist === '1' ? .1 : 0); }
 const LEAD = .1;
 const BACKPEDAL = .6;
+// Your own backpedal: owner found movement sluggish. Backwards stays slower than forwards, but not 40% slower.
+// A/B on a phone with ?backpedal=0.6 (the old value).
+const HUMAN_BACKPEDAL = (() => { try { const v = parseFloat(new URLSearchParams(location.search).get('backpedal')); return v > 0 && v <= 1 ? v : .8; } catch (e) { return .8; } })();
 const SMASH_Z = 5.8;   // a full smash only from in front of the service line; further back it is a bandeja or víbora   // share of full speed when running back towards your own glass      // press this long before the ball reaches you for a perfect hit
 function computeHumanContact() {
   const r = S.rally, P = players.Player;
@@ -1243,7 +1250,7 @@ function movePlayers(dt) {
       const k2 = input.keys, ar = !deskWalk; const kx = (ar && k2.has('arrowright') || k2.has('d') ? 1 : 0) - (ar && k2.has('arrowleft') || k2.has('a') ? 1 : 0);
       const kz = (ar && k2.has('arrowdown') || k2.has('s') ? 1 : 0) - (ar && k2.has('arrowup') || k2.has('w') ? 1 : 0);
       let ax = kx + input.mx, az = kz + input.mz; const m = Math.hypot(ax, az); if (m > 1) { ax /= m; az /= m; }
-      if (az * (p.team === 'P' ? 1 : -1) > 0) az *= BACKPEDAL;   // running backwards is slower than running forwards
+      if (az * (p.team === 'P' ? 1 : -1) > 0) az *= p.human ? HUMAN_BACKPEDAL : BACKPEDAL;   // running backwards is slower than running forwards
       const ovx = p.vx, ovz = p.vz, a = Math.min(1, dt * ((ax || az) ? 28 : 34)); p.vx += (ax * speed - p.vx) * a; p.vz += (az * speed - p.vz) * a;
       if (settings.assist === '1' && S.hc && S.hc.ttc < .55 && legal('P') && !(isServeReturn() && receiverName() !== 'Player') && !(S.hc.type === 'over' && (S.hc.z - p.z) * (p.team === 'P' ? 1 : -1) > .3)) { const dx = S.hc.tx - p.x, dz = S.hc.tz - p.z, d = Math.hypot(dx, dz);   // step to where the racket meets the ball
         if (d > .12 && d < .9 && (ax || az)) { const pull = Math.min(speed * .35, (d - .12) / Math.max(.2, S.hc.ttc)); p.vx += (dx / d * pull - p.vx) * .1; p.vz += (dz / d * pull - p.vz) * .1; } }   // a small nudge while you are already running at it, never a lunge

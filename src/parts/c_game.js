@@ -611,12 +611,14 @@ function fxDraw() {
   if (assistedSwipe()) { fx.pts.length = 0; if (fx.drawn) c.getContext('2d').clearRect(0, 0, c.width, c.height); fx.drawn = false; return; }
   if (!fx.pts.length && !fx.drawn) return;
   const now = performance.now(); fx.pts = fx.pts.filter(p => now - p[2] < 320);
-  const dpr = Math.min(devicePixelRatio || 1, 2); if (c.width !== innerWidth * dpr) { c.width = innerWidth * dpr; c.height = innerHeight * dpr; }
-  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, innerWidth, innerHeight); fx.drawn = fx.pts.length >= 2; if (!fx.drawn) return;
+  const dpr = Math.min(devicePixelRatio || 1, 2), w = Math.max(1, Math.round(innerWidth * dpr)), h = Math.max(1, Math.round(innerHeight * dpr));
+  if (c.width !== w) c.width = w; if (c.height !== h) c.height = h;
+  const g = c.getContext('2d'); g.setTransform(w / Math.max(1, innerWidth), 0, 0, h / Math.max(1, innerHeight), 0, 0); g.clearRect(0, 0, innerWidth, innerHeight); fx.drawn = fx.pts.length >= 2; if (!fx.drawn) return;
   g.lineCap = 'round'; g.lineJoin = 'round';
   for (let i = 1; i < fx.pts.length; i++) { const a = fx.pts[i - 1], b = fx.pts[i], age = (now - b[2]) / 320;
     g.strokeStyle = `rgba(216,242,58,${(1 - age) * .85})`; g.lineWidth = 3 + 9 * (1 - age) * (i / fx.pts.length); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
 }
+const MANUAL_DRAG = 12;
 const JOY_R = 34;   // full speed at 34 px of thumb travel, left or right
 function stickVec(dx, dy, m) { const d = Math.hypot(dx, dy); if (d < 1) return [0, 0, 0, 0];
   const n = Math.min(1, d / m), k = n < .1 ? 0 : Math.pow((n - .1) / .9, .55);          // 10% dead zone, then fast response
@@ -625,7 +627,7 @@ function steerTo(x, y) { const [mx, mz, kx, ky] = stickVec(x - GS.ax, y - GS.ay,
   input.mx = mx; input.mz = mz; input.steer = true; $('joyKnob').style.transform = `translate(${kx}px,${ky}px)`; }
 function startSteer(x, y) { GS.mode = 'move'; GS.ax = x; GS.ay = y; if (assistedSwipe()) return; const j = $('joy'); j.classList.add('active'); j.style.left = (x - 60) + 'px'; j.style.top = (y - 60) + 'px'; j.style.bottom = 'auto'; }
 function stopSteer() { input.steer = false; input.mx = input.mz = 0; const j = $('joy'); j.classList.remove('active'); j.style.left = j.style.top = j.style.bottom = ''; $('joyKnob').style.transform = ''; }
-function stickTick() { fxDraw();             // touch and hold on the right, then drag = run (same as the left thumb)
+function stickTick() {             // touch and hold on the right, then drag = run (same as the left thumb)
   if (stick() && !assistedSwipe() && GS.id !== null && GS.mode === null && S.phase === 'rally' && performance.now() - GS.t0 > 380 && (GS.lastD || 0) < 12) { startSteer(GS.x0, GS.y0); GS.auto = true; GS.moved = false; } }
 // Serve input: any touch that starts after the serve prompt appears is accepted at once (no silent
 // 400 ms rejection). A finger still down from the previous point (touch began before the prompt)
@@ -778,8 +780,8 @@ stageEl.addEventListener('pointerdown', e => {
       input.joyId = e.pointerId; input.joy0 = [e.clientX, e.clientY]; input.joyT0 = e.timeStamp || performance.now(); input.joyMax = 0; input.steer = true;
       const j = $('joy'); j.classList.add('active'); j.style.left = (e.clientX - 60) + 'px'; j.style.top = (e.clientY - 60) + 'px'; j.style.bottom = 'auto'; return; }
     if (GS.id !== null) return;
-    Object.assign(GS, { id: e.pointerId, t0: e.timeStamp || performance.now(), x0: e.clientX, y0: e.clientY, mode: null, lastD: 0, px: players.Player.x, pz: players.Player.z });   // touch time, not processing time
-    fx.pts = []; fxAdd(e.clientX, e.clientY);
+    Object.assign(GS, { id: e.pointerId, t0: e.timeStamp || performance.now(), x0: e.clientX, y0: e.clientY, mode: null, lastD: 0, maxD: 0, px: players.Player.x, pz: players.Player.z });   // touch time, not processing time
+    fx.pts.length = 0; if (e.pointerType !== 'touch' || assistedSwipe() || S.phase !== 'rally') fxAdd(e.clientX, e.clientY);
     return; }
   if (pro()) { if (input.joyId !== null) return; input.joyId = e.pointerId; input.joy0 = [e.clientX, e.clientY]; input.steer = true;
     const j = $('joy'); j.classList.add('active'); j.style.left = (e.clientX - 60) + 'px'; j.style.top = (e.clientY - 60) + 'px'; j.style.bottom = 'auto'; return; }
@@ -796,15 +798,15 @@ stageEl.addEventListener('pointerdown',e=>{
 });
 stageEl.addEventListener('pointermove', e => {
   if(updateDirectServe(e)) return;
-  if (stick() && e.pointerId === input.joyId) { input.joyMax = Math.max(input.joyMax || 0, Math.hypot(e.clientX - input.joy0[0], e.clientY - input.joy0[1])); const [mx, mz, kx, ky] = stickVec(e.clientX - input.joy0[0], e.clientY - input.joy0[1], JOY_R);
+  if (stick() && e.pointerId === input.joyId) { input.joyMax = Math.max(input.joyMax || 0, Math.hypot(e.clientX - input.joy0[0], e.clientY - input.joy0[1])); const quickTap = e.pointerType === 'touch' && S.phase === 'rally' && input.joyMax < MANUAL_DRAG; const [mx, mz, kx, ky] = quickTap ? [0,0,0,0] : stickVec(e.clientX - input.joy0[0], e.clientY - input.joy0[1], JOY_R);
     input.mx = mx; input.mz = mz; input.steer = true; $('joyKnob').style.transform = `translate(${kx}px,${ky}px)`; return; }
   if (stick()) { if (e.pointerId !== GS.id) return;
-    const dx = e.clientX - GS.x0, dy = e.clientY - GS.y0, ms = (e.timeStamp || performance.now()) - GS.t0; GS.lastD = Math.hypot(dx, dy); fxAdd(e.clientX, e.clientY);
+    const dx = e.clientX - GS.x0, dy = e.clientY - GS.y0, ms = (e.timeStamp || performance.now()) - GS.t0; GS.lastD = Math.hypot(dx, dy); GS.maxD = Math.max(GS.maxD || 0, GS.lastD); if (e.pointerType !== 'touch' || assistedSwipe() || S.phase !== 'rally') fxAdd(e.clientX, e.clientY);
     if (preServePhase() && !S.toss && (GS.mode === 'walk' || (GS.mode === null && GS.lastD > 10))) { GS.mode = 'walk'; walkTo(dx, dy); return; }
     // Manual phone footwork starts after 12 px, the same as the tap tolerance, so a short drag on the right moves you as
     // readily as one on the left (it used to need 28 px and could be read as a tap). Serving and assisted swipes keep 28 px.
     const manualRun = e.pointerType === 'touch' && !assistedSwipe() && S.phase === 'rally' && !(myServeReady(GS.t0) && S.toss);
-    if (GS.mode === null && GS.lastD > (manualRun ? 12 : 28)) {
+    if (GS.mode === null && (manualRun ? GS.lastD >= MANUAL_DRAG : GS.lastD > 28)) {
       if (myServeReady(GS.t0) && S.toss) { GS.mode = 'serve'; } // finish the gesture on release, including its final direction
       else if (S.phase === 'rally' && ms < 280 && (e.pointerType !== 'touch' || assistedSwipe())) { GS.mode = 'flick'; input.aim = aimFromFlick(dx, dy, ms); swingStart(); }     // desktop/assisted swipe = shot; manual phone drag is always footwork
       else if (S.phase === 'rally') { startSteer(GS.x0, GS.y0); GS.auto = false; GS.moved = true; steerTo(e.clientX, e.clientY); } }                            // manual touch drag = run, regardless of event timing
@@ -831,7 +833,7 @@ function endPointer(e) {
     if (e.type !== 'pointercancel' && GS.mode === null && (e.timeStamp || performance.now()) - GS.t0 < 450) {
       const dx = e.clientX - GS.x0, dy = e.clientY - GS.y0, ms = (e.timeStamp || performance.now()) - GS.t0, dist = Math.hypot(dx, dy);
       if (assistedSwipe() && S.phase === 'rally' && dist > 28 && ms < 280) { input.aim = aimFromFlick(dx, dy, ms); swingStart(); }
-      else if (dist < 12 || (!assistedSwipe() && S.phase === 'rally')) { if (myServeReady(GS.t0) && !S.toss) startToss(); else if (S.phase === 'rally') { input.aim = { x: 0, power: 0, kind: 'tap' }; swingStart(); } }
+      else if (e.pointerType === 'touch' && !assistedSwipe() && S.phase === 'rally' ? Math.max(dist, GS.maxD || 0) < MANUAL_DRAG : (dist < 12 || (!assistedSwipe() && S.phase === 'rally'))) { if (myServeReady(GS.t0) && !S.toss) startToss(); else if (S.phase === 'rally') { input.aim = { x: 0, power: 0, kind: 'tap' }; swingStart(); } }
     }
     if (e.type === 'pointerup' && (GS.mode === 'serve' || (GS.mode === null && Math.hypot(e.clientX-GS.x0,e.clientY-GS.y0)>28)) && myServeReady(GS.t0) && S.toss) {
       const dx=e.clientX-GS.x0, dy=e.clientY-GS.y0, ms=(e.timeStamp||performance.now())-GS.t0;
@@ -840,7 +842,7 @@ function endPointer(e) {
     if (GS.mode === 'move') stopSteer();
     GS.id = null; GS.mode = null; $('swing').classList.remove('hot');
     if (e.pointerId !== input.swId) return; }
-  if (stick() && e.pointerId === input.joyId && e.type !== 'pointercancel' && (input.joyMax || 0) < 12 && (e.timeStamp || performance.now()) - (input.joyT0 || 0) < 380 && S.phase === 'rally') {   // a quick tap on the left also hits: one-thumb play
+  if (stick() && e.pointerId === input.joyId && e.type === 'pointerup' && Math.max(input.joyMax || 0, Math.hypot(e.clientX-input.joy0[0], e.clientY-input.joy0[1])) < MANUAL_DRAG && (e.timeStamp || performance.now()) - (input.joyT0 || 0) < 380 && S.phase === 'rally') {   // a quick tap on the left also hits: one-thumb play
     input.aim = { x: 0, power: 0, kind: 'tap' }; swingStart(); }
   if (e.pointerId === input.joyId) { input.joyId = null; input.mx = input.mz = 0; input.steer = false; $('joy').classList.remove('active'); $('joyKnob').style.transform = ''; const j = $('joy'); j.style.left = ''; j.style.top = ''; j.style.bottom = ''; }
   if (e.pointerId === input.swId) { input.swId = null; input.swingT = Math.max(input.swingT, .18); $('swing').classList.remove('hot'); }
@@ -1461,8 +1463,8 @@ function timeScale() {
   return h > 0 ? .04 : m > 0 ? 1 - .55 * Math.min(1, m / .22) : 1;
 }
 function tickEffects(realDt) {
-  S.hitstop = Math.max(0, (+S.hitstop || 0) - realDt);
-  S.slowmo = Math.max(0, (+S.slowmo || 0) - realDt);
+  const remain = t => { const n = (+t || 0) - realDt; return n > 1e-9 ? n : 0; };
+  S.hitstop = remain(S.hitstop); S.slowmo = remain(S.slowmo);
 }
 // Fixed-timestep simulation: the game always advances in 1/120 s steps, whatever the frame rate,
 // so the same seed and inputs give the same match at 5 fps or 144 fps. Real time is accumulated
@@ -1524,6 +1526,7 @@ function update(dt, realDt) {
   }
 }
 function draw(dt) {
+  fxDraw(); // display-time effect, not a fixed simulation step
   // When the current display frame contains a rally hit, show the ball and the
   // striking player at the same recorded instant once. The live simulation is
   // never paused or moved backwards; stale events after stalls are not replayed.

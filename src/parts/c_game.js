@@ -630,9 +630,22 @@ const JOY_R = 34;   // full speed at 34 px of thumb travel, left or right
 function stickVec(dx, dy, m) { const d = Math.hypot(dx, dy); if (d < 1) return [0, 0, 0, 0];
   const n = Math.min(1, d / m), k = n < .1 ? 0 : Math.pow((n - .1) / .9, .55);          // 10% dead zone, then fast response
   return [dx / d * k, dy / d * k, dx / d * Math.min(d, m), dy / d * Math.min(d, m)]; }
-function steerTo(x, y) { const [mx, mz, kx, ky] = stickVec(x - GS.ax, y - GS.ay, JOY_R);   // same stick size on both sides of the screen
+// Owner (S22, 21 Dec): "if I move my finger left he only catches up afterwards". A stick fixed where you first touched
+// makes every change of direction cost the whole way back across the centre (up to 2 x 34 px of thumb travel before he
+// runs the other way). The stick centre now trails your thumb (never more than one radius behind), and when your thumb
+// comes back 6 px towards it, the centre jumps so the new direction starts at once. Same stick size and dead zone.
+function stickNew(x, y) { return { ox: x, oy: y, px: x, py: y, pd: 0 }; }
+function followStick(st, x, y, R = JOY_R) {
+  let dx = x - st.ox, dy = y - st.oy, d = Math.hypot(dx, dy);
+  if (d > R) { st.ox = x - dx / d * R; st.oy = y - dy / d * R; d = R; }                       // centre trails the thumb
+  if (d >= st.pd) { st.pd = d; st.px = x; st.py = y; }
+  else if (st.pd - d > 6 && st.pd > R * .3) {                                                   // thumb turned back: new direction now
+    const ux = x - st.px, uy = y - st.py, u = Math.hypot(ux, uy) || 1;
+    st.ox = x - ux / u * R * .35; st.oy = y - uy / u * R * .35; st.pd = R * .35; st.px = x; st.py = y; }
+  return stickVec(x - st.ox, y - st.oy, R); }
+function steerTo(x, y) { if (!GS.st) GS.st = stickNew(GS.ax, GS.ay); const [mx, mz, kx, ky] = followStick(GS.st, x, y);   // same stick size on both sides of the screen
   input.mx = mx; input.mz = mz; input.steer = true; $('joyKnob').style.transform = `translate(${kx}px,${ky}px)`; }
-function startSteer(x, y) { GS.mode = 'move'; GS.ax = x; GS.ay = y; if (assistedSwipe()) return; const j = $('joy'); j.classList.add('active'); j.style.left = (x - 60) + 'px'; j.style.top = (y - 60) + 'px'; j.style.bottom = 'auto'; }
+function startSteer(x, y) { GS.mode = 'move'; GS.ax = x; GS.ay = y; GS.st = stickNew(x, y); if (assistedSwipe()) return; const j = $('joy'); j.classList.add('active'); j.style.left = (x - 60) + 'px'; j.style.top = (y - 60) + 'px'; j.style.bottom = 'auto'; }
 function stopSteer() { input.steer = false; input.mx = input.mz = 0; const j = $('joy'); j.classList.remove('active'); j.style.left = j.style.top = j.style.bottom = ''; $('joyKnob').style.transform = ''; }
 function stickTick() {             // touch and hold on the right, then drag = run (same as the left thumb)
   if (stick() && !assistedSwipe() && GS.id !== null && GS.mode === null && S.phase === 'rally' && performance.now() - GS.t0 > 380 && (GS.lastD || 0) < 12) { startSteer(GS.x0, GS.y0); GS.auto = true; GS.moved = false; } }
@@ -686,7 +699,7 @@ function beginDirectServe(e) {
   const targetSide=hit && hit.z<=.025 && hit.z>=-COURT_Z && Math.abs(hit.x)<=COURT_X+.025;
   // Every touch owns one pre-serve gesture; a desktop drag outside the receiving
   // half also moves the server. A mouse drag in that half still aims the serve.
-  Object.assign(DIRECT_SERVE,{id:e.pointerId,epoch:S.serveStart,x:S.serveAim.x,z:S.serveAim.z,preset:S.servePreset,accepted:serveTargetLegal(hit),sx:e.clientX,sy:e.clientY,st:e.timeStamp||performance.now(),touch,walkOnly:!targetSide,walking:false,maxD:0});
+  Object.assign(DIRECT_SERVE,{id:e.pointerId,epoch:S.serveStart,x:S.serveAim.x,z:S.serveAim.z,preset:S.servePreset,accepted:serveTargetLegal(hit),sx:e.clientX,sy:e.clientY,st:e.timeStamp||performance.now(),touch,walkOnly:!targetSide,walking:false,maxD:0,fo:null});
   try{stageEl.setPointerCapture(e.pointerId);}catch(_){}
   if(!touch&&targetSide&&DIRECT_SERVE.accepted){aimServeAt(hit);prompt('Release to serve');}
   else if(!touch&&targetSide)prompt('Aim inside the highlighted service box');
@@ -703,7 +716,8 @@ function updateDirectServe(e) {
       prompt(serveHelp(!!S.faults));
     }
     if(DIRECT_SERVE.walking){
-      const [mx,mz]=stickVec(dx,dy,JOY_R);
+      if(!DIRECT_SERVE.fo)DIRECT_SERVE.fo=stickNew(DIRECT_SERVE.sx,DIRECT_SERVE.sy);
+      const [mx,mz]=followStick(DIRECT_SERVE.fo,e.clientX,e.clientY);
       input.mx=mx;input.mz=mz;input.steer=true;
     }
     return true;
@@ -791,16 +805,16 @@ stageEl.addEventListener('pointerdown', e => {
   if (S.phase==='serveWait' && S.server==='Player' && S.pendingServe) return;
   if (stick()) {
     if (!assistedSwipe() && e.clientX < innerWidth * .45 && input.joyId === null && (S.phase === 'rally' || (preServePhase() && S.server !== 'Player'))) {      // left thumb: run; own serve uses the whole court for tap/drag/swipe
-      input.joyId = e.pointerId; input.joy0 = [e.clientX, e.clientY]; input.joyT0 = e.timeStamp || performance.now(); input.joyMax = 0; input.steer = true;
+      input.joyId = e.pointerId; input.joy0 = [e.clientX, e.clientY]; input.joySt = null; input.joyT0 = e.timeStamp || performance.now(); input.joyMax = 0; input.steer = true;
       const j = $('joy'); j.classList.add('active'); j.style.left = (e.clientX - 60) + 'px'; j.style.top = (e.clientY - 60) + 'px'; j.style.bottom = 'auto'; return; }
     if (GS.id !== null) return;
     Object.assign(GS, { id: e.pointerId, t0: e.timeStamp || performance.now(), x0: e.clientX, y0: e.clientY, mode: null, lastD: 0, maxD: 0, px: players.Player.x, pz: players.Player.z });   // touch time, not processing time
     fx.pts.length = 0; if (e.pointerType !== 'touch' || assistedSwipe() || S.phase !== 'rally') fxAdd(e.clientX, e.clientY);
     return; }
-  if (pro()) { if (input.joyId !== null) return; input.joyId = e.pointerId; input.joy0 = [e.clientX, e.clientY]; input.steer = true;
+  if (pro()) { if (input.joyId !== null) return; input.joyId = e.pointerId; input.joy0 = [e.clientX, e.clientY]; input.joySt = null; input.steer = true;
     const j = $('joy'); j.classList.add('active'); j.style.left = (e.clientX - 60) + 'px'; j.style.top = (e.clientY - 60) + 'px'; j.style.bottom = 'auto'; return; }
   const left = !stick() && e.clientX < innerWidth * .45;    // stick mode: the whole screen is the swing area
-  if (left && input.joyId === null) { input.joyId = e.pointerId; input.joy0 = [e.clientX, e.clientY];
+  if (left && input.joyId === null) { input.joyId = e.pointerId; input.joy0 = [e.clientX, e.clientY]; input.joySt = null;
     const j = $('joy'); j.style.left = (e.clientX - 60) + 'px'; j.style.top = (e.clientY - 60) + 'px'; j.style.bottom = 'auto'; }
   else if (!left && input.swId === null) { input.swId = e.pointerId; input.sw0 = [e.clientX, e.clientY]; input.aim = { x: 0, power: 0, kind: 'auto' };
     input.aim0 = S.serveAim ? { ...S.serveAim } : null; swingStart(); }
@@ -812,7 +826,7 @@ stageEl.addEventListener('pointerdown',e=>{
 });
 stageEl.addEventListener('pointermove', e => {
   if(updateDirectServe(e)) return;
-  if (stick() && e.pointerId === input.joyId) { input.joyMax = Math.max(input.joyMax || 0, Math.hypot(e.clientX - input.joy0[0], e.clientY - input.joy0[1])); const quickTap = e.pointerType === 'touch' && S.phase === 'rally' && input.joyMax < MANUAL_DRAG; const [mx, mz, kx, ky] = quickTap ? [0,0,0,0] : stickVec(e.clientX - input.joy0[0], e.clientY - input.joy0[1], JOY_R);
+  if (stick() && e.pointerId === input.joyId) { input.joyMax = Math.max(input.joyMax || 0, Math.hypot(e.clientX - input.joy0[0], e.clientY - input.joy0[1])); const quickTap = e.pointerType === 'touch' && S.phase === 'rally' && input.joyMax < MANUAL_DRAG; if (!input.joySt) input.joySt = stickNew(input.joy0[0], input.joy0[1]); const [mx, mz, kx, ky] = quickTap ? [0,0,0,0] : followStick(input.joySt, e.clientX, e.clientY);
     input.mx = mx; input.mz = mz; input.steer = true; $('joyKnob').style.transform = `translate(${kx}px,${ky}px)`; return; }
   if (stick()) { if (e.pointerId !== GS.id) return;
     const dx = e.clientX - GS.x0, dy = e.clientY - GS.y0, ms = (e.timeStamp || performance.now()) - GS.t0; GS.lastD = Math.hypot(dx, dy); GS.maxD = Math.max(GS.maxD || 0, GS.lastD); if (e.pointerType !== 'touch' || assistedSwipe() || S.phase !== 'rally') fxAdd(e.clientX, e.clientY);
@@ -829,7 +843,7 @@ stageEl.addEventListener('pointermove', e => {
     else if (GS.mode === 'move') { GS.moved = true; steerTo(e.clientX, e.clientY); }
     else if (GS.mode === 'flick' && input.swingT > 0) input.aim = aimFromFlick(dx, dy, Math.min(ms, 450));        // keep refining until the ball is struck
     return; }
-  if (e.pointerId === input.joyId) { const [mx, mz, kx, ky] = stickVec(e.clientX - input.joy0[0], e.clientY - input.joy0[1], 46);
+  if (e.pointerId === input.joyId) { if (!input.joySt) input.joySt = stickNew(input.joy0[0], input.joy0[1]); const [mx, mz, kx, ky] = followStick(input.joySt, e.clientX, e.clientY, 46);
     input.mx = mx; input.mz = mz; if (pro()) input.steer = true; $('joyKnob').style.transform = `translate(${kx}px,${ky}px)`; }
   if (e.pointerId === input.swId) { const dx = e.clientX - input.sw0[0], dy = e.clientY - input.sw0[1];
     if (stick() && S.phase === 'humanServe' && input.aim0) {          // drag the serve target, release to serve
@@ -1268,7 +1282,7 @@ function movePlayers(dt) {
       const kz = (ar && k2.has('arrowdown') || k2.has('s') ? 1 : 0) - (ar && k2.has('arrowup') || k2.has('w') ? 1 : 0);
       let ax = kx + input.mx, az = kz + input.mz; const m = Math.hypot(ax, az); if (m > 1) { ax /= m; az /= m; }
       if (az * (p.team === 'P' ? 1 : -1) > 0) az *= p.human ? HUMAN_BACKPEDAL : BACKPEDAL;   // running backwards is slower than running forwards
-      const ovx = p.vx, ovz = p.vz, a = Math.min(1, dt * ((ax || az) ? 28 : 34)); p.vx += (ax * speed - p.vx) * a; p.vz += (az * speed - p.vz) * a;
+      const ovx = p.vx, ovz = p.vz, a = Math.min(1, dt * ((ax || az) ? 60 : 70)); /* your player answers the stick within about two frames (was 28/34: about 0.1 s to reach speed) */ p.vx += (ax * speed - p.vx) * a; p.vz += (az * speed - p.vz) * a;
       if (settings.assist === '1' && S.hc && S.hc.ttc < .55 && legal('P') && !(isServeReturn() && receiverName() !== 'Player') && !(S.hc.type === 'over' && (S.hc.z - p.z) * (p.team === 'P' ? 1 : -1) > .3)) { const dx = S.hc.tx - p.x, dz = S.hc.tz - p.z, d = Math.hypot(dx, dz);   // step to where the racket meets the ball
         if (d > .12 && d < .9 && (ax || az)) { const pull = Math.min(speed * .35, (d - .12) / Math.max(.2, S.hc.ttc)); p.vx += (dx / d * pull - p.vx) * .1; p.vz += (dz / d * pull - p.vz) * .1; } }   // a small nudge while you are already running at it, never a lunge
       if (Math.hypot(ovx - p.vx, ovz - p.vz) > 6 && (p.squeak = (p.squeak || 0) - 1) < 0) { sfx('squeak', .8); p.squeak = 25; }

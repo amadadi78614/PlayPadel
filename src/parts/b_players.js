@@ -3,12 +3,13 @@
 const matCache = new Map();
 function mat(color, rough = .75, extra) { const k = color + rough + (extra ? JSON.stringify(extra) : ''); if (!matCache.has(k)) { const m = new THREE.MeshStandardMaterial({ color, roughness: rough, ...(extra || {}) }); m.userData.shared = true; matCache.set(k, m); } return matCache.get(k); }
 function shade(hex, f) { const c = new THREE.Color(hex); c.multiplyScalar(f); return '#' + c.getHexString(); }
-function shirtTexture(color, num) {
+function shirtTexture(color, num, name) {
   return canvasTex(256, 128, (g, w, h) => {
     g.fillStyle = color; g.fillRect(0, 0, w, h);
     g.fillStyle = shade(color, .72); g.fillRect(w * .22, 0, 10, h); g.fillRect(w * .78 - 10, 0, 10, h);     // side panels
     g.fillStyle = shade(color, 1.25); g.fillRect(0, 0, w, 7);                                                // collar band
-    g.fillStyle = shade(color, .45); g.font = '800 64px "Saira Condensed", Arial Narrow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = kitInk(color); g.font = 'bold 17px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(kitName(name), w * .5, h * .23, w * .46); g.font = 'bold 61px Arial, sans-serif';
     g.fillText(String(num), w * .5, h * .56);                                                                 // number on the back
     g.font = '800 20px "Saira Condensed", Arial Narrow, sans-serif'; g.fillText('PADEL', w * .06, h * .3); g.fillText('PADEL', w * .94, h * .3);
   });
@@ -41,10 +42,10 @@ const GEO = {
   collar: new THREE.TorusGeometry(.07, .018, 8, 20), toe: new THREE.SphereGeometry(.055, 12, 8), lace: new THREE.BoxGeometry(.006, .03, .12),
   stripe: new THREE.BoxGeometry(.012, .17, .05), band: new THREE.TorusGeometry(.04, .016, 8, 16), contact: new THREE.CircleGeometry(.55, 24), skull: new THREE.SphereGeometry(.115, 24, 18), brow: new THREE.CapsuleGeometry(.008, .035, 2, 6),
 };
-function makePlayer(look, num, marker, slot) {
-  if (REAL.ready && realWanted() && slot != null) return makeRealPlayer(look, num, marker, slot);
+function makePlayer(look, num, marker, slot, name) {
+  if (REAL.ready && realWanted() && slot != null) return makeRealPlayer(look, num, marker, slot, name);
   const g = new THREE.Group(), J = {};
-  const skin = mat(look.skin, .7), shirtM = new THREE.MeshStandardMaterial({ map: shirtTexture(look.shirt, num), roughness: .8 });
+  const skin = mat(look.skin, .7), shirtM = new THREE.MeshStandardMaterial({ map: shirtTexture(look.shirt, num, name), roughness: .8 });
   const shorts = mat(look.shorts, .85), sock = mat('#f3f6fb', .9), shoe = mat('#f3f6fb', .5), sole = mat(shade(look.shirt, .8), .6), hairM = mat(look.hairColor, .9);
   const pelvis = new THREE.Group(); pelvis.position.y = .9; g.add(pelvis); J.pelvis = pelvis;
   const sh = new THREE.Mesh(GEO.shorts, shorts); sh.position.y = -.03; pelvis.add(sh);
@@ -210,6 +211,114 @@ const realFabric=canvasTex(256,256,(g,w,h)=>{
     g.fillRect(x+(y%2),y,1,2);
   }
 },[3,3]);realFabric.anisotropy=8;realFabric.userData.shared=true;
+// Original, personalised sportswear artwork baked into each existing garment UV atlas.
+// No floating labels, extra render passes, changed skin weights or proprietary artwork.
+const KIT_SIZE = 512, KIT_ART = 256;
+const kitProjectCache = new WeakMap();
+function kitName(value) { return String(value || 'PLAYER').trim().slice(0, 14).toUpperCase() || 'PLAYER'; }
+function kitInk(color) {
+  const rgb = new THREE.Color(color);
+  return .2126*rgb.r + .7152*rgb.g + .0722*rgb.b > .57 ? '#091d3c' : '#f8faff';
+}
+function kitNumber(num) { return String(clamp(Math.round(Number(num) || 1), 1, 99)); }
+function jerseyArt(color, name, num, back) {
+  const c = document.createElement('canvas'); c.width = c.height = KIT_ART;
+  const g = c.getContext('2d'), ink = kitInk(color), w = KIT_ART, h = KIT_ART;
+  const base = g.createLinearGradient(0,0,w,h);
+  base.addColorStop(0,shade(color,1.13)); base.addColorStop(.47,color);
+  base.addColorStop(1,shade(color,.77)); g.fillStyle=base; g.fillRect(0,0,w,h);
+  // Tonal side panels and two narrow contrast seams, integrated into the cloth.
+  for (const side of [-1,1]) {
+    g.save(); g.translate(side===1?w:0,0); g.scale(-side,1);
+    g.fillStyle=shade(color,.64); g.beginPath(); g.moveTo(0,0); g.lineTo(30,0);
+    g.lineTo(15,h*.48); g.lineTo(35,h); g.lineTo(0,h); g.closePath(); g.fill();
+    g.strokeStyle=shade(color,1.30); g.lineWidth=2; g.beginPath(); g.moveTo(30,0);
+    g.lineTo(15,h*.48); g.lineTo(35,h); g.stroke(); g.restore();
+  }
+  const rnd=mulberry32(0x4b495450);
+  for(let y=0;y<h;y+=3)for(let x=0;x<w;x+=3){g.fillStyle=rnd()<.5?'rgba(0,0,0,.065)':'rgba(255,255,255,.13)';g.fillRect(x+(y%2),y,1,2);}
+  g.textAlign='center'; g.textBaseline='middle'; g.fillStyle=ink;
+  if(back){
+    g.font='bold 30px Arial, sans-serif'; g.fillText(kitName(name),w*.5,h*.25,w*.69);
+    g.font='bold 103px Arial, sans-serif'; g.fillText(kitNumber(num),w*.5,h*.56,w*.65);
+    g.font='bold 12px Arial, sans-serif'; g.fillText('PLAYPADEL',w*.5,h*.82,w*.6);
+  }else{
+    // Original PlayPadel monogram and understated front number on the chest.
+    g.font='bold 28px Arial, sans-serif'; g.fillText('PP',w*.67,h*.28,w*.20);
+    g.font='bold 14px Arial, sans-serif'; g.fillText('PLAYPADEL',w*.5,h*.43,w*.66);
+    g.font='bold 28px Arial, sans-serif'; g.fillText(kitNumber(num),w*.33,h*.28,w*.20);
+  }
+  return g.getImageData(0,0,w,h).data;
+}
+// Build a reusable atlas-to-torso lookup in the source rig's bind pose. The
+// shirt texture then follows the original skinned garment through every stroke.
+function kitProjection(mesh) {
+  const geo=mesh.geometry, cached=kitProjectCache.get(geo); if(cached)return cached;
+  const pos=geo.attributes.position, uv=geo.attributes.uv, idx=geo.index;
+  if(!pos||!uv||!idx||!mesh.skeleton)return null;
+  mesh.updateMatrixWorld(true); mesh.skeleton.update();
+  const bones=mesh.skeleton.bones, point=n=>bones.find(b=>b.name==='mixamorig'+n)?.getWorldPosition(new THREE.Vector3());
+  const left=point('LeftArm'),right=point('RightArm'),neck=point('Neck'),spine=point('Spine1');
+  if(!left||!right||!neck||!spine)return null;
+  const verts=new Float32Array(pos.count*3), v=new THREE.Vector3();
+  let bottom=Infinity;
+  for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i);mesh.boneTransform(i,v);v.applyMatrix4(mesh.matrixWorld);
+    verts.set([v.x,v.y,v.z],i*3);bottom=Math.min(bottom,v.y);}
+  const cx=(left.x+right.x)/2, half=Math.abs(left.x-right.x)*.5, height=neck.y-bottom;
+  if(!(half>0&&height>0))return null;
+  const N=KIT_SIZE, art=KIT_ART, out=new Int32Array(N*N), weights=new Float32Array(N*N);
+  out.fill(-1);
+  for(let t=0;t<idx.count;t+=3){
+    const a=idx.getX(t),b=idx.getX(t+1),c=idx.getX(t+2);
+    const x0=uv.getX(a)*N,y0=uv.getY(a)*N,x1=uv.getX(b)*N,y1=uv.getY(b)*N,x2=uv.getX(c)*N,y2=uv.getY(c)*N;
+    const den=(y1-y2)*(x0-x2)+(x2-x1)*(y0-y2); if(Math.abs(den)<1e-7)continue;
+    const A=a*3,B=b*3,C=c*3;
+    const ux=verts[B]-verts[A],uy=verts[B+1]-verts[A+1],uz=verts[B+2]-verts[A+2];
+    const vx=verts[C]-verts[A],vy=verts[C+1]-verts[A+1],vz=verts[C+2]-verts[A+2];
+    const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,mag=Math.hypot(nx,ny,nz);
+    if(mag<1e-10)continue;
+    const facing=Math.abs(nz)/mag;
+    // Leave side-facing and sleeve triangles as base fabric, avoiding printed text wrapped across arms.
+    if(facing<.30)continue;
+    const loX=Math.max(0,Math.floor(Math.min(x0,x1,x2))),hiX=Math.min(N-1,Math.ceil(Math.max(x0,x1,x2)));
+    const loY=Math.max(0,Math.floor(Math.min(y0,y1,y2))),hiY=Math.min(N-1,Math.ceil(Math.max(y0,y1,y2)));
+    for(let y=loY;y<=hiY;y++)for(let x=loX;x<=hiX;x++){
+      const u=((y1-y2)*(x+.5-x2)+(x2-x1)*(y+.5-y2))/den;
+      const vv=((y2-y0)*(x+.5-x2)+(x0-x2)*(y+.5-y2))/den,w=1-u-vv;
+      if(u<-.001||vv<-.001||w<-.001)continue;
+      const px=u*verts[A]+vv*verts[B]+w*verts[C],py=u*verts[A+1]+vv*verts[B+1]+w*verts[C+1],pz=u*verts[A+2]+vv*verts[B+2]+w*verts[C+2];
+      const tx=(px-cx)/(2*half)+.5,ty=(neck.y-py)/height;
+      if(tx<0||tx>1||ty<0||ty>1)continue;
+      // The source rigs stand facing +Z. Torso depth guards against inner fabric faces.
+      const back=pz<spine.z, side=back?1:0, sx=back?1-tx:tx;
+      const k=y*N+x;if(facing<weights[k])continue;
+      weights[k]=facing;
+      out[k]=side*art*art+Math.min(art-1,Math.floor(ty*art))*art+Math.min(art-1,Math.floor(sx*art));
+    }
+  }
+  // One texel gutter around mapped islands reduces seams at mip levels.
+  const filled=out.slice();for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){let i=y*N+x;if(out[i]<0){for(const j of [i-1,i+1,i-N,i+N])if(out[j]>=0){filled[i]=out[j];break;}}}
+  kitProjectCache.set(geo,filled);return filled;
+}
+function makeJerseyTexture(source,look,num,name){
+  const mapping=kitProjection(source);if(!mapping)return null;
+  const front=jerseyArt(look.shirt,name,num,false),back=jerseyArt(look.shirt,name,num,true);
+  const tex=canvasTex(KIT_SIZE,KIT_SIZE,(g,w,h)=>{
+    const img=g.createImageData(w,h),d=img.data,rnd=mulberry32(0x504b4954);
+    const rgb=new THREE.Color(look.shirt);
+    for(let i=0;i<mapping.length;i++){
+      let k=mapping[i],j=i*4;if(k>=0){
+        const rear=k>=KIT_ART*KIT_ART; k%=KIT_ART*KIT_ART;
+        if(look.hand==='L')k=Math.floor(k/KIT_ART)*KIT_ART+(KIT_ART-1-k%KIT_ART);
+        const a=rear?back:front,ix=k*4;d[j]=a[ix];d[j+1]=a[ix+1];d[j+2]=a[ix+2];
+      }else{const n=.95+rnd()*.10; d[j]=rgb.r*255*n;d[j+1]=rgb.g*255*n;d[j+2]=rgb.b*255*n;}
+      d[j+3]=255;
+    }g.putImageData(img,0,0);
+  });
+  // glTF UVs are top-origin, unlike the procedural classic meshes.
+  tex.flipY=false;tex.anisotropy=Math.min(8,renderer.capabilities?.getMaxAnisotropy?.()||1);
+  return tex;
+}
 const REAL_SHIRT = /^(Tops|Ch23_Suit|Ch22_Shirt)$/;          // the garment that carries the team colour
 const REAL_STRIKE = { fore: .90, back: 1.10, smash: .76 };    // measured racket-head position: in front, on the proper side / overhead
 // Rig clean-up at load: some exports prefix bones "mixamorig2:" / "mixamorig2Hips" (Sophie). The clips and the
@@ -311,6 +420,7 @@ function loadRealPlayers(done) {
       // Keep the original skin/hair/shoe maps sharp at oblique court angles.
       const af=Math.min(8,renderer.capabilities?.getMaxAnisotropy?.()||1);
       g.traverse(o=>{if(o.isMesh&&o.material)for(const m of [].concat(o.material))if(m.map&&m.map.anisotropy<af){m.map.anisotropy=af;m.map.needsUpdate=true;}});
+      g.traverse(o=>{if(o.isSkinnedMesh&&REAL_SHIRT.test(o.name))kitProjection(o);}); // precompute while model loading is gated
       markShared(g);                                                   // cloned players reuse these: never dispose them
       REAL.chars[b] = { scene: g, h: hi - lo, lo }; });
     [...normal, ...extra].forEach((n, i) => { const asset = list[REAL_BODIES.length + i], c = asset && asset.animations[0];
@@ -354,15 +464,19 @@ function realBodyFor(look, slot) {
   if (look.body && REAL_BODIES.includes(look.body)) return look.body;
   return slot % 2 ? 'josh' : 'remy';
 }
-function makeRealPlayer(look, num, marker, slot) {
+function makeRealPlayer(look, num, marker, slot, name) {
   const body = realBodyFor(look, slot || 0), src = REAL.chars[body];
   const g = new THREE.Group(), J = { real: true, body };
   const m = THREE.SkeletonUtils.clone(src.scene), s = 1.8 / src.h;
   m.scale.setScalar(s); m.position.y = -src.lo * s; g.add(m);
   let hand = null;
+  const garments=new Map();src.scene.traverse(o=>{if(o.isSkinnedMesh&&REAL_SHIRT.test(o.name))garments.set(o.name,o);});
   m.traverse(o => { if (o.isBone && o.name === 'mixamorigRightHand') hand = o;
     if (o.isMesh) { o.castShadow = dynShadows(); o.userData.caster = true; o.frustumCulled = false;
-      if (REAL_SHIRT.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: srgb(look.shirt), map:realFabric, roughness: .78 });
+      if (REAL_SHIRT.test(o.name)) {
+        const source=garments.get(o.name), custom=source?makeJerseyTexture(source,look,num,name):null;
+        o.material = new THREE.MeshStandardMaterial({color:custom?0xffffff:srgb(look.shirt),map:custom||realFabric,roughness:.78});
+      }
       // Proper match kit: team shorts and clean white court sneakers instead of the models' street clothes.
       else if (/Pants|Bottoms/.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: srgb(look.shorts || '#1b2433'), map: realFabric, roughness: .82 });
       else if (/Shoes|Sneakers/.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: srgb(0xf1f3f6), normalMap:o.material?.normalMap||null, roughness: .55 }); }

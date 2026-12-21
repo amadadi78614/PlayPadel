@@ -140,7 +140,7 @@ ground.visible = VENUE === 'arena'; // complete arena ground; rooftop retains th
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
 // court turf
 // Original high-resolution turf: multi-scale, non-striped fibre and sand grain.
-const COURT_COLOURS = { blue: ['#083681', 0x1a2433], teal: ['#0e6373', 0x16252c], midnight: ['#10254e', 0x171f2b], green: ['#0b513c', 0x18241f], grey: ['#39485b', 0x222d3a] };
+const COURT_COLOURS = { blue: ['#073ba0', 0x1a2433], teal: ['#0e6373', 0x16252c], midnight: ['#10254e', 0x171f2b], green: ['#0b513c', 0x18241f], grey: ['#39485b', 0x222d3a] };
 const makeTurf = hex => {
   const t=canvasTex(1024,2048,(g,w,h)=>{
     const base=[1,3,5].map(n=>parseInt(hex.slice(n,n+2),16)), rnd=mulberry32(0x50414445);
@@ -150,7 +150,10 @@ const makeTurf = hex => {
       const i=(y*w+x)*4, broad=2.6*Math.sin(x*.028+y*.017)+1.8*Math.sin(y*.043-x*.019);
       const u=rnd(),noise=(u-.5)*17+(rnd()-.5)*7+broad;
       const sand=u>.977?11:0;
-      d[i]=clamp(base[0]+noise*.55+sand,0,255);d[i+1]=clamp(base[1]+noise*.88+sand,0,255);d[i+2]=clamp(base[2]+noise*1.2+sand,0,255);d[i+3]=255;
+      // A baked, broad centre-to-edge light falloff gives the court volume
+      // without an extra render pass or flickering additive floor lights.
+      const nx=2*x/w-1,ny=2*y/h-1,lit=1.06-.13*nx*nx-.045*ny*ny;
+      d[i]=clamp(base[0]*lit+noise*.55+sand,0,255);d[i+1]=clamp(base[1]*lit+noise*.88+sand,0,255);d[i+2]=clamp(base[2]*lit+noise*1.2+sand,0,255);d[i+3]=255;
     }
     g.putImageData(img,0,0);
     // Short flecks aligned roughly with the groomed turf, never long painted bands.

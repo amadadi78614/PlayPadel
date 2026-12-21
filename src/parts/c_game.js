@@ -35,11 +35,11 @@ function me() { const a = career.attrs, k = ME.k;   // cached: called every step
   move: 6.3 + a.speed * .3, reach: 1.06 + a.reach * .055, drive: 11 + a.power * .35, powerDrive: 14 + a.power * .45,
   scatter: .95 - a.control * .07, serveSpeed: 9 + a.serve * .45, serveScatter: .8 - a.serve * .06, smash: 17 + a.smash * .8, kick: a.smash >= 4 }; }
 function buildModels(ctx) {
-  const looks = { Player: { look: career.look, num: career.num, marker: 0xff8a3d }, Partner: { look: PART[ctx.partner].look, num: PART[ctx.partner].look.num },
-    'CPU Left': { look: ctx.opp.looks[0], num: ctx.opp.nums[0] }, 'CPU Right': { look: ctx.opp.looks[1], num: ctx.opp.nums[1] } };
+  const looks = { Player: { look: career.look, num: career.num, marker: 0xff8a3d, name: career.name }, Partner: { look: PART[ctx.partner].look, num: PART[ctx.partner].look.num, name: PART[ctx.partner].short },
+    'CPU Left': { look: ctx.opp.looks[0], num: ctx.opp.nums[0], name: (ctx.opp.name || '').split(' / ')[0] || 'Opponent' }, 'CPU Right': { look: ctx.opp.looks[1], num: ctx.opp.nums[1], name: (ctx.opp.name || '').split(' / ')[1] || 'Opponent' } };
   let slot = 0;
   for (const [k, p] of Object.entries(players)) { disposeModel(p.mesh); const L = looks[k];
-    p.mesh = makePlayer(L.look, L.num, L.marker, slot++); p.mesh.g.rotation.y = p.team === 'P' ? Math.PI : 0; scene.add(p.mesh.g);
+    p.mesh = makePlayer(L.look, L.num, L.marker, slot++, L.name); p.mesh.g.rotation.y = p.team === 'P' ? Math.PI : 0; scene.add(p.mesh.g);
     if (k === 'Player') { const a = new THREE.Mesh(new THREE.ConeGeometry(.16, .3, 4), new THREE.MeshBasicMaterial({ color: 0xff8a3d })); a.rotation.x = Math.PI; a.position.y = 2.35; p.mesh.g.add(a); p.mesh.J.youArrow = a; } }
 }
 function configureAI(ctx) {

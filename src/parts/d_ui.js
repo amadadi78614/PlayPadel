@@ -212,6 +212,7 @@ function renderLook() {
     <span class="lab">Shorts</span>${sw('shorts', LOOK.shorts)}
     <span class="lab">Racket</span>${sw('racket', LOOK.racket)}`;
   $('inName').addEventListener('input', e => { career.name = e.target.value.trim().slice(0, 14) || 'You'; saveSoon(); });
+  $('inName').addEventListener('change', rebuildPreview);
   $('inCountry').addEventListener('change', e => { career.country = e.target.value; saveSoon(); });
   $('inNum').addEventListener('change', e => { career.num = clamp(Math.round(+e.target.value || 8), 1, 99); e.target.value = career.num; saveSoon(); rebuildPreview(); });
 }
@@ -235,7 +236,7 @@ function initPreview() {
     pv = { r2, sc, cam, model: null, p: { vx: 0, vz: 0, run: 0, swing: 0, swingType: 'fore' }, t: 0, k: 0 };
   } catch (e) { pv = null; }
 }
-function rebuildPreview() { if (!pv) return; if (pv.model) disposeModel(pv.model); pv.model = makePlayer(career.look, career.num, undefined, 0); pv.sc.add(pv.model.g); pv.p.mesh = pv.model; }
+function rebuildPreview() { if (!pv) return; if (pv.model) disposeModel(pv.model); pv.model = makePlayer(career.look, career.num, undefined, 0, career.name); pv.sc.add(pv.model.g); pv.p.mesh = pv.model; }
 function previewSwing(type) { if (pv) { pv.p.swing = .32; pv.p.swingType = type; } }
 function drawPreview(dt) {
   if (!pv || !pv.model || $('player').hidden) return;

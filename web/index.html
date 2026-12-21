@@ -39,16 +39,15 @@ button { font-family: inherit; }
   font-variant-numeric: tabular-nums; pointer-events: none; box-shadow: 0 6px 18px #0008; }
 #board .row { display: contents; }
 /* London Padel Club-style scoreboard: venue header, compact uppercase names, dark games cell, coloured points cells */
-#board { background: rgba(9,15,27,.84) !important; backdrop-filter: blur(6px); border-color: rgba(255,255,255,.08) !important; border-radius: 8px !important; font-size: 15px !important; }
+#board { background: rgba(9,15,27,.84); backdrop-filter: blur(6px); border-color: rgba(255,255,255,.08); border-radius: 8px; font-size: 15px; }
 #board .venue { grid-column: 1 / -1; font-size: 10px; letter-spacing: .16em; color: #9fb2cc; padding: 5px 10px 3px; font-weight: 700; border-bottom: 1px solid rgba(255,255,255,.06); }
 #board #pP { background: #d8f23a; color: #0b1222; }
 #board #pC { background: #1f86ff; color: #fff; }
-#board .g { background: rgba(255,255,255,.04) !important; color: #e9eef6 !important; }
 #board .name { padding: 5px 10px 5px 8px; font-weight: 700; white-space: nowrap; max-width: min(32vw, 300px); overflow: hidden; text-overflow: ellipsis; }
 #board .srv { display: grid; place-items: center; }
 #board .srv i { width: 8px; height: 8px; border-radius: 50%; background: var(--ball); box-shadow: 0 0 8px var(--ball); visibility: hidden; }
 #board .srv i.on { visibility: visible; }
-#board .g { display: grid; place-items: center; font-weight: 800; color: var(--muted); background: var(--panel-2); }
+#board .g { display: grid; place-items: center; font-weight: 800; color: #e9eef6; background: rgba(255,255,255,.04); }
 #board .p { display: grid; place-items: center; font-weight: 800; background: var(--chalk); color: var(--night); font-size: 18px; }
 #board .row + .row > * { border-top: 1px solid var(--line); }
 #board .short { display: none; }
@@ -140,7 +139,6 @@ button { font-family: inherit; }
 .tile .badge { justify-self: start; font: 700 12px var(--display); letter-spacing: .1em; background: #e5484d; color: #fff; border-radius: 4px; padding: 2px 6px; }
 .prefs { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; font-size: 13px; color: var(--muted); }
 .prefs > span { font-size: 12.5px; color: var(--muted); }
-.prefs { grid-template-columns: auto 1fr; }
 .prefs .seg button { padding: 6px 10px; font-size: 13px; }
 .save { font-size: 12px; color: var(--muted); }
 .trophies { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -310,8 +308,10 @@ body.stick #prompt { white-space: normal; text-align: center; width: 90vw; font-
 .cloudsave .codebox { font: 800 26px/1.1 ui-monospace, Menlo, monospace; letter-spacing: .12em; color: #ffd166; padding: 10px 12px; border-radius: 10px; background: #00000040; text-align: center; user-select: all; }
 .cloudsave .codebox.empty { font: 600 14px/1.4 system-ui, sans-serif; letter-spacing: 0; color: var(--muted, #9aa); }
 .cloudsave input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid #ffffff33; background: #0a1120; color: #fff; font: 700 16px ui-monospace, Menlo, monospace; text-transform: uppercase; }
-#pP.bump, #pC.bump, #gP.bump, #gC.bump { animation: scorebump .42s cubic-bezier(.22,1,.36,1); }
+#pP.bump, #pC.bump { animation: scorebump .42s cubic-bezier(.22,1,.36,1); }
+#gP.bump, #gC.bump { animation: scorebumpG .42s cubic-bezier(.22,1,.36,1); }   /* games: scale only, no colour flash (kept as before) */
 @keyframes scorebump { 0% { transform: scale(1); } 35% { transform: scale(1.45); color: #ffd166; } 100% { transform: scale(1); } }
+@keyframes scorebumpG { 0% { transform: scale(1); } 35% { transform: scale(1.45); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { #pP.bump, #pC.bump, #gP.bump, #gC.bump { animation: none; } }
 .s4strip { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; padding: 8px 12px; border-radius: 12px; border: 1px solid #ffd16655; background: linear-gradient(90deg, #ffd1661f, #ff4d2e14); color: #fff; text-decoration: none; font-size: 13px; }
 .s4strip i { width: 8px; height: 8px; border-radius: 50%; background: #ff4d2e; box-shadow: 0 0 0 0 #ff4d2e88; animation: s4ping 1.6s ease-out infinite; flex: 0 0 auto; }
@@ -346,7 +346,7 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
 /* Small landscape screens: keep the entire court readable, not covered by a
    desktop-sized broadcast card. No HUD element intercepts a playing drag. */
 @media (orientation: landscape) and (max-height: 480px) {
-  #board { grid-template-columns:4px minmax(0,auto) 10px 23px 38px; font-size:clamp(10px,1.55vw,13px)!important; border-radius:6px!important; backdrop-filter:none; }
+  #board { grid-template-columns:4px minmax(0,auto) 10px 23px 38px; font-size:clamp(10px,1.55vw,13px); border-radius:6px; backdrop-filter:none; }
   #board .venue { font-size:8px; padding:3px 7px 2px; letter-spacing:.10em; }
   #board .name { max-width:min(23vw,200px); padding:3px 7px; }
   #board .p { font-size:15px; }
@@ -960,12 +960,12 @@ function applause(vol = 1, ooh = false) {
 let crowdNode = null;
 function crowd(on) {
   const ctx = actx; if (!ctx) return;
-  if (!on || !settings.sound) { if (crowdNode) { try { crowdNode.g.gain.setTargetAtTime(0, ctx.currentTime, .3); const n = crowdNode.n; setTimeout(() => { try { n.stop(); } catch (e) {} }, 1500); } catch (e) {} crowdNode = null; } return; }
+  if (!on || !settings.sound) { if (crowdNode) { try { crowdNode.g.gain.setTargetAtTime(0, ctx.currentTime, .3); const { n, lfo, g } = crowdNode; setTimeout(() => { try { n.stop(); lfo.stop(); g.disconnect(); } catch (e) {} }, 1500); } catch (e) {} crowdNode = null; } return; }
   if (crowdNode) return;
   const n = nz(ctx, 3); n.loop = true; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 500; f.Q.value = .5;
   const g = ctx.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(.022, ctx.currentTime, 1);
   const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = .17; lg.gain.value = .008; lfo.connect(lg); lg.connect(g.gain); lfo.start();
-  n.connect(f); f.connect(g); g.connect(out(ctx)); n.start(); crowdNode = { n, g };
+  n.connect(f); f.connect(g); g.connect(out(ctx)); n.start(); crowdNode = { n, g, lfo };
 }
 const SAY = { '0': 'love', '15': 'fifteen', '30': 'thirty', '40': 'forty', 'AD': 'advantage' };
 function speak(text) {
@@ -4305,7 +4305,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '88e3bcc', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '66ef263', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

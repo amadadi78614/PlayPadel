@@ -54,12 +54,12 @@ function applause(vol = 1, ooh = false) {
 let crowdNode = null;
 function crowd(on) {
   const ctx = actx; if (!ctx) return;
-  if (!on || !settings.sound) { if (crowdNode) { try { crowdNode.g.gain.setTargetAtTime(0, ctx.currentTime, .3); const n = crowdNode.n; setTimeout(() => { try { n.stop(); } catch (e) {} }, 1500); } catch (e) {} crowdNode = null; } return; }
+  if (!on || !settings.sound) { if (crowdNode) { try { crowdNode.g.gain.setTargetAtTime(0, ctx.currentTime, .3); const { n, lfo, g } = crowdNode; setTimeout(() => { try { n.stop(); lfo.stop(); g.disconnect(); } catch (e) {} }, 1500); } catch (e) {} crowdNode = null; } return; }
   if (crowdNode) return;
   const n = nz(ctx, 3); n.loop = true; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 500; f.Q.value = .5;
   const g = ctx.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(.022, ctx.currentTime, 1);
   const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = .17; lg.gain.value = .008; lfo.connect(lg); lg.connect(g.gain); lfo.start();
-  n.connect(f); f.connect(g); g.connect(out(ctx)); n.start(); crowdNode = { n, g };
+  n.connect(f); f.connect(g); g.connect(out(ctx)); n.start(); crowdNode = { n, g, lfo };
 }
 const SAY = { '0': 'love', '15': 'fifteen', '30': 'thirty', '40': 'forty', 'AD': 'advantage' };
 function speak(text) {

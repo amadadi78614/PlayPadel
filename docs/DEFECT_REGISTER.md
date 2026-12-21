@@ -54,3 +54,8 @@ Status key: FIXED (in branch, tested) · OPEN · PARTIAL · UNVERIFIED
 | P3-02 | Translations (all text hard-coded English) | P3 |
 | P4-01 | Online multiplayer, friend challenges | P4 |
 | P4-02 | Sponsor inventory model and reporting, cosmetic store (behind flag), white-label config | P4 |
+
+## v10 pre-existing debt (logged 21 Dec 2026)
+| ID | Defect | Status | Evidence |
+|---|---|---|---|
+| D10-01 | `tests/p0_regression.js` check "timers clear @30fps: perfect" fails (timer cleared after 5.033 s, effect 0.22 s). Pre-existing: fails identically on 0e2a627 (mobile-native clarity build) and on 2a5e0a0 without the v10 Step 1 changes. | OPEN · scheduled for Wave 3 | p0_regression 40/41 on 0e2a627, 2a5e0a0 and v10 Step 1 |

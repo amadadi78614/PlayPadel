@@ -2577,7 +2577,7 @@ function shot(who, aim) {
   if (p.human) (S.rally.q = S.rally.q || []).push(aim && aim.quality || 'good');
   for (const q of PLIST) q.contraTried = false;
   const incomingBounces = S.rally.bounces || 0, incomingServe = S.rally.serveState > 0;   // read before the reset: tells the animation a volley from a groundstroke
-  const r = S.rally; r.lastHit = team; r.hitter = who; r.bounces = 0; r.serveState = 0; r.shots++; r.netTouch = false; p.cy = ball.y;   // contact height drives the arm pose
+  const r = S.rally; r.lastHit = team; r.hitter = who; r.unforced = false; r.bounces = 0; r.serveState = 0; r.shots++; r.netTouch = false; p.cy = ball.y;   // contact height drives the arm pose
   if (!(p.swing > 0) || p.swing > .17) p.swing = .17;
   { const cf = S.forceKind === 'contrapared' ? contraFit(p, FIT) : null;                // contrapared: same model, body turned to the glass
     let f = cf || contactFit(p, ball.x, ball.y, ball.z, FIT_B), cx = ball.x, cy = ball.y, cz = ball.z;   // the same solution the hit test used
@@ -2694,7 +2694,7 @@ function shot(who, aim) {
       const base = { power: .09, smash: .10, kick: .12, vibora: .06, bandeja: .04, lob: .05, drop: .08, chiquita: .06 }[kind] || .03;
       const qf = Q === 'perfect' ? .4 : Q === 'good' ? 1 : Q === 'early' ? 2.2 : 2.5, ctrl = clamp(1.3 - career.attrs.control * .08, .8, 1.3);
       const stretch = 1 + clamp((p.visualHit && p.visualHit.res || 0) / CONTACT_TOL, 0, 1) * .6, lvl = settings.diff === 'hard' ? 1.15 : settings.diff === 'easy' ? .8 : 1;
-      if (!isSuperKind(kind) && grand() < base * qf * ctrl * stretch * lvl) { S.stats.errors = (S.stats.errors || 0); const e = grand();
+      if (!isSuperKind(kind) && grand() < base * qf * ctrl * stretch * lvl) { S.rally.unforced = true; const e = grand();   // marked only: the opponents can still volley it back, so afterRally counts it if the point is actually lost
         if (e < .3) tz = dir * rand(10.5, 11.8); else if (e < .55) tx = Math.sign(tx || 1) * rand(5.4, 6.2); else netErr = true; } }
     S.humanAims.push(Math.sign(tx) || 0); if (S.humanAims.length > 6) S.humanAims.shift();
   }
@@ -2715,10 +2715,12 @@ function shot(who, aim) {
 }
 
 // ------------------------------------------------------------------ rules
+function diagOptIn() { if (settings.diag === '1') return true; try { return new URLSearchParams(location.search).get('diag') === '1'; } catch (e) { return false; } }
 function endRally(winner, reason, isFault) {
   const r = S.rally; if (!r.active) return; r.active = false;
   if (GS.mode === 'move') { stopSteer(); GS.mode = 'done'; }
-  if (++DIAG.rallies === 3 || DIAG.rallies === 10) diagSend('auto after ' + DIAG.rallies + ' points');
+  ++DIAG.rallies;   // automatic reports are opt-in only: ?diag=1 or settings.diag === '1' (the pause-menu report button is unaffected)
+  if (diagOptIn() && (DIAG.rallies === 3 || DIAG.rallies === 10)) diagSend('auto after ' + DIAG.rallies + ' points');
   input.contraT=0; input.swingT=0; S.outcome = { winner, reason, fault: !!isFault }; S.phase = 'after'; S.wait = .9; ring.visible = false; boxHL.visible = false;
 }
 const pointOther = reason => endRally(other(S.rally.lastHit), reason);
@@ -3454,7 +3456,7 @@ function afterRally() {
   const r = S.rally;
   S.stats.longest = Math.max(S.stats.longest, r.shots);
   if (o.winner === 'P') { if (/Ace/.test(o.reason)) S.stats.aces++; if (r.hitter === 'Player' && r.lastHit === 'P') S.stats.winners++; }
-  if (o.winner === 'C' && r.hitter === 'Player' && r.lastHit === 'P') S.stats.errors++;
+  if (o.winner === 'C' && r.hitter === 'Player' && r.lastHit === 'P') { S.stats.errors++; if (r.unforced) S.stats.unforced = (S.stats.unforced || 0) + 1; }   // every point lost on your shot; the unforced ones also counted apart
   if (!o.fault && r.shots > 0) { const st = S.stats; st.ralliesPlayed++; st.rallyShots += r.shots; if (!r.youHit) st.ralliesNoYou++;
     if (o.winner === 'P' && r.hitter === 'Partner' && r.lastHit === 'P') st.partnerWinners++;
     if (o.winner === 'C' && r.hitter === 'Partner' && r.lastHit === 'P') st.partnerErrors++;
@@ -4303,7 +4305,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '4b5d30a', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '88e3bcc', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

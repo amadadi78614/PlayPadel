@@ -2038,10 +2038,11 @@ function reportAthleticError(J, stage, e) {
 }
 function makeAthleticPlant(M) {
   if (!M || !ATHLETIC_MOTION) return null;
-  return { kind: '', phase: -1, legs: M.legs.map(() => ({
+  return { kind: '', phase: -1, residual: new THREE.Vector3(), carryT: 0, legs: M.legs.map(() => ({
     anchor: new THREE.Vector3(), current: new THREE.Vector3(), goal: new THREE.Vector3(),
+    offset: new THREE.Vector3(), carry: new THREE.Vector3(),
     saved: [new THREE.Quaternion(),new THREE.Quaternion(),new THREE.Quaternion()],
-    locked: false, applied: false, weight: 0
+    locked: false, applied: false, weight: 0, support: 0
   })) };
 }
 function restoreAthleticPlant(M, P) {
@@ -2053,66 +2054,102 @@ function restoreAthleticPlant(M, P) {
 }
 function resetAthleticPlant(P) {
   if(!P)return;
-  P.kind=''; P.phase=-1;
-  for(const F of P.legs){F.locked=false;F.weight=0;}
+  P.kind=''; P.phase=-1; P.carryT=0;
+  for(const F of P.legs){F.locked=false;F.weight=0;F.offset.set(0,0,0);F.carry.set(0,0,0);}
+}
+// World-space direction of the authored procedural court gait. Mirror only
+// lateral clips; the actual movement vector is owned by the simulation.
+function courtGaitAxis(k,mesh,out) {
+  const yaw=mesh.g.rotation.y, cos=Math.cos(yaw), sin=Math.sin(yaw);
+  if(k==='backpedal')return out.set(-sin,0,-cos);
+  const sign=(k==='shuffle_neg'?-1:1)*(mesh.lefty?-1:1);
+  return out.set(cos*sign,0,-sin*sign);
 }
 function applyAthleticPlant(J,p,sp,dt) {
   const M=J.motion,P=J.plant,k=J.cur,a=J.act[k];
-  // The contact and split-step solvers own these poses. Do not fight them.
-  // Preserve the authored nominal gait on its source rig, but correct every
-  // rig when actual travel exceeds the authored stride at the playback cap.
+  // Contact, crouch and split-step solvers have exclusive ownership of the legs.
   if(!M || !P || !a || M.applied || p.swing>0 || J.swingFor>0 || p.split>0 || p.celebrate>0 || p.holdBall
-     || !(k==='shuffle_pos'||k==='shuffle_neg'||k==='backpedal') || sp<.35 || dt>.08) {resetAthleticPlant(P);return;}
-  const duration=a.getClip().duration, phase=(a.time/duration)%1;
-  const nominal=k==='backpedal'?1.25:1.35;
-  const extra=Math.max(0,sp-nominal*2.7);
-  const stride=extra>0 && a.timeScale>0? Math.min(.48,extra*duration/a.timeScale*.6):0;
-  if(J.body==='remy' && stride===0){resetAthleticPlant(P);return;}
-  if(P.kind!==k || (P.phase>=0 && (phase-P.phase+1)%1>.3)){resetAthleticPlant(P);P.kind=k;}
-  P.phase=phase; M.g.updateMatrixWorld(true);
-  if(stride>0){
-    // Stretch the trajectory, not the skeleton. Support travels backward
-    // relative to the moving body; swing returns smoothly. Keep feet apart
-    // by moving the swing foot preferentially, not by dragging the support.
-    const weight=clamp(a.getEffectiveWeight(),0,1);
-    for(let i=0;i<2;i++){
-      const F=P.legs[i],u=(phase+(i===0?0:.5)+(k==='shuffle_neg'?.5:0))%1;
-      const v=clamp((u-.6)/.4,0,1),arc=u<.6?.5-u/.6:-.5+v*v*(3-2*v);
-      const shift=arc*stride*weight;
-      M.legs[i].foot.getWorldPosition(F.current);F.goal.copy(F.current);
-      F.goal.x+=shift*p.vx/sp;F.goal.z+=shift*p.vz/sp;
-      F.locked=false;F.weight=clamp(Math.min((u-.035)/.08,(.57-u)/.08),0,1);
-    }
-    if(k!=='backpedal'){
-      const A=P.legs[0],B=P.legs[1];
-      M.lateral.set(1,0,0).transformDirection(M.g.matrixWorld);
-      const sign=Math.sign(M.a.copy(A.current).sub(B.current).dot(M.lateral))||1;
-      const gap=M.a.copy(A.goal).sub(B.goal).dot(M.lateral)*sign;
-      const correction=Math.max(0,.135-gap)*weight;
-      const share=(A.weight+B.weight)>.001?B.weight/(A.weight+B.weight):.5;
-      A.goal.addScaledVector(M.lateral,sign*correction*share);
-      B.goal.addScaledVector(M.lateral,-sign*correction*(1-share));
-    }
-    for(let i=0;i<2;i++){
-      const F=P.legs[i];solvePlantedFoot(M,M.legs[i],F,true);F.weight=0;
-    }
+     || dt>.08) {resetAthleticPlant(P);return;}
+  const court=k==='shuffle_pos'||k==='shuffle_neg'||k==='backpedal';
+  // Keep the outgoing correction across the same .13s clip crossfade. A
+  // hard reset at shuffle -> jog otherwise snaps the ankle by up to 24 cm.
+  if(P.kind!==k){
+    P.kind=k;P.phase=-1;P.carryT=P.legs.some(F=>F.offset.lengthSq()>1e-6)?.13:0;
+    for(const F of P.legs){F.carry.copy(F.offset);F.locked=false;F.weight=0;}
+  }
+  if(!court || sp<.35){
+    if((k==='jog'||k==='side') && P.carryT>0){
+      M.g.updateMatrixWorld(true);
+      for(let i=0;i<2;i++){
+        const L=M.legs[i],F=P.legs[i];L.foot.getWorldPosition(F.current);F.goal.copy(F.current);
+        finishCourtFoot(M,L,F,P.carryT);
+      }
+      P.carryT=Math.max(0,P.carryT-dt);
+    }else resetAthleticPlant(P);
     return;
   }
+  const duration=a.getClip().duration, phase=(a.time/duration)%1;
+  const nominal=k==='backpedal'?1.25:1.35;
+  // The clip already supplies travel along its own axis. Correct the *vector
+  // difference*, including the perpendicular component on diagonals, not just
+  // the excess scalar speed along the player's direction of travel.
+  courtGaitAxis(k,p.mesh,M.lateral);
+  const cycle=a.timeScale>0?duration/a.timeScale*.6:0;
+  M.dir.set(p.vx,0,p.vz).addScaledVector(M.lateral,-nominal*a.timeScale).multiplyScalar(cycle);
+  const stride=M.dir.length();
+  if(stride>.48)M.dir.multiplyScalar(.48/stride);
+  // Store the residual separately; the two-bone solver reuses M.dir.
+  P.residual.copy(M.dir);
+  const blend=clamp(stride/.10,0,1), trajectory=blend*blend*(3-2*blend);
+  if(J.body==='remy' && stride<1e-5 && !P.carryT){
+    for(const F of P.legs)F.offset.set(0,0,0);
+    return;
+  }
+  if(P.phase>=0 && (phase-P.phase+1)%1>.3){for(const F of P.legs){F.locked=false;F.weight=0;}}
+  P.phase=phase; M.g.updateMatrixWorld(true);
+  const weight=clamp(a.getEffectiveWeight(),0,1);
   for(let i=0;i<2;i++){
     const L=M.legs[i],F=P.legs[i],u=(phase+(i===0?0:.5)+(k==='shuffle_neg'?.5:0))%1;
-    // Authored gait: support 0-.60. Fade at heel strike/toe-off.
     const w=clamp(Math.min((u-.035)/.08,(.57-u)/.08),0,1);
-    L.foot.getWorldPosition(F.current);
-    if(w<=0){F.locked=false;F.weight=0;continue;}
-    if(!F.locked){F.anchor.copy(F.current);F.locked=true;F.weight=0;}
-    // Keep the anchor horizontally fixed while preserving the original height
-    // and ankle orientation. Hard reach budget prevents dragging/overstretch.
-    F.goal.copy(F.anchor);F.goal.y=F.current.y;
-    if(F.goal.distanceTo(F.current)>.14){F.locked=false;F.weight=0;continue;}
-    F.weight+=(w-F.weight)*(1-Math.exp(-dt*35));
-    F.goal.lerp(F.current,1-F.weight);
-    solvePlantedFoot(M,L,F,false);
+    L.foot.getWorldPosition(F.current);F.goal.copy(F.current);
+    // Retargeted bodies need a support anchor at nominal travel. Fade that
+    // correction out rather than abandoning it at the speed-cap boundary.
+    if(w<=0 || trajectory>=1 || J.body==='remy'){F.locked=false;F.weight=0;}
+    else {
+      if(!F.locked){F.anchor.copy(F.current);F.locked=true;F.weight=0;}
+      F.anchor.y=F.current.y;
+      const reach=F.anchor.distanceTo(F.current);
+      const release=1-clamp((reach-.09)/.09,0,1);
+      F.weight+=(w-F.weight)*(1-Math.exp(-dt*35));
+      F.goal.lerp(F.anchor,F.weight*release*(1-trajectory)*weight);
+      if(reach>=.18){F.locked=false;F.weight=0;}
+    }
+    const v=clamp((u-.6)/.4,0,1),arc=u<.6?.5-u/.6:-.5+v*v*(3-2*v);
+    F.goal.addScaledVector(P.residual,arc*trajectory*weight);
+    F.support=w;
   }
+  if(trajectory>0 && k!=='backpedal'){
+    const A=P.legs[0],B=P.legs[1];
+    M.lateral.set(1,0,0).transformDirection(M.g.matrixWorld);
+    const sign=Math.sign(M.a.copy(A.current).sub(B.current).dot(M.lateral))||1;
+    const gap=M.a.copy(A.goal).sub(B.goal).dot(M.lateral)*sign;
+    const correction=Math.max(0,.135-gap)*weight*trajectory;
+    const share=(A.support+B.support)>.001?B.support/(A.support+B.support):.5;
+    A.goal.addScaledVector(M.lateral,sign*correction*share);
+    B.goal.addScaledVector(M.lateral,-sign*correction*(1-share));
+  }
+  for(let i=0;i<2;i++)finishCourtFoot(M,M.legs[i],P.legs[i],P.carryT,trajectory>0);
+  P.carryT=Math.max(0,P.carryT-dt);
+}
+function finishCourtFoot(M,L,F,carryT,clampReach) {
+  if(carryT>0){
+    const u=clamp(carryT/.13,0,1),w=u*u*(3-2*u);
+    F.goal.lerp(F.current, w).addScaledVector(F.carry,w);
+  }
+  solvePlantedFoot(M,L,F,clampReach||carryT>0);
+  // Save only the actually applied, reach-limited correction, not an
+  // unreachable target. No extra skeleton sampling or allocation.
+  if(F.applied)F.offset.copy(F.goal).sub(F.current);else F.offset.set(0,0,0);
 }
 function solvePlantedFoot(M,L,F,clampReach) {
     if(F.goal.distanceTo(F.current)<.002)return;
@@ -2298,10 +2335,15 @@ function playCourtGait(J, p, sp) {
   const k = gaitFor(J, p, sp);
   if (k === 'idle') realPlay(J, k, .22, { ts: 1 });
   else if (k.startsWith('shuffle_') || k === 'backpedal') {
-    const prior = J.act[J.cur], opts = { ts: clamp(sp / (k === 'backpedal' ? 1.25 : 1.35), .55, 2.7) };
-    // Preserve step phase during directional reversals; crossfade instead of restarting.
-    if (J.cur !== k && prior && (J.cur.startsWith('shuffle_') || J.cur === 'backpedal'))
-      opts.at = (prior.time / prior.getClip().duration % 1) * J.act[k].getClip().duration;
+    const yaw=p.mesh.g.rotation.y, fwd=p.vx*Math.sin(yaw)+p.vz*Math.cos(yaw), lat=p.vx*Math.cos(yaw)-p.vz*Math.sin(yaw);
+    const along=k==='backpedal'?-fwd:Math.abs(lat);
+    const prior = J.act[J.cur], opts = { ts: clamp(along / (k === 'backpedal' ? 1.25 : 1.35), .55, 2.7) };
+    // The negative shuffle was authored half a cycle out of phase. Transfer
+    // the physical support phase, not the raw clip time, across directions.
+    if (J.cur !== k && prior && (J.cur.startsWith('shuffle_') || J.cur === 'backpedal')) {
+      const phase=(prior.time/prior.getClip().duration+(J.cur==='shuffle_neg'?.5:0)-(k==='shuffle_neg'?.5:0)+1)%1;
+      opts.at=phase*J.act[k].getClip().duration;
+    }
     realPlay(J, k, .13, opts);
   } else if (k === 'side') realPlay(J, k, .12, { ts: clamp(sp / 2.5, .72, 1.85) });
   else realPlay(J, k, .13, { ts: clamp(sp / 3.2, .65, 1.7) });
@@ -4305,7 +4347,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '66ef263', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '9b2b24b', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

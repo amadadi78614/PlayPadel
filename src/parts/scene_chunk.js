@@ -140,7 +140,7 @@ ground.visible = VENUE === 'arena'; // complete arena ground; rooftop retains th
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
 // court turf
 // Original high-resolution turf: multi-scale, non-striped fibre and sand grain.
-const COURT_COLOURS = { blue: ['#0848c4', 0x142335], teal: ['#0e6373', 0x16252c], midnight: ['#10254e', 0x171f2b], green: ['#0b513c', 0x18241f], grey: ['#39485b', 0x222d3a] };
+const COURT_COLOURS = { blue: ['#1643b7', 0x142335], teal: ['#0e6373', 0x16252c], midnight: ['#10254e', 0x171f2b], green: ['#0b513c', 0x18241f], grey: ['#39485b', 0x222d3a] };
 const makeTurf = hex => {
   const t=canvasTex(1024,2048,(g,w,h)=>{
     const base=[1,3,5].map(n=>parseInt(hex.slice(n,n+2),16)), rnd=mulberry32(0x50414445);
@@ -148,14 +148,14 @@ const makeTurf = hex => {
     // Correlated macro grain with finer irregular individual filaments, no visible repeating stripes.
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
       const i=(y*w+x)*4, broad=2.6*Math.sin(x*.028+y*.017)+1.8*Math.sin(y*.043-x*.019);
-      const u=rnd(),noise=(u-.5)*13+(rnd()-.5)*5+broad;
-      const sand=u>.983?8:0;
+      const u=rnd(),noise=(u-.5)*19+(rnd()-.5)*7+broad;
+      const sand=u>.983?10:0;
       d[i]=clamp(base[0]+noise*.55+sand,0,255);d[i+1]=clamp(base[1]+noise*.88+sand,0,255);d[i+2]=clamp(base[2]+noise*1.2+sand,0,255);d[i+3]=255;
     }
     g.putImageData(img,0,0);
     // Short flecks aligned roughly with the groomed turf, never long painted bands.
     for(let i=0;i<58000;i++){
-      g.fillStyle=i%3?'rgba(0,7,30,.11)':'rgba(180,211,247,.065)';
+      g.fillStyle=i%3?'rgba(0,7,30,.17)':'rgba(180,211,247,.09)';
       g.fillRect(rnd()*w,rnd()*h,.65+rnd()*.9,1.2+rnd()*2.4);
     }
     // Subtle wear at the service zones, with dark edges where the turf meets the glass.
@@ -172,8 +172,14 @@ const makeTurf = hex => {
 };
 let turfColour=COURT_COLOURS[settings.court]?settings.court:'blue';
 const turf=makeTurf(COURT_COLOURS[turfColour][0]);
-const court=new THREE.Mesh(new THREE.PlaneGeometry(COURT_X*2,COURT_Z*2),new THREE.MeshStandardMaterial({map:turf,roughness:.97,toneMapped:false}));
-court.rotation.x=-Math.PI/2;court.receiveShadow=true;scene.add(court);
+// Colour grade baked in sRGB. Do not multiply the blue by the warm key or the sky
+// fill: a calibrated surface is the same on all quality tiers and orientations.
+const court=new THREE.Mesh(new THREE.PlaneGeometry(COURT_X*2,COURT_Z*2),new THREE.MeshBasicMaterial({map:turf,toneMapped:false,fog:false}));
+court.rotation.x=-Math.PI/2;scene.add(court);
+// Retain grounding and directional shadows with a single separate, neutral overlay.
+// The existing static/dynamic shadow policy still controls when the shadow map updates.
+const courtShade=new THREE.Mesh(court.geometry,new THREE.ShadowMaterial({color:0x000000,opacity:.30,depthWrite:false,toneMapped:false,fog:false}));
+courtShade.name='Court shadow overlay';courtShade.rotation.x=-Math.PI/2;courtShade.position.y=.002;courtShade.receiveShadow=true;scene.add(courtShade);
 const apronTex = canvasTex(256, 256, (g,w,h) => {
   g.fillStyle='#d6dfec';g.fillRect(0,0,w,h);const rnd=mulberry32(0x52554e4f);
   for(let i=0;i<10000;i++){g.fillStyle=rnd()<.5?'rgba(0,0,0,.10)':'rgba(255,255,255,.13)';g.fillRect(rnd()*w,rnd()*h,1,1);}
@@ -325,15 +331,17 @@ for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(
 // far-half curved LED court masts above are the only luminaires for both venues.
 // No obsolete near-camera poles, suspended lamps or blank fascia planes.
 // serve box highlight + landing ring
-const boxHL = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X, SVC_Z), new THREE.MeshBasicMaterial({ color: 0xd8f23a, transparent: true, opacity: .24, depthWrite: false }));
+const boxHL = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X, SVC_Z), new THREE.MeshBasicMaterial({ color: srgb(0xd8f23a), transparent: true, opacity: .10, depthWrite: false, toneMapped:false }));
 boxHL.rotation.x = -Math.PI / 2; boxHL.position.y = .006; boxHL.visible = false; scene.add(boxHL);
 const ring = new THREE.Mesh(new THREE.RingGeometry(.22, .3, 28), new THREE.MeshBasicMaterial({ color: 0xd8f23a, transparent: true, opacity: .8, depthWrite: false }));
 ring.rotation.x = -Math.PI / 2; ring.position.y = .008; ring.visible = false; scene.add(ring);
 
 // serve target (you place it inside the diagonal box)
 const reticle = new THREE.Group();
-reticle.add(new THREE.Mesh(new THREE.RingGeometry(.5, .64, 36), new THREE.MeshBasicMaterial({ color: 0xd8f23a, transparent: true, opacity: .95, depthWrite: false })));
-for (const r of [0, Math.PI / 2]) { const bar = new THREE.Mesh(new THREE.PlaneGeometry(1.6, .08), new THREE.MeshBasicMaterial({ color: 0xd8f23a, transparent: true, opacity: .9, depthWrite: false })); bar.rotation.z = r; reticle.add(bar); }
+// Floor footprint, independent of the screen-space pinpoint drawn after projection.
+const serveInk=new THREE.MeshBasicMaterial({color:srgb(0xd8f23a),transparent:true,opacity:.9,depthWrite:false,toneMapped:false});
+reticle.add(new THREE.Mesh(new THREE.RingGeometry(.5,.63,36),serveInk));
+for (const r of [0, Math.PI / 2]) { const bar = new THREE.Mesh(new THREE.PlaneGeometry(1.6, .06), serveInk); bar.rotation.z = r; reticle.add(bar); }
 reticle.rotation.x = -Math.PI / 2; reticle.position.y = .012; reticle.visible = false; scene.add(reticle);
 
 // ball, shadow, trail

@@ -1428,11 +1428,39 @@ const CAMC = { l: { y: 6.0, z: 23.0, fz: 0, lz: 0, fx: 0, bx: 0, fov: 25 }, lw: 
 const PCAM = { y: 0, z: 0, fz: .08, lz: 0, fx: .06, bx: .03, fov: 0 };
 function portraitCam(a) { const t = clamp((a - .466) / (.604 - .466), -.5, 1), m = (u, v) => u + (v - u) * t;
   PCAM.y = m(23.85, 22.5); PCAM.z = m(37.16, 39.97); PCAM.lz = m(-1, 1); PCAM.fov = m(36, 27); return PCAM; }
+// A service-only, fixed elevated view on landscape screens. The approved
+// rally/portrait framing remains untouched, and the court-ray uses this same camera.
+let serveViewWas=false;
+const SERVE_AIM_SCREEN=new THREE.Vector3();
+function landscapeServeView() {
+  return innerWidth>innerHeight && settings.cam==='behind' && S.mode==='match' &&
+    S.server==='Player' && ['serveWait','humanServe'].includes(S.phase);
+}
+function drawServePin() {
+  const pin=$('serveAimPin');
+  if (!pin) return;
+  const active=S.server==='Player' && ['serveWait','humanServe'].includes(S.phase) &&
+    !!S.serveAim && reticle.visible && !$('hud').hidden && !S.paused;
+  if (!active) {pin.hidden=true;return;}
+  camera.updateMatrixWorld(true);
+  const v=SERVE_AIM_SCREEN.set(S.serveAim.x,0,S.serveAim.z).project(camera);
+  if (Math.abs(v.x)>1||Math.abs(v.y)>1||v.z< -1||v.z>1) {pin.hidden=true;return;}
+  pin.hidden=false;
+  pin.style.left=((v.x+1)*50)+'%';pin.style.top=((1-v.y)*50)+'%';
+}
 function setCamera(snap) {
   let fov;
+  const serveView=landscapeServeView();
+  // Enter the stable aiming camera at the point boundary, not halfway through
+  // a touch. Exit with the normal camera damping, using the same vertical FOV.
+  if(serveView&&!serveViewWas)snap=true;
+  serveViewWas=serveView;
   if (S.phase === 'menu') {
     const t = performance.now() / 9000; camPos.set(Math.sin(t) * 13, 5.5, Math.cos(t) * 13);
     camLook.set(0, .8, 0); fov = innerHeight > innerWidth ? 66 : 48;
+  } else if (serveView) {
+    const C=innerWidth/innerHeight>1.95?CAMC.lw:CAMC.l;
+    camPos.set(0,26,31);camLook.set(0,0,.8);fov=C.fov;
   } else if (settings.cam === 'behind') {
     // Fixed long-lens broadcast camera, framed to match London Padel Club's court view (owner's choice): centred far
     // behind your baseline (6 m up, 13 m back, 25 deg lens) so the court fills the width with flat, TV-like perspective.
@@ -1595,6 +1623,7 @@ function draw(dt) {
   if (approach.visible) { const d = hc.ttc - LEAD; approach.scale.setScalar(.5 + .65 * clamp(d / .68, 0, 1)); approach.position.set(P.x, .015, P.z);
     approach.material.color.set(Math.abs(d) <= .06 ? 0xd8f23a : 0xb8d8ed); approach.material.opacity = Math.abs(d) <= .06 ? .95 : .44 + .22 * (1 - clamp(d / .68, 0, 1)); }
   setCamera(false); camera.position.lerp(camPos, 1 - Math.exp(-dt * 5)); camLookS.lerp(camLook, 1 - Math.exp(-dt * 5)); camera.lookAt(camLookS);
+  drawServePin();
   if (S.shake > 0) S.shake = Math.max(0, S.shake - dt);
 }
 // timing meter: a ring that shrinks onto your marker; press when they meet

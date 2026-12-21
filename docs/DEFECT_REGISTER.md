@@ -58,4 +58,5 @@ Status key: FIXED (in branch, tested) · OPEN · PARTIAL · UNVERIFIED
 ## v10 pre-existing debt (logged 21 Dec 2026)
 | ID | Defect | Status | Evidence |
 |---|---|---|---|
-| D10-01 | `tests/p0_regression.js` check "timers clear @30fps: perfect" fails (timer cleared after 5.033 s, effect 0.22 s). Pre-existing: fails identically on 0e2a627 (mobile-native clarity build) and on 2a5e0a0 without the v10 Step 1 changes. | OPEN · scheduled for Wave 3 | p0_regression 40/41 on 0e2a627, 2a5e0a0 and v10 Step 1 |
+| D10-01 | `tests/p0_regression.js` check "timers clear @30fps: perfect" fails (timer cleared after 5.033 s, effect 0.22 s). Pre-existing: fails identically on 0e2a627 (mobile-native clarity build) and on 2a5e0a0 without the v10 Step 1 changes. | OPEN · intermittent · scheduled for Wave 3 | p0_regression 40/41 on 0e2a627, 2a5e0a0 and v10 Step 1; passed (41/41) on v10 Step 2 9ba1ccf, same build |
+| D10-02 | `tests/formation.test.js` intermittently fails "exposed side 73/98" (Chromium headless, SwiftShader). On v10 Step 2 9ba1ccf: 1st run FAIL, 2nd and 3rd runs PASS, with src/web/app byte-identical to Step 1, so not caused by Step 2. Likely timing-dependent. | OPEN · intermittent · scheduled for Wave 3 | 3 runs on 9ba1ccf, 21 Dec 2026 |

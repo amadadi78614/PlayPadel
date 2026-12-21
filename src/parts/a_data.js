@@ -3,6 +3,12 @@
 // ------------------------------------------------------------------ constants (metres, seconds)
 const COURT_X = 5, COURT_Z = 10, NET_H = 0.9, SVC_Z = 6.95, G = 9.81, R = 0.035;
 const SIDE_GLASS_Z = 6, BACK_H = 4, BACK_GLASS_H = 3, SIDE_H = 3;
+// Four symmetric, 1.00m x 2.1m side openings, padded frames and a 4m clear run-off.
+// Outside play is enabled on the test build; ?outside=0 disables retrieval for comparison.
+const GATE_LO = .06, GATE_HI = 1.06, GATE_H = 2.1, RUNOFF_X = COURT_X + 4, BODY_RADIUS = .30;
+const OUTSIDE_PLAY = new URLSearchParams(location.search).get('outside') !== '0';
+const gateBall = (z,y) => Math.abs(z) >= GATE_LO + R && Math.abs(z) <= GATE_HI - R && y + R <= GATE_H;
+const gateBody = z => Math.abs(z) >= GATE_LO + BODY_RADIUS && Math.abs(z) <= GATE_HI - BODY_RADIUS;
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // Random streams. Gameplay (physics, AI decisions, shot errors) draws only from RNG.game, which
@@ -18,7 +24,7 @@ const other = t => (t === 'P' ? 'C' : 'P');
 const store = { get(k, d) { try { const v = localStorage.getItem('padel3d.' + k); return v == null ? d : v; } catch (e) { return d; } },
                 set(k, v) { try { localStorage.setItem('padel3d.' + k, v); } catch (e) {} } };
 const settings = { games: +store.get('games', 3), diff: store.get('diff', 'easy'), cam: store.get('cam_v2', 'behind'), sound: store.get('sound', '1') === '1',
-  side: store.get('side', 'left'), first: store.get('first', 'you'), start: 'serve', auto: store.get('auto', '0'), ring: store.get('ring', '1'),
+  side: store.get('side', 'left'), formation: store.get('formation', 'standard'), first: store.get('first', 'you'), start: 'serve', auto: (store.get('auto_reset_v9', '') ? store.get('auto', '0') : (store.set('auto', '0'), store.set('auto_reset_v9', '1'), '0')), haptics: store.get('haptics', '1'), ring: store.get('ring', '1'),
   controls: store.get('controls_v3', 'stick'), roster: store.get('roster', 'lowveld'), court: store.get('court', 'blue'), assist: store.get('assist', '1'), voice: store.get('voice', '1'), quality: store.get('quality', 'auto'), players: store.get('players', 'real'), deuce: store.get('deuce', 'adv') };
 
 // ------------------------------------------------------------------ look options

@@ -68,7 +68,7 @@ function speak(text) {
     t = t.replace(/^(\d+|AD) (\d+|AD)$/, (m, a, b) => a === b ? (a === '40' ? 'deuce' : (SAY[a] || a) + ' all') : (SAY[a] || a) + ' ' + (SAY[b] || b));
     speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.rate = 1.04; u.pitch = .95; u.volume = .9; speechSynthesis.speak(u); } catch (e) {}
 }
-function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+function buzz(p) { try { if (settings.haptics !== '0' && navigator.vibrate) navigator.vibrate(p); } catch (e) {} }   // vibration can be turned off in Settings
 
 // ------------------------------------------------------------------ three.js scene
 const stageEl = $('stage');
@@ -103,20 +103,23 @@ renderer.domElement.addEventListener('webglcontextlost', e => {          // GPU 
 }, false);
 renderer.domElement.addEventListener('webglcontextrestored', () => { document.body.classList.remove('gfx-lost'); }, false);
 const mobile = matchMedia('(pointer: coarse)').matches;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.75 : 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputEncoding = THREE.sRGBEncoding;
 stageEl.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x070d1a);
-scene.fog = new THREE.Fog(0x070d1a, 30, 70);
+scene.fog = new THREE.FogExp2(0x5a4650, 0.0042); // subtle arena depth (Gemini); ~3% at 40 m, so the court stays clear
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
 
-scene.add(new THREE.HemisphereLight(0xc8ddff, 0x111c30, 0.62));
-const sun = new THREE.DirectionalLight(0xfff5e8, 1.15);
-sun.position.set(-6, 14, 5); sun.castShadow = true;
-sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
-Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 13, bottom: -13, near: 1, far: 40 });
+// Less flat fill, stronger key: the court reads lit against a dark arena and player shadows show on the turf.
+// Golden hour to match the Lowveld painting: warm low sun from behind the far end, cool-violet sky fill.
+const hemi = new THREE.HemisphereLight(0xd9e5ff, 0x57606e, 0.82); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffe0b9, 1.3);
+// High arena floodlights instead of a low harsh sun: short shadows preserve ball/feet clarity.
+sun.position.set(-6, 14, -16); sun.castShadow = true; sun.shadow.normalBias = .018; sun.shadow.bias = -.00015;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 15, bottom: -15, near: 2, far: 50 });
 scene.add(sun);
 
 function canvasTex(w, h, draw, repeat) {
@@ -125,76 +128,209 @@ function canvasTex(w, h, draw, repeat) {
   if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1]); }
   return t;
 }
+scene.background = new THREE.Color(0x0d1b3d);
 // surroundings
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x0c1526, roughness: 1 }));
+// Surround colours are authored in sRGB and converted: r149 takes hex colours as linear, which turned the
+// dark arena floor, runoff and stands into a pale slate grey that washed out the whole picture.
+// Venue: the open Lowveld rooftop (default) or the old stadium with crowd stands (?venue=arena).
+const VENUE = (() => { try { return new URLSearchParams(location.search).get('venue') === 'arena' ? 'arena' : 'rooftop'; } catch (e) { return 'rooftop'; } })();
+const srgb = hex => new THREE.Color(hex).convertSRGBToLinear();
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: srgb(0x070b12), roughness: 1 }));
+ground.visible = false; // the painted Lowveld backdrop shows beyond the court surround and stands
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
 // court turf
-const COURT_COLOURS = { blue: ['#0846b8', 0x081c43], green: ['#086641', 0x092d20], grey: ['#465663', 0x1b2630] };
-// One texture for the whole court (not tiled): fine turf grain plus a soft light falloff - brightest in the
-// middle under the floodlights, a little darker along the glass and in the corners - so the surface reads
-// as a deep, even professional court instead of a flat sheet.
-const makeTurf = hex => canvasTex(512, 1024, (g, w, h) => {
-  g.fillStyle = hex; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 52000; i++) { g.fillStyle = Math.random() < .55 ? 'rgba(0,8,40,.13)' : 'rgba(60,120,255,.07)'; g.fillRect(Math.random() * w, Math.random() * h, 1, 2); }   // turf grain
-  const lit = g.createRadialGradient(w / 2, h / 2, w * .1, w / 2, h / 2, h * .62); lit.addColorStop(0, 'rgba(255,255,255,.07)'); lit.addColorStop(.6, 'rgba(255,255,255,0)'); lit.addColorStop(1, 'rgba(0,0,20,.22)');
-  g.fillStyle = lit; g.fillRect(0, 0, w, h);
-  for (const [x0, y0, x1, y1] of [[0, 0, 22, 0], [w, 0, w - 22, 0], [0, 0, 0, 22], [0, h, 0, h - 22]]) { const e = g.createLinearGradient(x0, y0, x1, y1); e.addColorStop(0, 'rgba(0,0,25,.28)'); e.addColorStop(1, 'rgba(0,0,25,0)'); g.fillStyle = e; g.fillRect(0, 0, w, h); }   // contact shade at the walls
+// Original high-resolution turf: multi-scale, non-striped fibre and sand grain.
+const COURT_COLOURS = { blue: ['#083681', 0x1a2433], teal: ['#0e6373', 0x16252c], midnight: ['#10254e', 0x171f2b], green: ['#0b513c', 0x18241f], grey: ['#39485b', 0x222d3a] };
+const makeTurf = hex => {
+  const t=canvasTex(1024,2048,(g,w,h)=>{
+    const base=[1,3,5].map(n=>parseInt(hex.slice(n,n+2),16)), rnd=mulberry32(0x50414445);
+    const img=g.createImageData(w,h),d=img.data;
+    // Correlated macro grain with finer irregular individual filaments, no visible repeating stripes.
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=(y*w+x)*4, broad=2.6*Math.sin(x*.028+y*.017)+1.8*Math.sin(y*.043-x*.019);
+      const u=rnd(),noise=(u-.5)*17+(rnd()-.5)*7+broad;
+      const sand=u>.977?11:0;
+      d[i]=clamp(base[0]+noise*.55+sand,0,255);d[i+1]=clamp(base[1]+noise*.88+sand,0,255);d[i+2]=clamp(base[2]+noise*1.2+sand,0,255);d[i+3]=255;
+    }
+    g.putImageData(img,0,0);
+    // Short flecks aligned roughly with the groomed turf, never long painted bands.
+    for(let i=0;i<58000;i++){
+      g.fillStyle=i%3?'rgba(0,7,30,.16)':'rgba(180,211,247,.09)';
+      g.fillRect(rnd()*w,rnd()*h,.65+rnd()*.9,1.2+rnd()*2.4);
+    }
+    // Subtle wear at the service zones, with dark edges where the turf meets the glass.
+    for(const z of [.18,.42,.58,.82]) for(const x of [.25,.75]){
+      const q=g.createRadialGradient(w*x,h*z,0,w*x,h*z,w*.18);q.addColorStop(0,'rgba(174,195,216,.038)');q.addColorStop(1,'rgba(174,195,216,0)');g.fillStyle=q;g.fillRect(0,0,w,h);
+    }
+    for(const [x0,y0,x1,y1] of [[0,0,48,0],[w,0,w-48,0],[0,0,0,48],[0,h,0,h-48]]){
+      const q=g.createLinearGradient(x0,y0,x1,y1);q.addColorStop(0,'rgba(0,8,26,.24)');q.addColorStop(1,'rgba(0,8,26,0)');g.fillStyle=q;g.fillRect(0,0,w,h);
+    }
+  });
+  t.anisotropy=Math.min(16,renderer.capabilities?.getMaxAnisotropy?.()||8);
+  t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;
+  return t;
+};
+let turfColour=COURT_COLOURS[settings.court]?settings.court:'blue';
+const turf=makeTurf(COURT_COLOURS[turfColour][0]);
+const court=new THREE.Mesh(new THREE.PlaneGeometry(COURT_X*2,COURT_Z*2),new THREE.MeshStandardMaterial({map:turf,roughness:.97,toneMapped:false}));
+court.rotation.x=-Math.PI/2;court.receiveShadow=true;scene.add(court);
+const apronTex = canvasTex(256, 256, (g,w,h) => {
+  g.fillStyle='#d6dfec';g.fillRect(0,0,w,h);const rnd=mulberry32(0x52554e4f);
+  for(let i=0;i<10000;i++){g.fillStyle=rnd()<.5?'rgba(0,0,0,.10)':'rgba(255,255,255,.13)';g.fillRect(rnd()*w,rnd()*h,1,1);}
+  // Reinforced dark surround of the actual turf, baked into the runoff texture.
+  const x=w*(.5-COURT_X/(RUNOFF_X*2)),z=h*(.5-COURT_Z/(COURT_Z*2+3));
+  g.strokeStyle='rgba(15,25,42,.45)';g.lineWidth=2;g.strokeRect(x-2,z-2,w-2*x+4,h-2*z+4);
 });
-const turf = makeTurf((COURT_COLOURS[settings.court] || COURT_COLOURS.blue)[0]);
-const court = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X * 2, COURT_Z * 2), new THREE.MeshStandardMaterial({ map: turf, roughness: .95 }));
-court.rotation.x = -Math.PI / 2; court.receiveShadow = true; scene.add(court);
-const apron = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X * 2 + 3, COURT_Z * 2 + 3), new THREE.MeshStandardMaterial({ color: 0x173f86, roughness: 1 }));
+const apron = new THREE.Mesh(new THREE.PlaneGeometry(RUNOFF_X * 2, COURT_Z * 2 + 3), new THREE.MeshStandardMaterial({ color: 0x172333, map: apronTex, roughness: .95 }));
 apron.rotation.x = -Math.PI / 2; apron.position.y = -0.005; apron.receiveShadow = true; scene.add(apron);
-function setCourtColour(name) { const c = COURT_COLOURS[name] || COURT_COLOURS.blue; const old = court.material.map;
-  court.material.map = makeTurf(c[0]); court.material.needsUpdate = true; if (old) old.dispose(); apron.material.color.setHex(c[1]); }
+function setCourtColour(name) { name=COURT_COLOURS[name]?name:'blue'; const c=COURT_COLOURS[name];
+  if(name!==turfColour){const old=court.material.map;court.material.map=makeTurf(c[0]);court.material.needsUpdate=true;turfColour=name;if(old)old.dispose();}
+  apron.material.color.copy(srgb(c[1])); }
 setCourtColour(settings.court);
-const lineMat = new THREE.MeshBasicMaterial({ color: 0xf3f6fb, toneMapped: false });
-function line(w, d, x, z) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), lineMat); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.004, z); scene.add(m); }
-line(COURT_X * 2, 0.05, 0, SVC_Z); line(COURT_X * 2, 0.05, 0, -SVC_Z); line(0.05, SVC_Z * 2, 0, 0);
-line(0.05, 0.2, 0, COURT_Z - 0.1); line(0.05, 0.2, 0, -COURT_Z + 0.1);
+const lineMat = new THREE.MeshBasicMaterial({color:srgb(0xf7f9fd),toneMapped:false});
+// Exact FIP court markings: 5 cm wide service lines at ±6.95 m, and
+// centre line protruding 20 cm past each service line, NOT ticks at the back walls.
+const LINE_W=.05, LINE_EXT=.20;
+const courtMarkings=[];
+function line(w,d,x,z){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),lineMat);m.rotation.x=-Math.PI/2;
+  m.position.set(x,.008,z);m.name='Court marking';courtMarkings.push({w,d,x,z});scene.add(m);}
+line(COURT_X*2,LINE_W,0,SVC_Z);line(COURT_X*2,LINE_W,0,-SVC_Z);
+line(LINE_W,2*(SVC_Z+LINE_W/2+LINE_EXT),0,0);
 
 // walls: glass + mesh
-const glassMat = new THREE.MeshStandardMaterial({ color: 0xa8d8ff, transparent: true, opacity: 0.13, roughness: .05, metalness: .1, side: THREE.DoubleSide, depthWrite: false });
-const meshTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(30,40,55,.85)'; g.lineWidth = 3;
-  g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.moveTo(w, 0); g.lineTo(0, h); g.stroke(); }, [1, 1]);
-function meshMaterial(rx, ry) { const t = meshTex.clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
+// A single transparent pass per panel; the faint reflections and panel seams
+// live in a baked texture, not extra obstructing geometry or a reflection pass.
+const glassTex = canvasTex(128,256,(g,w,h)=>{
+  const t=g.createLinearGradient(0,0,w,h);t.addColorStop(0,'rgba(194,228,255,.58)');t.addColorStop(.42,'rgba(165,213,240,.16)');t.addColorStop(.8,'rgba(160,205,240,.23)');t.addColorStop(1,'rgba(208,232,255,.4)');
+  g.fillStyle=t;g.fillRect(0,0,w,h);
+  g.fillStyle='rgba(217,240,255,.82)';g.fillRect(0,0,1,h);g.fillRect(w-1,0,1,h);g.fillRect(0,0,w,2);
+  g.fillStyle='rgba(215,239,255,.40)';g.fillRect(8,0,2,h);
+},[4,1]);
+const glassMat = new THREE.MeshStandardMaterial({ color: 0xc7eaff, map:glassTex, transparent: true, opacity: .23, roughness: .12, metalness: .06, side: THREE.DoubleSide, depthWrite: false });
+glassMat.forceSinglePass=true;
+// Fresnel sheen: glass brightens and becomes more opaque at grazing angles, so the walls read as real glass panes.
+const glassFresnel = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>',
+  'float frn = pow(1.0 - abs(dot(normalize(-vViewPosition), normalize(normal))), 3.0); gl_FragColor.rgb += vec3(.75, .85, .95) * frn * .19; gl_FragColor.a = min(1.0, gl_FragColor.a + frn * .19);\n#include <dithering_fragment>'); };
+glassMat.onBeforeCompile = glassFresnel; glassMat.customProgramCacheKey = () => 'glass-fresnel';
+const sideGlassTex=glassTex.clone();sideGlassTex.repeat.set(2,1);sideGlassTex.needsUpdate=true;
+const sideGlassMat=glassMat.clone();sideGlassMat.map=sideGlassTex;sideGlassMat.forceSinglePass=true;sideGlassMat.onBeforeCompile=glassFresnel;sideGlassMat.customProgramCacheKey=()=>'glass-fresnel';
+// Welded square wire mesh (50 x 50 mm look), as on real padel fences.
+const meshTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(26,33,41,.77)'; g.lineWidth = 4;
+  g.strokeRect(0, 0, w, h); }, [1, 1]);
+function meshMaterial(rx, ry) { const t = meshTex.clone(); t.needsUpdate = true; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx*6, ry*6);
   return new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false }); }
-const frameMat = new THREE.MeshStandardMaterial({ color: 0x1b2333, roughness: .6, metalness: .5 });
+const frameMat = new THREE.MeshStandardMaterial({ color: srgb(0x303b45), roughness: .50, metalness: .18 }); // black powder-coated steel
 function panel(w, h, mat, x, y, z, ry) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m; }
 function post(x, z, h) { const p = new THREE.Mesh(new THREE.BoxGeometry(.08, h, .08), frameMat); p.position.set(x, h / 2, z); p.castShadow = true; scene.add(p); }
+// The back glass at your end sits between the follow camera and the court: a near-clear pane (no reflection
+// map, faint edges) so it does not lay a milky veil and bright seam lines over the whole court.
+const nearGlassTex = canvasTex(128, 256, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = 'rgba(210,235,255,.5)'; g.fillRect(0, 0, w, 3); }, [4, 1]);
+const nearGlassMat = new THREE.MeshStandardMaterial({ color: 0xc7eaff, map: nearGlassTex, transparent: true, opacity: .1, roughness: .1, metalness: 0, side: THREE.DoubleSide, depthWrite: false });
+nearGlassMat.forceSinglePass = true;
 for (const s of [-1, 1]) {
-  panel(COURT_X * 2, BACK_GLASS_H, glassMat, 0, BACK_GLASS_H / 2, s * COURT_Z, 0);               // back glass
-  if (s < 0) panel(COURT_X * 2, BACK_H - BACK_GLASS_H, meshMaterial(25, 2.5), 0, BACK_GLASS_H + .5, s * COURT_Z, 0); // camera side left open for the view
+  panel(COURT_X * 2, BACK_GLASS_H, s > 0 ? nearGlassMat : glassMat, 0, BACK_GLASS_H / 2, s * COURT_Z, 0);               // back glass
+  if (s < 0) panel(COURT_X * 2, BACK_H - BACK_GLASS_H, meshMaterial(30, 3), 0, BACK_GLASS_H + .5, s * COURT_Z, 0); // camera side left open for the view
   for (const sx of [-1, 1]) {
-    panel(COURT_Z - SIDE_GLASS_Z, SIDE_H, glassMat, sx * COURT_X, SIDE_H / 2, s * (SIDE_GLASS_Z + COURT_Z) / 2, Math.PI / 2);
-    for (let k = 0; k <= 4; k++) if (s < 0 || k < 3) post(sx * COURT_X, s * (SIDE_GLASS_Z + k), SIDE_H + (k === 4 ? 1 : 0));
+    // FIP stepped side wall: 2 m of 3 m-high glass at the back wall, then 2 m of 2 m-high glass, with mesh above each
+    // (to 4 m and 3 m), then 3 m mesh to the net. No gaps: the mesh sits directly on the glass.
+    panel(2, SIDE_H, sideGlassMat, sx * COURT_X, SIDE_H / 2, s * (COURT_Z - 1), Math.PI / 2);
+    panel(2, 2, sideGlassMat, sx * COURT_X, 1, s * (COURT_Z - 3), Math.PI / 2);
+    panel(2, 1, meshMaterial(6, 3), sx * COURT_X, 2.5, s * (COURT_Z - 3), Math.PI / 2);
+    // corner panel: 1 m of mesh above the glass, stepping the wall from 4 m down to 3 m (FIP layout)
+    panel(2, 1, meshMaterial(6, 3), sx * COURT_X, SIDE_H + .5, s * (COURT_Z - 1), Math.PI / 2);
   }
-  if (s < 0) for (let k = -2; k <= 2; k++) post(k * 2.5, s * COURT_Z, BACK_H);
 }
-for (const sx of [-1, 1]) panel(SIDE_GLASS_Z * 2, SIDE_H, meshMaterial(30, 7.5), sx * COURT_X, SIDE_H / 2, 0, Math.PI / 2);
+// Steel structure as on a real court: square columns every 2 m with base plates, rails along the glass and mesh
+// tops and a bottom beam (FIP variant 1 layout, as in the owner's reference photos).
+{ const accent = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x2c3036).convertSRGBToLinear(), roughness: .4, metalness: .6 });   // anthracite powder-coat (orange read as a toy gantry)
+  const col = (x, z, h, mat, w) => { const c = new THREE.Mesh(new THREE.BoxGeometry(w || .1, h, w || .1), mat || frameMat); c.position.set(x, h / 2, z); c.castShadow = true; scene.add(c);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(.24, .02, .24), frameMat); plate.position.set(x, .01, z); scene.add(plate); };
+  for (const sx of [-1, 1]) for (let z = -8; z <= 8; z += 2) { if (Math.abs(z) < 1) continue; col(sx * COURT_X, z, Math.abs(z) === 8 ? BACK_H : SIDE_H); }
+  for (let x = -3; x <= 3; x += 2) col(x, -COURT_Z, BACK_H);
+  // corner columns run to the top of the 4 m corner (back glass + mesh); there is no frame above the walls on a real court
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) col(sx * COURT_X, sz * COURT_Z, BACK_H, frameMat, .12);
+  // Court lighting as on the reference panoramic courts: four curved light posts standing just outside the side
+  // fences, arms bending in over the wall, each carrying two LED floodlights aimed down at the court. Each light
+  // throws a soft warm pool on the turf (additive decal, no extra real-time lights, so phones stay fast).
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff5e2, toneMapped: false });
+  const poolTex = canvasTex(128, 128, (g, w, h) => { const q = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); q.addColorStop(0, 'rgba(255,236,200,.55)'); q.addColorStop(.55, 'rgba(255,226,180,.18)'); q.addColorStop(1, 'rgba(255,220,170,0)'); g.fillStyle = q; g.fillRect(0, 0, w, h); });
+  const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: .7 });
+  const haloTex = canvasTex(64, 64, (g, w, h) => { const q = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); q.addColorStop(0, 'rgba(255,248,225,1)'); q.addColorStop(.3, 'rgba(255,236,190,.45)'); q.addColorStop(1, 'rgba(255,230,180,0)'); g.fillStyle = q; g.fillRect(0, 0, w, h); });
+  for (const sx of [-1, 1]) for (const z of [-8, -1.5]) {   // far half only: posts on the near half would cut across your view
+    const bx = sx * (COURT_X + .25), curve = new THREE.CatmullRomCurve3([new THREE.Vector3(bx, 0, z), new THREE.Vector3(bx, 5.2, z), new THREE.Vector3(bx - sx * .15, 6.25, z), new THREE.Vector3(bx - sx * .85, 6.7, z), new THREE.Vector3(bx - sx * 1.5, 6.6, z)]);
+    const pole = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, .065, 8), frameMat); scene.add(pole);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(.26, .03, .26), frameMat); plate.position.set(bx, .015, z); scene.add(plate);
+    for (const dz of [-.36, .36]) { const hx = bx - sx * 1.55, hz = z + dz;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(.5, .07, .32), frameMat); body.position.set(hx, 6.56, hz); body.rotation.z = sx * .35; scene.add(body);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(.44, .27), lampMat); face.rotation.x = Math.PI / 2; face.rotation.y = sx * .35; face.position.set(hx + sx * .01, 6.52, hz); scene.add(face);
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .8, toneMapped: false }));
+      halo.position.set(hx, 6.45, hz); halo.scale.set(1.1, 1.1, 1); scene.add(halo); }
+    void poolMat; }   // light pools on the turf removed: they flickered on phones
+  const base = (len, x, z, ry) => { const m = new THREE.Mesh(new THREE.BoxGeometry(len, .06, .08), frameMat); m.position.set(x, .03, z); m.rotation.y = ry; scene.add(m); };
+  base(COURT_X * 2, 0, -COURT_Z, 0); for (const sx of [-1, 1]) base(COURT_Z * 2, sx * COURT_X, 0, Math.PI / 2);
+  // navy kick band with the club name along the outside foot of the court, as on pro courts
+  const band = canvasTex(1024, 64, (g, w, h) => { g.fillStyle = '#0b1526'; g.fillRect(0, 0, w, h); g.textBaseline = 'middle'; g.font = '800 40px "Saira Condensed", Arial Narrow, sans-serif';
+    for (let x = 30; x < w; x += 340) { g.fillStyle = '#d8f23a'; g.fillText('NOMZ', x, h / 2 + 2); g.fillStyle = '#ffffff'; g.fillText('PLAYPADEL', x + g.measureText('NOMZ ').width, h / 2 + 2); } }, [1, 1]);
+  band.wrapS = THREE.RepeatWrapping;
+  const bandAt = (len, x, z, ry) => { const t = band.clone(); t.needsUpdate = true; t.repeat.set(len / 6, 1); const m = new THREE.Mesh(new THREE.PlaneGeometry(len, .22), new THREE.MeshBasicMaterial({ map: t, toneMapped: false }));
+    m.position.set(x, .11, z); m.rotation.y = ry; scene.add(m); };
+  for (const sx of [-1, 1]) bandAt(COURT_Z * 2, sx * (COURT_X + .1), 0, sx * Math.PI / 2);
+  bandAt(COURT_X * 2, 0, -(COURT_Z + .1), Math.PI); }
+// Black steel rails along the top of the glass so every pane reads as a framed panel (not on your back glass,
+// which would draw a bar across the bottom of the picture).
+{ const rail = (len, y, x, z, ry) => { const m = new THREE.Mesh(new THREE.BoxGeometry(len, .07, .07), frameMat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; scene.add(m); };
+  rail(COURT_X * 2, BACK_GLASS_H, 0, -COURT_Z, 0); rail(COURT_X * 2, BACK_H, 0, -COURT_Z, 0);
+  for (const sx of [-1, 1]) for (const s of [-1, 1]) rail(2, BACK_H, sx * COURT_X, s * (COURT_Z - 1), Math.PI / 2);
+  for (const sx of [-1, 1]) for (const s of [-1, 1]) { rail(2, SIDE_H, sx * COURT_X, s * (COURT_Z - 1), Math.PI / 2); rail(2, 2, sx * COURT_X, s * (COURT_Z - 3), Math.PI / 2);
+    rail(2, SIDE_H, sx * COURT_X, s * (COURT_Z - 3), Math.PI / 2); rail(SIDE_GLASS_Z - GATE_HI, SIDE_H, sx * COURT_X, s * (SIDE_GLASS_Z + GATE_HI) / 2, Math.PI / 2); } }
+// The fence is physically split around the access openings; no transparent mesh in the doorway.
+const gatePad = frameMat;   // gate frames in the same black steel as the posts
+function gateFrame(x,z,w,h,y) { const m = new THREE.Mesh(new THREE.BoxGeometry(.12,h,w),gatePad); m.position.set(x,y,z); m.castShadow = true; scene.add(m); }
+for (const sx of [-1,1]) {
+  for (const s of [-1,1]) {
+    const width = SIDE_GLASS_Z-GATE_HI;
+    const fence = panel(width,SIDE_H,meshMaterial(width*3,9),sx*COURT_X,SIDE_H/2,s*(SIDE_GLASS_Z+GATE_HI)/2,Math.PI/2);
+    fence.name = 'entrance-side-fence';
+    gateFrame(sx*COURT_X,s*(GATE_HI+.06),.12,GATE_H+.12,(GATE_H+.12)/2);
+    // Opening above is fenced; 2.1m of actual clear headroom below.
+    panel(GATE_HI-GATE_LO,SIDE_H-GATE_H,meshMaterial(3,2.7),sx*COURT_X,(SIDE_H+GATE_H)/2,s*(GATE_LO+GATE_HI)/2,Math.PI/2).name='entrance-header-mesh';
+    gateFrame(sx*COURT_X,s*(GATE_LO+GATE_HI)/2,GATE_HI-GATE_LO,.12,GATE_H+.06);
+  }
+  gateFrame(sx*COURT_X,0,GATE_LO*2,SIDE_H,SIDE_H/2);
+}
 // back-glass branding
 for (const s of [-1, 1]) {
-  const t = canvasTex(512, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = '800 64px "Saira Condensed", Arial Narrow, sans-serif';
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,255,255,.22)'; g.fillText('PLAYPADEL', w / 2, h / 2 + 4); });
-  const m = panel(5, 1.25, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }), 0, 1.7, s * (COURT_Z + .01), s > 0 ? Math.PI : 0);
+  const t = canvasTex(1024, 256, (g, w, h) => { g.clearRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '800 54px "Saira Condensed", Arial Narrow, sans-serif'; g.fillStyle = 'rgba(216,242,58,.95)'; g.fillText('N O M Z', w / 2, h * .26);
+    g.font = '800 120px "Saira Condensed", Arial Narrow, sans-serif'; g.fillStyle = 'rgba(255,255,255,.9)'; g.fillText('PLAYPADEL', w / 2, h * .66); });
+  if (s > 0) continue;   // your own back glass stays clear
+  const m = panel(1.86, .47, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false }), 0, 1.9, s * (COURT_Z + .01), s > 0 ? Math.PI : 0);
 }
 // net
-const netTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(15,18,24,.9)'; g.lineWidth = 2; g.strokeRect(0, 0, w, h); }, [40, 4]);
+// Tournament net: fine black knotted mesh with a faint dark body, white headband, black side posts.
+const netTex = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = 'rgba(6,8,12,.16)'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(8,10,14,.96)'; g.lineWidth = 3; g.strokeRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,1)'; for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) g.fillRect(x - 3, y - 3, 6, 6); }, [190, 16]);
+netTex.anisotropy = 8;
 const net = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X * 2, NET_H - .06), new THREE.MeshBasicMaterial({ map: netTex, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
 net.position.set(0, (NET_H - .06) / 2, 0); scene.add(net);
-const tape = new THREE.Mesh(new THREE.BoxGeometry(COURT_X * 2, .06, .03), lineMat); tape.position.set(0, NET_H - .03, 0); scene.add(tape);
-for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, 1.0, 10), frameMat); p.position.set(sx * (COURT_X + .05), .5, 0); scene.add(p); }
+const tape = new THREE.Mesh(new THREE.BoxGeometry(COURT_X * 2, .075, .035), lineMat); tape.position.set(0, NET_H - .035, 0); scene.add(tape);
+{ const bt = canvasTex(512, 96, (g, w, h) => { g.fillStyle = '#0b1424'; g.fillRect(0, 0, w, h); g.fillStyle = '#d8f23a'; g.fillRect(0, 0, w, 5); g.fillRect(0, h - 5, w, 5);
+    g.textBaseline = 'middle'; g.font = '800 50px "Saira Condensed", Arial Narrow, sans-serif'; const a = g.measureText('NOMZ ').width, b = g.measureText('PLAYPADEL').width, k = Math.min(1, (w * .86) / (a + b));
+    g.save(); g.translate(w / 2, h / 2 + 2); g.scale(k, 1); g.textAlign = 'left'; g.fillStyle = '#d8f23a'; g.fillText('NOMZ ', -(a + b) / 2, 0); g.fillStyle = '#ffffff'; g.fillText('PLAYPADEL', -(a + b) / 2 + a, 0); g.restore(); });
+  for (const f of [1, -1]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(2.2, .36), new THREE.MeshBasicMaterial({ map: bt, toneMapped: false }));
+    b.position.set(0, NET_H - .26, f * .012); b.rotation.y = f > 0 ? 0 : Math.PI; scene.add(b); } }
+const netCable = new THREE.Mesh(new THREE.BoxGeometry(COURT_X * 2, .02, .02), frameMat); netCable.position.set(0, .03, 0); scene.add(netCable);
+for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, NET_H + .06, 14), frameMat); p.position.set(sx * (COURT_X + .06), (NET_H + .06) / 2, 0); p.castShadow = true; scene.add(p); }
 // floodlights + stands
-for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+if (VENUE === 'arena') for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(.08, .1, 8, 8), frameMat); pole.position.set(sx * 7.5, 4, sz * 11.5); scene.add(pole);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(1.2, .5, .25), new THREE.MeshBasicMaterial({ color: 0xfff6d6 })); head.position.set(sx * 7.2, 8, sz * 11.3); head.lookAt(0, 0, 0); scene.add(head);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(1.2, .5, .25), new THREE.MeshBasicMaterial({ color: 0xfff4d8, toneMapped: false })); head.position.set(sx * 7.2, 8, sz * 11.3); head.lookAt(0, 0, 0); scene.add(head);
 }
-const crowdTex = canvasTex(512, 128, (g, w, h) => { g.fillStyle = '#0d1729'; g.fillRect(0, 0, w, h);
-  const cols = ['#ff8a3d', '#e5484d', '#2a9d8f', '#ffd166', '#8ecae6', '#c9d3e6'];
-  for (let r = 0; r < 6; r++) for (let i = 0; i < 46; i++) { g.fillStyle = cols[(i * 7 + r * 3) % cols.length]; g.globalAlpha = .55;
-    g.beginPath(); g.arc(6 + i * 11 + (r % 2) * 5, 12 + r * 20, 4.2, 0, 7); g.fill(); } }, [3, 1]);
-for (const sx of [-1, 1]) { const st = new THREE.Mesh(new THREE.PlaneGeometry(26, 4), new THREE.MeshBasicMaterial({ map: crowdTex }));
-  st.position.set(sx * 9.5, 2.2, 0); st.rotation.y = -sx * Math.PI / 2; st.rotation.x = 0; scene.add(st); }
+// Dark stadium fascia behind the instanced audience. Do not render a second
+// brightly coloured, painted crowd behind the actual fan sprites.
+const standBack = new THREE.MeshBasicMaterial({ color: 0x0b1321 });
+if (VENUE === 'arena') for (const sx of [-1, 1]) { const st = new THREE.Mesh(new THREE.PlaneGeometry(26, 4), standBack);
+  st.position.set(sx * 12.1, 2.2, 0); st.rotation.y = -sx * Math.PI / 2; scene.add(st); }
 
 // serve box highlight + landing ring
 const boxHL = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X, SVC_Z), new THREE.MeshBasicMaterial({ color: 0xd8f23a, transparent: true, opacity: .24, depthWrite: false }));
@@ -211,7 +347,8 @@ reticle.rotation.x = -Math.PI / 2; reticle.position.y = .012; reticle.visible = 
 // ball, shadow, trail
 const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.11, 18, 14), new THREE.MeshStandardMaterial({ color: 0xd8f23a, emissive: 0x5a6b00, roughness: .5 }));
 ballMesh.castShadow = true; scene.add(ballMesh);
-const blob = new THREE.Mesh(new THREE.CircleGeometry(.11, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .45, depthWrite: false }));
+const ballShadowTex=canvasTex(64,64,(g,w,h)=>{const r=g.createRadialGradient(w/2,h/2,1,w/2,h/2,w/2);r.addColorStop(0,'rgba(0,0,0,.9)');r.addColorStop(.46,'rgba(0,0,0,.5)');r.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=r;g.fillRect(0,0,w,h);});
+const blob = new THREE.Mesh(new THREE.CircleGeometry(.15, 20), new THREE.MeshBasicMaterial({ map:ballShadowTex, color: 0xffffff, transparent: true, opacity: .45, depthWrite: false }));
 blob.rotation.x = -Math.PI / 2; scene.add(blob);
 // ball ribbon: one continuous tapering strip behind the ball (a single draw call, no per-frame garbage).
 // The last RIB_N ball positions live in a ring buffer; each frame the strip is rebuilt facing the camera.
@@ -237,7 +374,7 @@ function trailDraw(cam, hot) {      // hot: 0 normal, 1 power shot (orange)
     let sx = dy * vz - dz * vy, sy = dz * vx - dx * vz, sz = dx * vy - dy * vx; const L = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1;
     const f = i < n ? 1 - (RIB.clock - RIB.age[j]) / RIB_LIFE : 0, w = .085 * Math.pow(f, .7); sx *= w / L; sy *= w / L; sz *= w / L;
     const o = i * 6; pos[o] = x + sx; pos[o + 1] = y + sy; pos[o + 2] = z + sz; pos[o + 3] = x - sx; pos[o + 4] = y - sy; pos[o + 5] = z - sz;
-    const a = .75 * f * f, c = i * 8; col[c] = cr; col[c + 1] = cg; col[c + 2] = cb; col[c + 3] = a; col[c + 4] = cr; col[c + 5] = cg; col[c + 6] = cb; col[c + 7] = a; }
+    const a = .83 * f * f, c = i * 8, hotHead = f*f*f*.36; col[c] = cr+(1-cr)*hotHead; col[c + 1] = cg+(1-cg)*hotHead; col[c + 2] = cb+(1-cb)*hotHead; col[c + 3] = a; col[c + 4] = col[c]; col[c + 5] = col[c + 1]; col[c + 6] = col[c + 2]; col[c + 7] = a; }
   ribbon.geometry.attributes.position.needsUpdate = true; ribbon.geometry.attributes.color.needsUpdate = true;
 }
 const trailPts = { set length(v) { trailReset(); } };   // old call sites reset the trail with trailPts.length = 0

@@ -9,7 +9,7 @@ const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Cap
 const LIVE_HOST = /(^|\.)lowveldpadel\.co\.za$/i.test(location.hostname) || PLATFORM !== 'web';
 const TEST_BUILD = !EMBEDDED && !LIVE_HOST;
 if (TEST_BUILD) addEventListener('DOMContentLoaded', () => { const b = document.createElement('div'); b.textContent = 'TEST BUILD · scores stay on this device';
-  b.style.cssText = 'position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:9999;font:600 10px system-ui,sans-serif;letter-spacing:.06em;color:#0a1120;background:#ffd166;padding:2px 8px;border-radius:9px;opacity:.85;pointer-events:none'; document.body.appendChild(b); });
+  b.style.cssText = 'position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:9999;font:600 9px system-ui,sans-serif;letter-spacing:.06em;color:#0a1120;background:#ffd166;padding:1px 6px;border-radius:8px;opacity:.6;pointer-events:none;transition:opacity 1s'; document.body.appendChild(b); setTimeout(() => b.style.opacity = '.22', 6000); });
 const online = { on: !EMBEDDED && LIVE_HOST, id: null, secret: null, code: null, sig: '', saveSig: '', busy: false };
 const COUNTRIES = [['', 'Not set'], ['ZA', 'South Africa'], ['ES', 'Spain'], ['AR', 'Argentina'], ['IT', 'Italy'], ['SE', 'Sweden'], ['GB', 'United Kingdom'], ['PT', 'Portugal'], ['FR', 'France'],
   ['MX', 'Mexico'], ['AE', 'UAE'], ['SA', 'Saudi Arabia'], ['QA', 'Qatar'], ['KW', 'Kuwait'], ['EG', 'Egypt'], ['NL', 'Netherlands'], ['BE', 'Belgium'], ['DE', 'Germany'], ['FI', 'Finland'],
@@ -88,6 +88,28 @@ $('fbSend').addEventListener('click', async () => {
     $('fbMsg').textContent = 'Thanks! Your feedback was sent.'; $('fbText').value = ''; fbRating = 0; renderStars(); }
   catch (e) { $('fbMsg').textContent = 'Could not send. Check your internet connection and try again.'; }
   $('fbSend').disabled = false;
+});
+// Star rating after every game. Kept on this device; on the live site it also goes to the developer with the
+// feedback (rating + a one-line game summary). On a test build nothing is sent: "Share my ratings" lets the
+// player pass them on themselves (WhatsApp, SMS...) when they choose to.
+let rateDone = false;
+function rateList() { try { return JSON.parse(store.get('ratings', '[]')) || []; } catch (e) { return []; } }
+function resetRate() { rateDone = false; $('resRateLbl').textContent = 'Rate this game'; $('resStars').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false')); $('resShare').hidden = online.on || !rateList().length; }
+$('resStars').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return; const v = +b.dataset.v;
+  $('resStars').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.v <= v)));
+  const game = [$('resEyebrow').textContent, $('resTitle').textContent, $('resSub').textContent].filter(Boolean).join(' · ').slice(0, 300);
+  const list = rateList(), entry = { at: (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'))(new Date()), stars: v, game, ver: APP_VERSION };
+  if (rateDone) list.pop(); list.push(entry); while (list.length > 60) list.shift(); store.set('ratings', JSON.stringify(list));
+  $('resRateLbl').textContent = 'Thanks! ' + '★'.repeat(v); $('resShare').hidden = online.on;
+  if (online.on && online.id && !rateDone) { try { await sb('/rest/v1/rpc/game_feedback_send', { p_id: online.id, p_secret: online.secret, p_rating: v, p_message: 'Post-game rating · ' + game, p_platform: PLATFORM, p_version: APP_VERSION, p_device: (navigator.userAgent || '').slice(0, 200) }); } catch (err) {} }
+  rateDone = true;
+});
+$('resShare').addEventListener('click', async () => {
+  const list = rateList(), avg = list.reduce((a, r) => a + r.stars, 0) / Math.max(1, list.length);
+  const text = 'PlayPadel test ratings (' + list.length + ' games, average ' + avg.toFixed(1) + '/5)\n' + list.slice(-15).map(r => r.at + ' ' + '★'.repeat(r.stars) + ' ' + r.game).join('\n');
+  try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { return; }
+  open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
 });
 function renderOnlineBits() {
   document.querySelectorAll('.online-only').forEach(el => { el.hidden = !online.on; });

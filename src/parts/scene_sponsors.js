@@ -12,7 +12,25 @@ const sponsorBoards = new THREE.Group(); scene.add(sponsorBoards);
     const back = new THREE.Mesh(new THREE.PlaneGeometry(w + .08, h + .08), frame); back.position.z = -.002; g.add(back);
     g.add(new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex[i % tex.length], toneMapped: false })));
     g.position.set(x, y, z); g.rotation.y = ry; sponsorBoards.add(g); };
-  // back walls: three boards across the bottom of the glass at each end
-  [-3.2, 0, 3.2].forEach((x, i) => { board(i, 2.6, x, .62, -COURT_Z + .04, 0); board(i + 1, 2.6, x, .62, COURT_Z - .04, Math.PI); });
-  // side glass: one board on each side panel, facing the court
-  for (const sz of [-1, 1]) for (const sx of [-1, 1]) board((sz + 1) / 2 + (sx + 1), 2.2, sx * (COURT_X - .04), .55, sz * 7.2, -sx * Math.PI / 2); }
+  // Back walls carry the PLAYPADEL wordmark now; sponsors move to the side glass: one branded navy panel across the
+  // bottom of each side glass section (the corner panes), facing the court, as on pro courts.
+  const panelFor = i => { const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const g = c.getContext('2d'), t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+    const paint = img => { g.fillStyle = '#0b1526'; g.fillRect(0, 0, 1024, 256); g.fillStyle = '#d8f23a'; g.fillRect(0, 0, 1024, 6);
+      if (img) { const sc = Math.min(860 / img.width, 170 / img.height), w = img.width * sc, h = img.height * sc; g.drawImage(img, (1024 - w) / 2, (256 - h) / 2 + 3, w, h); }
+      else { g.fillStyle = '#fff'; g.font = '800 90px "Saira Condensed", Arial Narrow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(SPONSORS[i % SPONSORS.length].name.toUpperCase(), 512, 132); }
+      t.needsUpdate = true; };
+    paint(null); if (typeof Image !== 'undefined') { const im = new Image(); im.onload = () => paint(im); im.src = SPONSORS[i % SPONSORS.length].logo; } return t; };
+  // Corner side panels as on the London Padel Club court: solid navy wall panels, 1.9 m tall across each 4 m corner
+  // section, with the club wordmark big at your end and the sponsors at the far end. Glass and mesh continue above.
+  const brand = (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d');
+    const bg = g.createLinearGradient(0, 0, 0, 512); bg.addColorStop(0, '#13213a'); bg.addColorStop(1, '#0a1322'); g.fillStyle = bg; g.fillRect(0, 0, 1024, 512);
+    g.fillStyle = '#d8f23a'; g.fillRect(0, 0, 1024, 8); g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '800 96px "Saira Condensed", Arial Narrow, sans-serif'; g.fillStyle = '#d8f23a'; g.fillText('N O M Z', 512, 170);
+    g.font = '800 190px "Saira Condensed", Arial Narrow, sans-serif'; g.fillStyle = '#ffffff'; g.fillText('PLAYPADEL', 512, 330);
+    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return t; })();
+  let k = 0;
+  for (const sz of [-1, 1]) for (const sx of [-1, 1]) { const len = COURT_Z - SIDE_GLASS_Z - .1, hgt = 1.9, g = new THREE.Group();
+    const map = sz > 0 ? brand : panelFor(k++);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(len, hgt), new THREE.MeshStandardMaterial({ map, roughness: .55, metalness: .1, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: .35 }));
+    m.receiveShadow = true; g.add(m); g.position.set(sx * (COURT_X - .07), hgt / 2 + .05, sz * (SIDE_GLASS_Z + COURT_Z) / 2); g.rotation.y = -sx * Math.PI / 2; sponsorBoards.add(g); }
+  void tex; void board; }

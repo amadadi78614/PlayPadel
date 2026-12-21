@@ -86,6 +86,7 @@ function gainXp(xp) { addWeekXp(xp); career.xp += xp; let ups = 0;
 // ------------------------------------------------------------------ screens
 const SCREENS = ['home', 'challenges', 'champs', 'bracketView', 'player', 'partners', 'quick', 'toss', 'pause', 'result', 'training', 'leaders', 'settings', 'feedback'];
 function showScreen(id) {
+  if (id === 'result' && typeof resetRate === 'function') resetRate();
   SCREENS.forEach(s => { $(s).hidden = s !== id; });
   if (id) { S.phase = 'menu'; S.paused = false; $('hud').hidden = true; if (id !== 'pause') crowd(false); }
   document.querySelectorAll('.coins').forEach(el => { if (el.id !== 'homeCoins' && el.id !== 'chalStars') el.textContent = career.coins; });
@@ -267,7 +268,7 @@ $('btnStart').addEventListener('click', () => { audio(); if (pendingCtx) startMa
 function rebuildMenuScene() { drillReset(); S.mode = 'match'; buildModels({ partner: career.partner, opp: menuOpp }); for (const p of Object.values(players)) { p.x = p.home[0]; p.z = p.home[1]; } }
 const menuOpp = makeOpp([.3, .5]);
 function realArrived() { if (S.phase === 'menu') { rebuildMenuScene(); setTimeout(warmShaders, 0); } if (!$('player').hidden) { renderLook(); rebuildPreview(); } }
-setTimeout(() => loadRealPlayers(realArrived), 1200);
+setTimeout(() => loadRealPlayers(realArrived), 0);
 
 // ------------------------------------------------------------------ wiring
 for (const seg of document.querySelectorAll('.seg[data-key]')) {
@@ -309,10 +310,66 @@ $('btnSound').addEventListener('click', () => { settings.sound = !settings.sound
 $('snWave').style.opacity = settings.sound ? 1 : .15;
 document.addEventListener('visibilitychange', () => { if (document.hidden && inMatch() && !S.paused) togglePause(); });
 
+// Owner-phone diagnostic, explicitly opt-in. It uses an independent timer:
+ // if the render loop throws, pointer events and the last error remain visible.
+function installInputDebug() {
+  if(new URLSearchParams(location.search).get('debug')!=='input')return;
+  const panel=document.createElement('pre');panel.id='inputDebug';panel.setAttribute('aria-label','Input diagnostics');
+  Object.assign(panel.style,{position:'fixed',top:'max(4px,env(safe-area-inset-top))',right:'4px',zIndex:'2147483647',
+    margin:'0',padding:'7px',borderRadius:'6px',background:'rgba(0,10,16,.91)',color:'#c8ffe6',
+    font:'11px/1.25 monospace',whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxWidth:'min(94vw,440px)',pointerEvents:'none'});
+  document.body.appendChild(panel);
+  const types=['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'];
+  const counts={down:0,move:0,up:0,cancel:0,lost:0},stageCounts={down:0,move:0,up:0,cancel:0,lost:0};
+  const key=t=>t==='lostpointercapture'?'lost':t.replace('pointer','');
+  const history=[];let lastError='',lastNonzero=null,lastPosition=null;
+  for(const type of types) {
+    window.addEventListener(type,e=>{
+      counts[key(type)]++;
+      const target=e.target;
+      const entry=key(type)+' #'+e.pointerId+' '+(e.pointerType||'?')+' '+Math.round(e.clientX||0)+','+Math.round(e.clientY||0)+' '+(target?.id||target?.tagName||'?');
+      if(type==='pointermove' && history[0]?.startsWith('move #'+e.pointerId+' '))history[0]=entry;
+      else {history.unshift(entry);if(history.length>4)history.pop();}
+    },{capture:true,passive:true});
+    stageEl.addEventListener(type,()=>{stageCounts[key(type)]++;},{capture:true,passive:true});
+    if(type==='pointermove')stageEl.addEventListener(type,()=>{if(input.mx||input.mz)lastNonzero=[input.mx,input.mz,performance.now()];},{passive:true});
+  }
+  window.addEventListener('error',e=>{if(e.message)lastError=e.message+(e.lineno?' @'+e.lineno+':'+e.colno:'');},true);
+  window.addEventListener('unhandledrejection',e=>{lastError='Promise: '+(e.reason?.message||String(e.reason));});
+  const f=x=>Number.isFinite(x)?x.toFixed(3):'-';
+  function snapshot() {
+    const p=players.Player,J=p?.mesh?.J,g=p?.mesh?.g;
+    const v=Math.hypot(p?.vx||0,p?.vz||0);
+    if(input.mx||input.mz)lastNonzero=[input.mx,input.mz,performance.now()];
+    if(!lastPosition || Math.hypot(p.x-lastPosition.x,p.z-lastPosition.z)>.01)lastPosition={x:p.x,z:p.z,at:performance.now()};
+    return {build:BUILD,phase:S.phase,paused:S.paused,simT:S.simT,controls:settings.controls,help:settings.auto,auto:S.lvl?.auto,
+      quality:qLevel,pixelRatio:renderer.getPixelRatio?.(),clarity:renderClarityInfo(),modelReady:REAL.ready,modelFailed:REAL.failed,real:!!J?.real,body:J?.body,hand:p?.mesh?.lefty?'L':'R',dpr:devicePixelRatio,counts:{...counts},stageCounts:{...stageCounts},events:history.slice(),
+      mx:input.mx,mz:input.mz,steer:!!input.steer,joyId:input.joyId,gsId:GS.id,gsMode:GS.mode,serveId:DIRECT_SERVE.id,
+      x:p?.x,z:p?.z,speed:v,visibleX:g?.position?.x,visibleZ:g?.position?.z,clip:J?.cur,settled:!!J?.settledReady,grounded:!!J?.readyGroundApplied,
+      lastNonzero,lastPosition,error:lastError||window.__padelLastAnimationError||''};
+  }
+  window.__padelInputDebug={snapshot};
+  const countsText=a=>['down','move','up','cancel','lost'].map(k=>k+':'+a[k]).join(' ');
+  function tick() {
+    const a=snapshot();
+    panel.textContent='INPUT '+a.build+' | '+a.phase+(a.paused?' PAUSED':'')+' t='+f(a.simT)+'\n'+
+      'controls '+a.controls+' help '+a.help+' auto '+a.auto+' | '+(a.real?a.body+' '+a.hand:'classic')+' DPR '+a.dpr+' render '+a.quality+'/'+f(a.pixelRatio)+' GLB '+a.modelReady+'\n'+
+      'buffer '+a.clarity.width+'×'+a.clarity.height+' ('+a.clarity.nativePercent+'% native) · rally '+a.clarity.fps+' fps · >33ms '+a.clarity.over33+'/'+a.clarity.n+' · clock '+a.clarity.timeScale+'\n'+
+      'all '+countsText(a.counts)+'\n'+'court '+countsText(a.stageCounts)+'\n'+
+      'mx '+f(a.mx)+' mz '+f(a.mz)+' steer '+a.steer+'\n'+
+      'IDs joy '+a.joyId+' GS '+a.gsId+'/'+a.gsMode+' serve '+a.serveId+'\n'+
+      'sim '+f(a.x)+','+f(a.z)+' speed '+f(a.speed)+'\n'+
+      'body '+f(a.visibleX)+','+f(a.visibleZ)+' '+(a.clip||'-')+' settled '+a.settled+' ground '+a.grounded+'\n'+
+      'last move '+(a.lastNonzero?f(a.lastNonzero[0])+','+f(a.lastNonzero[1])+' '+Math.round((performance.now()-a.lastNonzero[2])/1000)+'s ago':'none')+'\n'+
+      a.events.slice(0,3).join('\n')+'\nERROR: '+(a.error||'none');
+  }
+  tick();setInterval(tick,125);
+}
+installInputDebug();
 initPreview(); goHome(); requestAnimationFrame(frame); initCloud(); renderOnlineBits(); onlineInit();
 
 // test hook (state + fast-forward for automated checks)
-window.__padel = { forceShot: (k, kind) => { S.forceKind = kind; shot(k, null); }, camera, startDrill, D: () => D, S, ball, players, get career() { return career; }, settings, input, awardPoint, scoreText, makeOpp, showToss, startMatch, enterTier,
+window.__padel = { CAMC, gfx: { COURT_COLOURS, setCourtColour, court, apron, scene, renderer, glassMat, sideGlassMat, nearGlassMat, lineMat, hemi, sun }, FORM, receiverName, placeForServe, ownerOf: t => { const r = ownerOf(t, PLAN_PTS && PLAN_PTS[0]); return r; }, planOwner: () => ({ ...PLAN_OWNER }), contactFit: (p, x, y, z) => ({ ...contactFit(p, x, y, z, {}) }), CONTACT_TOL, forceShot: (k, kind) => { S.forceKind = kind; shot(k, null); }, camera, startDrill, D: () => D, S, ball, players, get career() { return career; }, settings, input, awardPoint, scoreText, makeOpp, showToss, startMatch, enterTier,
   advance(sec, cb) { for (let t = 0; t < sec; t += 1 / 60) { if (cb) cb(); update(1 / 60, 1 / 60); } },
   // drives the real per-frame path (stepFrame), unlike advance(), at a chosen frame rate
   frames(sec, fps, cb) { const d = 1 / (fps || 60); for (let t = 0; t < sec; t += d) { if (cb && cb() === false) break; stepFrame(d); } },

@@ -1,11 +1,11 @@
 
 // ------------------------------------------------------------------ broadcast look: tone mapping, reflections, floodlight glow, glass hardware, court wear, crowd, ball effects
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.02;
 const envTex = (() => { try {
-  const sky = canvasTex(256, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#22345a'); gr.addColorStop(.5, '#0a1222'); gr.addColorStop(1, '#173670');
-    g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = '#fff6dc'; for (const x of [.12, .38, .62, .88]) g.fillRect(x * w - 7, h * .2, 14, 6); });
+  const sky = canvasTex(256, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#29406e'); gr.addColorStop(.5, '#0b1426'); gr.addColorStop(1, '#1a3c7a');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = '#fff7e2'; for (const x of [.12, .38, .62, .88]) g.fillRect(x * w - 8, h * .19, 16, 8); });
   sky.mapping = THREE.EquirectangularReflectionMapping; const pm = new THREE.PMREMGenerator(renderer); const t = pm.fromEquirectangular(sky).texture; pm.dispose(); return t; } catch (e) { return null; } })();
-if (envTex) { Object.assign(glassMat, { envMap: envTex, envMapIntensity: .7, metalness: .55, roughness: .04, opacity: .09 }); frameMat.envMap = envTex; frameMat.envMapIntensity = .8; glassMat.needsUpdate = frameMat.needsUpdate = true; }
+if (envTex) { for (const m of [glassMat,sideGlassMat]) { Object.assign(m, { envMap: envTex, envMapIntensity: .92, metalness: .38, roughness: .065 }); m.needsUpdate = true; } frameMat.envMap = envTex; frameMat.envMapIntensity = .85; frameMat.needsUpdate = true; }
 // glass hardware: top rails and steel clips at the panel joints
 { const rail = new THREE.MeshStandardMaterial({ color: 0x9aa6b8, roughness: .3, metalness: .9, envMap: envTex || null });
   const box = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), rail); m.position.set(x, y, z); scene.add(m); };
@@ -13,19 +13,20 @@ if (envTex) { Object.assign(glassMat, { envMap: envTex, envMapIntensity: .7, met
 // floodlight glow + soft light beams through the haze
 const glowTex = canvasTex(128, 128, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
   r.addColorStop(0, 'rgba(255,250,230,1)'); r.addColorStop(.18, 'rgba(255,240,200,.55)'); r.addColorStop(1, 'rgba(255,230,180,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); });
-for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+if (VENUE === 'arena') for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending,
     depthWrite: false, transparent: true, opacity: .65 }));
   glow.position.set(sx * 7.2, 8, sz * 11.3); glow.scale.set(3.1, 3.1, 1); scene.add(glow);
 }
 // crowd: tiered stands with fans that bounce, and stand up when a point is won
 const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1, frame: 0 };
-{ const rows = 6, cols = 42, n = rows * cols * 2, dummy = new THREE.Object3D();
-  const step = new THREE.MeshStandardMaterial({ color: 0x141c2c, roughness: 1 });
-  for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) { const s = new THREE.Mesh(new THREE.BoxGeometry(.34, .5 + r * .5, 26), step); s.position.set(sx * (7.75 + r * .32), (.5 + r * .5) / 2 - .1, 0); scene.add(s); }
+if (VENUE === 'arena') { const rows = 6, cols = 42, n = rows * cols * 2, dummy = new THREE.Object3D();
+  const fasciaTex=canvasTex(128,128,(g,w,h)=>{const q=g.createLinearGradient(0,0,0,h);q.addColorStop(0,'#bfccdc');q.addColorStop(.1,'#78889d');q.addColorStop(1,'#414e64');g.fillStyle=q;g.fillRect(0,0,w,h);g.fillStyle='#d8e5f0';g.fillRect(0,0,w,2);});
+  const step = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x2a3546).convertSRGBToLinear(), map:fasciaTex, roughness: .92 });
+  for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) { const s = new THREE.Mesh(new THREE.BoxGeometry(.34, .5 + r * .5, 26), step); s.position.set(sx * (RUNOFF_X + .55 + r * .32), (.5 + r * .5) / 2 - .1, 0); scene.add(s); }
   // Fans are flat painted figures (one textured quad each, turned to face the camera) instead of 3D capsules:
   // 1,000 triangles in one draw call instead of 175,000 in two, and they read as people, not bottles.
-  const CW = 64, CH = 96, COLS = 16, shirtsHex = ['#ff8a3d', '#e5484d', '#2a9d8f', '#ffd166', '#8ecae6', '#f3f6fb', '#3a86ff', '#9b5de5', '#06d6a0', '#1b2333'];
+  const CW = 64, CH = 96, COLS = 16, shirtsHex = ['#9c7658', '#a44955', '#4c8584', '#b6a27e', '#6e8eac', '#b5c0ce', '#395579', '#716780', '#518a75', '#2e415a'];
   const skins = LOOK.skin, hairs = ['#1b1410', '#3b2414', '#6b4423', '#c9a46a', '#2a2a2a', '#8a8f99'];
   const nCells = shirtsHex.length * skins.length * 2, ROWS = Math.ceil(nCells / COLS);
   const atlas = canvasTex(CW * COLS, CH * ROWS, (g) => { g.clearRect(0, 0, CW * COLS, CH * ROWS); let cell = 0;
@@ -52,9 +53,10 @@ const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1
   const fans = new THREE.InstancedMesh(geo, fm, n); fans.frustumCulled = false; fans.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const half = shirtsHex.length * skins.length; let i = 0;
   for (const sx of [-1, 1]) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const x = sx * (7.75 + r * .32), y = .5 + r * .5 - .1, z = -12.3 + c * .6 + (Math.random() - .5) * .18, base = ((Math.random() * shirtsHex.length) | 0) * skins.length + ((Math.random() * skins.length) | 0);
-    CROWD.seeds.push({ x, y, z, ph: Math.random() * 6.3, sp: 2 + Math.random() * 2.5, fan: Math.random() < .35, base, up: 0, tint: .62 + .38 * Math.random() });
-    cellAttr.setX(i, base); fans.setColorAt(i, new THREE.Color().setScalar(CROWD.seeds[i].tint)); dummy.position.set(x, y, z); dummy.updateMatrix(); fans.setMatrixAt(i, dummy.matrix); i++; }
+    const x = sx * (RUNOFF_X + .55 + r * .32), y = .5 + r * .5 - .1, z = -12.3 + c * .6 + (Math.random() - .5) * .18, base = ((Math.random() * shirtsHex.length) | 0) * skins.length + ((Math.random() * skins.length) | 0);
+    CROWD.seeds.push({ x, y, z, ph: Math.random() * 6.3, sp: 2 + Math.random() * 2.5, fan: Math.random() < .35, base, up: 0, tint: .57 + .30 * Math.random() });
+    const rowShade = .78 + (r / Math.max(1, rows - 1)) * .28;   // back rows a touch brighter: depth in the stands (Gemini)
+    cellAttr.setX(i, base); fans.setColorAt(i, new THREE.Color().setScalar(CROWD.seeds[i].tint * rowShade)); dummy.position.set(x, y, z); dummy.updateMatrix(); fans.setMatrixAt(i, dummy.matrix); i++; }
   scene.add(fans); Object.assign(CROWD, { fans, cellAttr, half, n, dummy }); }
 // ball: squash on the bounce, stretch at speed, a flash where it hits the glass
 const FX = { squash: 0, flashes: [] };
@@ -113,20 +115,21 @@ function fxTick(dt) {
   if (typeof S !== 'undefined' && S.stats) { const pts = S.stats.ptsWon + S.stats.ptsLost; if (CROWD.lastPts >= 0 && pts > CROWD.lastPts) CROWD.hype = 1.6; CROWD.lastPts = pts; }
   CROWD.hype = Math.max(0, CROWD.hype - dt * .55);
   const stride = low ? 4 : (typeof qLevel !== 'undefined' && qLevel === 'medium' ? 2 : 1);
-  if (CROWD.frame++ % stride) return;
+  if (!CROWD.fans || CROWD.frame++ % stride) return;
   const d = CROWD.dummy, h = Math.min(1, CROWD.hype), cam = camera.position; let cellsChanged = false;
   for (let i = 0; i < CROWD.n; i++) { const s = CROWD.seeds[i], wave = Math.sin(t * s.sp + s.ph), up = s.fan ? h * (.22 + .1 * Math.max(0, wave)) : h * .08;
     const cheer = s.fan && h > .35 ? 1 : 0; if (cheer !== s.up) { s.up = cheer; CROWD.cellAttr.setX(i, s.base + cheer * CROWD.half); cellsChanged = true; }   // arms up while cheering
     d.position.set(s.x, s.y + up + wave * .018, s.z); d.rotation.set(0, Math.atan2(cam.x - s.x, cam.z - s.z), wave * .04 * (1 + h * 3)); d.updateMatrix(); CROWD.fans.setMatrixAt(i, d.matrix); }
   CROWD.fans.instanceMatrix.needsUpdate = true; if (cellsChanged) CROWD.cellAttr.needsUpdate = true;
 }
-// LED scoreboard above the far glass, roof trusses, ball glow
+// LED scoreboard above the far glass and ball glow
 const SB = (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 160; const tex = new THREE.CanvasTexture(c);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 1.5), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
   m.position.set(0, 5.4, -(COURT_Z + 2.4)); scene.add(m);
   const frame = new THREE.Mesh(new THREE.BoxGeometry(5.05, 1.75, .14), new THREE.MeshStandardMaterial({ color: 0x0c111b, roughness: .6, metalness: .5 }));
   frame.position.set(0, 5.4, -(COURT_Z + 2.48)); scene.add(frame);
   for (const sx of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(.12, 4.6, .12), frame.material); post.position.set(sx * 2.2, 2.3, -(COURT_Z + 2.5)); scene.add(post); }
+  if (VENUE === 'rooftop') { m.visible = false; frame.visible = false; scene.children.slice(-2).forEach(o => { if (o.geometry && o.geometry.type === 'BoxGeometry' && o.material === frame.material) o.visible = false; }); }   // the HUD scoreboard is enough on the rooftop
   return { c, tex }; })();
 function scoreboardDraw(a, b, gP, gC, srvTeam, tie) {
   const g = SB.c.getContext('2d'), w = 512, h = 160; g.fillStyle = '#05080e'; g.fillRect(0, 0, w, h);
@@ -138,15 +141,64 @@ function scoreboardDraw(a, b, gP, gC, srvTeam, tie) {
     g.textAlign = 'right'; g.fillStyle = '#ffd166'; g.fillText(String(games), w - 150, y); g.fillStyle = '#06d6a0'; g.fillText(String(pts), w - 18, y); };
   row('HOME', gP, a, 82, srvTeam === 'P'); row('AWAY', gC, b, 136, srvTeam === 'C'); SB.tex.needsUpdate = true; }
 scoreboardDraw(0, 0, 0, 0, 'P', false);
-{ const steel = new THREE.MeshStandardMaterial({ color: 0x2a3344, roughness: .7, metalness: .6 });
-  for (const z of [-12, -6, 0, 6, 12]) { const b = new THREE.Mesh(new THREE.BoxGeometry(18, .22, .22), steel); b.position.set(0, 9.6, z); scene.add(b);
-    const d = new THREE.Mesh(new THREE.BoxGeometry(18, .06, .06), steel); d.position.set(0, 9.1, z); scene.add(d); }
-  for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(.2, .2, 26), steel); r.position.set(sx * 8.9, 9.6, 0); scene.add(r); } }
-const ballGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xe6ff6a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .35 }));
+// Open Lowveld rooftop (default venue): a stone terrace around the court, a glass balustrade with a warm LED strip,
+// planters with bush, aloes and palms, and lamp posts. Everything beyond is the painted Lowveld backdrop.
+// Repeated pieces are instanced; static pieces are merged below, so this adds only a handful of draw calls.
+if (VENUE === 'rooftop') {
+  // Warm charcoal limestone pavers with irregular aggregate, staggered joints,
+  // and restrained fine texture. Small grout lines rather than a giant tiled grid.
+  const deckTex=canvasTex(512,512,(g,w,h)=>{
+    const rnd=mulberry32(77);
+    g.fillStyle='#262b30';g.fillRect(0,0,w,h);
+    for(let row=0;row<4;row++)for(let col=-1;col<3;col++){
+      const x=col*256+(row%2)*128,y=row*128,v=Math.floor(64+rnd()*9);
+      g.fillStyle=`rgb(${v+6},${v+4},${v+1})`;g.fillRect(x+1,y+1,254,126);
+    }
+    for(let i=0;i<55000;i++){g.fillStyle=rnd()<.5?'rgba(5,8,12,.10)':'rgba(165,175,185,.075)';g.fillRect(rnd()*w,rnd()*h,.6+rnd()*1.2,.6+rnd()*1.5);}
+  },[7.5,8.5]);deckTex.anisotropy=8;
+  const deck = new THREE.Mesh(new THREE.PlaneGeometry(30, 34), new THREE.MeshStandardMaterial({ map: deckTex, roughness: .9 }));
+  deck.rotation.x = -Math.PI / 2; deck.position.y = -.06; deck.receiveShadow = true; scene.add(deck);
+  apron.visible = false;                                            // outside the walls is terrace, not a dark slab
+  // the court sits on a low plinth with a warm LED lip all round, like the reference rooftop court
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(COURT_X * 2 + .8, .05, COURT_Z * 2 + .8), new THREE.MeshStandardMaterial({ color: srgb(0x111720), roughness: .6 }));
+  plinth.position.y = -.036; plinth.receiveShadow = true; scene.add(plinth);
+  const lip = new THREE.MeshBasicMaterial({ color: 0xffb35c, toneMapped: false });
+  for (const [w, d, x, z] of [[COURT_X * 2 + .8, .04, 0, COURT_Z + .4], [COURT_X * 2 + .8, .04, 0, -COURT_Z - .4], [.04, COURT_Z * 2 + .8, COURT_X + .4, 0], [.04, COURT_Z * 2 + .8, -COURT_X - .4, 0]]) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, .03, d), lip); m.position.set(x, .012, z); scene.add(m); }
+  const EX = 13.5, EZ = 15.5;                                       // balustrade line (court is ±5 x ±10, apron ±9 x ±11.5)
+  const glassRail = new THREE.MeshStandardMaterial({ color: 0xd8ecff, transparent: true, opacity: .16, roughness: .05, metalness: .1, depthWrite: false, side: THREE.DoubleSide });
+  const led = new THREE.MeshBasicMaterial({ color: 0xffc47a, toneMapped: false });
+  const edges = [[0, -EZ, EX * 2, 0], [-EX, 0, EZ * 2, Math.PI / 2], [EX, 0, EZ * 2, Math.PI / 2], [0, EZ, EX * 2, 0]];
+  for (const [x, z, len, ry] of edges) {
+    const gp = new THREE.Mesh(new THREE.PlaneGeometry(len, 1.05), glassRail); gp.position.set(x, .55, z); gp.rotation.y = ry; scene.add(gp);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(len, .05, .07), frameMat); top.position.set(x, 1.1, z); top.rotation.y = ry; scene.add(top);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(len, .035, .05), led); strip.position.set(x, .04, z); strip.rotation.y = ry; scene.add(strip); }
+  // planters along the inside of the balustrade (not on the camera side, which stays open)
+  const spots = []; const r = mulberry32(2026);
+  for (let z = -EZ + 1; z <= EZ - 3; z += 2.2) for (const sx of [-1, 1]) spots.push([sx * (EX - .7), z]);
+  for (let x = -EX + 1.2; x <= EX - 1.2; x += 2.4) spots.push([x, -EZ + .7]);
+  const pot = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .7, .9), new THREE.MeshStandardMaterial({ color: srgb(0x46505a), roughness: .85 }), spots.length);
+  // agave rosettes and aloe flowers in the planters (leaf instances, one draw call), not round bushes
+  const leafGeo = new THREE.ConeGeometry(.07, .8, 4); leafGeo.translate(0, .4, 0); leafGeo.scale(1, 1, .35);
+  const LEAVES = 14, bush = new THREE.InstancedMesh(leafGeo, new THREE.MeshStandardMaterial({ color: srgb(0x6f9c86), emissive: srgb(0x0d1a14), roughness: .7 }), spots.length * LEAVES);
+  const aloeGeo = new THREE.ConeGeometry(.04, .55, 5); aloeGeo.translate(0, .275, 0);
+  const aloe = new THREE.InstancedMesh(aloeGeo, new THREE.MeshStandardMaterial({ color: srgb(0xe2551f), emissive: srgb(0x5a1a05), roughness: .6 }), spots.length * 2);
+  const d = new THREE.Object3D(); let bi = 0, ai = 0;
+  spots.forEach(([x, z], i) => { d.position.set(x, .35, z); d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1); d.updateMatrix(); pot.setMatrixAt(i, d.matrix);
+    for (let k = 0; k < LEAVES; k++) { const yaw = k / LEAVES * Math.PI * 2 + r() * .3, tilt = .35 + (k % 3) * .28 + r() * .15;
+      d.position.set(x, .72, z); d.rotation.set(0, 0, 0); d.rotateY(yaw); d.rotateX(tilt); const sc = .75 + r() * .45; d.scale.set(sc, sc, sc); d.updateMatrix(); bush.setMatrixAt(bi++, d.matrix); }
+    for (let k = 0; k < 2; k++) { d.position.set(x + (r() - .5) * .3, .9, z + (r() - .5) * .3); d.rotation.set((r() - .5) * .2, 0, (r() - .5) * .2); d.scale.set(1, .9 + r() * .6, 1); d.updateMatrix(); aloe.setMatrixAt(ai++, d.matrix); } });
+  for (const m of [pot, bush, aloe]) { m.castShadow = false; m.receiveShadow = true; scene.add(m); }
+  // (3D palms removed: their flat fronds read as black bars against the sun; the painting already has palms)
+  // (terrace lamp posts removed: the floodlight masts on the court frame replace them)
+}
+// Open-air championship arena: no overhead steel across the camera-to-court sightlines.
+const ballGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xe6ff6a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .16 }));
 ballGlow.scale.set(.55, .55, 1); scene.add(ballGlow);
-// Static scenery is built from many small boxes and planes (posts, frames, stand steps, roof trusses, court
+// Static scenery is built from many small boxes and planes (posts, frames, stand steps, court
 // lines). Each was its own draw call. Pieces that never move and share a material are merged into one mesh
 // per material: about 55 fewer draw calls every frame, the biggest CPU cost of a frame on phones.
+scene.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && o.material && (o.material === frameMat || o.material.metalness >= .55)) o.castShadow = false; });   // thin steel: no jagged stripe shadows
 (function mergeStatic() {
   const groups = new Map();
   for (const o of scene.children) { if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.visible || o.children.length || Array.isArray(o.material) || o.material.transparent) continue;

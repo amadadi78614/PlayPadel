@@ -1,0 +1,61 @@
+{
+ "players": "real",
+ "realLoaded": true,
+ "device": "mobile (emulated: 844x390 touch, CPU 4x slower; not a physical phone)",
+ "gameSeconds": 15,
+ "frames": 900,
+ "frameCPU": {
+  "p50": 5.8,
+  "p95": 13.8,
+  "p99": 20.7,
+  "max": 47.3
+ },
+ "sim": {
+  "p50": 0.4,
+  "p95": 2.9,
+  "p99": 7.5,
+  "max": 21.5
+ },
+ "anim": {
+  "p50": 1,
+  "p95": 3.1,
+  "p99": 6,
+  "max": 9.3
+ },
+ "submit": {
+  "p50": 3.9,
+  "p95": 10.7,
+  "p99": 15.6,
+  "max": 19.3
+ },
+ "over8ms": 217,
+ "over16ms": 22,
+ "newPrograms": 0,
+ "drawCalls": 103,
+ "trianglesRendered": 141624,
+ "meshTris": 142004,
+ "meshes": 104,
+ "heavy": [
+  "Group 140k",
+  "Mesh 2k",
+  "static-merged 1k"
+ ],
+ "points": 2,
+ "phase": "after",
+ "allocKBperGameSec": 6119,
+ "topAllocators": [
+  "yr:6 three.min.js 1204KB/s",
+  "setup:6 three.min.js 630KB/s",
+  "evaluate:6 three.min.js 379KB/s",
+  "gr:6 three.min.js 352KB/s",
+  "fxTick:1225 index.html 261KB/s",
+  "join:0  256KB/s",
+  "slerpFlat:6 three.min.js 233KB/s",
+  "aiPreSwing:2635 index.html 226KB/s",
+  "_r:6 three.min.js 218KB/s",
+  "stepBall:1815 index.html 191KB/s",
+  "_update:6 three.min.js 185KB/s",
+  "movePlayers:2589 index.html 144KB/s"
+ ],
+ "errors": []
+}

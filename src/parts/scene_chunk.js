@@ -140,7 +140,7 @@ ground.visible = VENUE === 'arena'; // complete arena ground; rooftop retains th
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
 // court turf
 // Original high-resolution turf: multi-scale, non-striped fibre and sand grain.
-const COURT_COLOURS = { blue: ['#083681', 0x1a2433], teal: ['#0e6373', 0x16252c], midnight: ['#10254e', 0x171f2b], green: ['#0b513c', 0x18241f], grey: ['#39485b', 0x222d3a] };
+const COURT_COLOURS = { blue: ['#0848c4', 0x142335], teal: ['#0e6373', 0x16252c], midnight: ['#10254e', 0x171f2b], green: ['#0b513c', 0x18241f], grey: ['#39485b', 0x222d3a] };
 const makeTurf = hex => {
   const t=canvasTex(1024,2048,(g,w,h)=>{
     const base=[1,3,5].map(n=>parseInt(hex.slice(n,n+2),16)), rnd=mulberry32(0x50414445);
@@ -148,14 +148,14 @@ const makeTurf = hex => {
     // Correlated macro grain with finer irregular individual filaments, no visible repeating stripes.
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
       const i=(y*w+x)*4, broad=2.6*Math.sin(x*.028+y*.017)+1.8*Math.sin(y*.043-x*.019);
-      const u=rnd(),noise=(u-.5)*17+(rnd()-.5)*7+broad;
-      const sand=u>.977?11:0;
+      const u=rnd(),noise=(u-.5)*13+(rnd()-.5)*5+broad;
+      const sand=u>.983?8:0;
       d[i]=clamp(base[0]+noise*.55+sand,0,255);d[i+1]=clamp(base[1]+noise*.88+sand,0,255);d[i+2]=clamp(base[2]+noise*1.2+sand,0,255);d[i+3]=255;
     }
     g.putImageData(img,0,0);
     // Short flecks aligned roughly with the groomed turf, never long painted bands.
     for(let i=0;i<58000;i++){
-      g.fillStyle=i%3?'rgba(0,7,30,.16)':'rgba(180,211,247,.09)';
+      g.fillStyle=i%3?'rgba(0,7,30,.11)':'rgba(180,211,247,.065)';
       g.fillRect(rnd()*w,rnd()*h,.65+rnd()*.9,1.2+rnd()*2.4);
     }
     // Subtle wear at the service zones, with dark edges where the turf meets the glass.
@@ -206,11 +206,11 @@ const glassTex = canvasTex(128,256,(g,w,h)=>{
   g.fillStyle='rgba(217,240,255,.82)';g.fillRect(0,0,1,h);g.fillRect(w-1,0,1,h);g.fillRect(0,0,w,2);
   g.fillStyle='rgba(215,239,255,.40)';g.fillRect(8,0,2,h);
 },[4,1]);
-const glassMat = new THREE.MeshStandardMaterial({ color: 0xc7eaff, map:glassTex, transparent: true, opacity: .23, roughness: .12, metalness: .06, side: THREE.DoubleSide, depthWrite: false });
+const glassMat = new THREE.MeshStandardMaterial({ color: srgb(0xd9ebfa), map:glassTex, transparent: true, opacity: .20, roughness: .12, metalness: .06, side: THREE.DoubleSide, depthWrite: false });
 glassMat.forceSinglePass=true;
 // Fresnel sheen: glass brightens and becomes more opaque at grazing angles, so the walls read as real glass panes.
 const glassFresnel = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>',
-  'float frn = pow(1.0 - abs(dot(normalize(-vViewPosition), normalize(normal))), 3.0); gl_FragColor.rgb += vec3(.75, .85, .95) * frn * .19; gl_FragColor.a = min(1.0, gl_FragColor.a + frn * .19);\n#include <dithering_fragment>'); };
+  'float frn = pow(1.0 - abs(dot(normalize(-vViewPosition), normalize(normal))), 3.0); gl_FragColor.rgb += vec3(.75, .85, .95) * frn * .12; gl_FragColor.a = min(1.0, gl_FragColor.a + frn * .12);\n#include <dithering_fragment>'); };
 glassMat.onBeforeCompile = glassFresnel; glassMat.customProgramCacheKey = () => 'glass-fresnel';
 const sideGlassTex=glassTex.clone();sideGlassTex.repeat.set(2,1);sideGlassTex.needsUpdate=true;
 const sideGlassMat=glassMat.clone();sideGlassMat.map=sideGlassTex;sideGlassMat.forceSinglePass=true;sideGlassMat.onBeforeCompile=glassFresnel;sideGlassMat.customProgramCacheKey=()=>'glass-fresnel';

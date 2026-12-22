@@ -2717,6 +2717,8 @@ function animateReal(p, dt) {
   // stroke was squeezed into 0.32 s at 2.2x speed.
   const J = p.mesh.J, sp = Math.hypot(p.vx || 0, p.vz || 0), LOAD = .2, BACK = .55;
   J.settledReady=false;
+  // Reach lunge (render only): carried from the contact frame and eased out through the follow-through.
+  if (J.lungeT > 0) { const w = J.lungeT / J.lungeDur, e = w * w * (3 - 2 * w); p.mesh.g.position.x += J.lungeX * e; p.mesh.g.position.z += J.lungeZ * e; p.mesh.g.position.y += (J.lungeY || 0) * e; J.lungeT = Math.max(0, J.lungeT - dt); }
   if (J.readyGroundApplied) { if(J.motion) J.motion.model.position.y=J.motion.baseY; J.readyGroundApplied=false; }
   restoreAthleticPlant(J.motion,J.plant);
   restoreSplitRig(J.motion);
@@ -2771,6 +2773,14 @@ function animateReal(p, dt) {
       // An impossible accepted contact is a real defect, not a reason to
       // silently substitute a full groundstroke. Keep the bounded pose and
       // expose the error for match-level QA.
+      // Accepted edge-of-reach contacts (sim residual up to the contact tolerance, e.g. a low drive at full stretch):
+      // the arm alone cannot close the last centimetres, so the whole body lunges toward the ball, the way a player
+      // reaches with the lead step. Render-only: the mesh moves, the simulation position does not. Bounded to 0.30 m.
+      J.lungeT=0;
+      { const c0=J.racket.localToWorld(J.contactRig.center.set(0,-.287,0)),dx=contact.x-c0.x,dz=contact.z-c0.z,dh=Math.hypot(dx,dz);
+        const dy=contact.y-c0.y;J.lungeY=dy>.02?Math.min(.32,dy):0;   // a ball above full stretch (smash): the player jumps for it
+        if(dh>.02||J.lungeY){const k=dh>.02?Math.min(1,.30/dh):0;J.lungeX=dx*k;J.lungeZ=dz*k;J.lungeDur=J.swingFor+.12;J.lungeT=J.lungeDur;
+          p.mesh.g.position.x+=J.lungeX;p.mesh.g.position.z+=J.lungeZ;p.mesh.g.position.y+=J.lungeY;p.mesh.g.updateMatrixWorld(true);J.mixer.update(0);applyStance(J.motion,J.lift);solveContactArm(J.contactRig,contact,0);} }
       const gap=J.racket.localToWorld(J.contactRig.center.set(0,-.287,0)).distanceTo(J.contactRig.radial.set(contact.x,contact.y,contact.z));
       J.padContacts=(J.padContacts||0)+1;J.padMaxGap=Math.max(J.padMaxGap||0,gap);
       if(gap>.13)J.padUnresolved=(J.padUnresolved||0)+1;
@@ -4761,7 +4771,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = 'cd88857', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = 'cce62bb', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

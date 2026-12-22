@@ -2,11 +2,15 @@
 // frame, legacy fallbacks, and that the game outcome is identical with ?strokes=off. Headless (no GPU), all bodies,
 // both hands, beginner and expert opponents. node tests/stroke-usage-match.cjs
 const {load,read,THREE}=require('./headless-candidate.cjs'),{rigs}=require('./candidate-rig.cjs'),{loadRig}=require('./rig-assets.cjs');
+// Opponents come from a fixed fixture: makeOpp draws from RNG.game, which is seeded randomly at page load, so building
+// the opponent inside each run made paired runs face different opponents (this, not rendering, caused the earlier
+// 'outcomes differ' result).
+const OPPS=JSON.parse(require('fs').readFileSync(__dirname+'/fixtures/qa-opps.json','utf8'));
 async function run(search,body,hand,lvl,seed,points){
  const c=load(process.env.STROKE_TEST_HTML?require('fs').readFileSync(process.env.STROKE_TEST_HTML,'utf8'):read('web/index.html'),[1280,720],false,search);await rigs(c);const Q=c.__qa,P=c.__padel,S=P.S;
  for(const n of ['serve_procedural','ready_athletic']){const clip=(await loadRig('a_'+n)).animations[0];clip.tracks=clip.tracks.filter(t=>!/\.(position|scale)$/.test(t.name));Q.REAL.clips[n==='ready_athletic'?'idle':n]=clip;}
  Q.REAL.clips.idle.athleticReady=true;{let t=seed*977;c.Math.random=()=>{t=(t+0x6D2B79F5)|0;let x=Math.imul(t^(t>>>15),1|t);x=(x+Math.imul(x^(x>>>7),61|x))^x;return((x^(x>>>14))>>>0)/4294967296;};}P.settings.players='real';P.settings.first='you';
- P.startMatch({mode:'quick',partner:P.career.partner,games:6,opp:P.makeOpp([lvl,lvl]),label:'QA',seed});P.setAuto(true);
+ P.startMatch({mode:'quick',partner:P.career.partner,games:6,opp:JSON.parse(JSON.stringify(lvl<.4?OPPS.beginner:lvl>.7?OPPS.expert:OPPS.mid)),label:'QA',seed});P.setAuto(true);
  const bodies=['remy','josh','sophie'],names=Object.keys(P.players);
  names.forEach((n,i)=>{const p=P.players[n];p.mesh=Q.makeRealPlayer({body:i===0?body:bodies[(i+1)%3],shirt:'#ff8a3d',racket:'#d8f23a',hand:i===0?hand:(i%2?'L':'R')},p.team==='P'?1:-1,null,0);});
  const seen=new Map(),rows=[],kinds={},outcomes=[],trace=[];let lastShots=0,prev=S.phase;

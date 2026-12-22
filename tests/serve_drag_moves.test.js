@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
   for (const [w, h, tag] of [[844, 390, 'landscape'], [390, 844, 'portrait']]) {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true }); const p = await ctx.newPage();
     await p.route(u => !/127\.0\.0\.1/.test(u.host), r => r.abort());
-    await p.addInitScript(() => { localStorage.clear(); localStorage.setItem('padel3d.players', 'classic'); });
+    await p.addInitScript(() => { localStorage.clear(); localStorage.setItem('padel3d.players', 'classic'); localStorage.setItem('padel3d.auto_reset_v10', '1'); localStorage.setItem('padel3d.auto', '0');   /* joystick mode: drag walks, tap the box serves */ });
     await p.goto((process.env.BASE || 'http://127.0.0.1:8765') + '/index.html'); await p.waitForFunction(() => window.__padel); const cdp = await ctx.newCDPSession(p);
     const restart = () => p.evaluate(async () => { const P = __padel; P.settings.first = 'you'; P.startMatch({ mode: 'quick', partner: P.career.partner, games: 3, opp: P.makeOpp([.5, .6]), label: '', seed: 11 }); await new Promise(r => setTimeout(r, 1500)); });
     const screenOf = (x, z) => p.evaluate(([x, z]) => { const v = new THREE.Vector3(x, 0, z).project(__padel.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, [x, z]);

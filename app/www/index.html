@@ -716,7 +716,7 @@ const other = t => (t === 'P' ? 'C' : 'P');
 const store = { get(k, d) { try { const v = localStorage.getItem('padel3d.' + k); return v == null ? d : v; } catch (e) { return d; } },
                 set(k, v) { try { localStorage.setItem('padel3d.' + k, v); } catch (e) {} } };
 const settings = { games: +store.get('games', 3), diff: store.get('diff', 'easy'), cam: store.get('cam_v2', 'behind'), sound: store.get('sound', '1') === '1',
-  side: store.get('side', 'left'), formation: store.get('formation', 'standard'), first: store.get('first', 'you'), start: 'serve', auto: (store.get('auto_reset_v9', '') ? store.get('auto', '0') : (store.set('auto', '0'), store.set('auto_reset_v9', '1'), '0')), haptics: store.get('haptics', '1'), ring: store.get('ring', '1'),
+  side: store.get('side', 'left'), formation: store.get('formation', 'standard'), first: store.get('first', 'you'), start: 'serve', auto: (store.get('auto_reset_v10', '') ? store.get('auto', '1') : (store.set('auto', '1'), store.set('auto_reset_v10', '1'), '1')),   /* owner 22 Dec: Stick Tennis style by default (the game runs you to the ball, you swipe the shots); switch off in Settings for joystick play */ haptics: store.get('haptics', '1'), ring: store.get('ring', '1'),
   controls: store.get('controls_v3', 'stick'), roster: store.get('roster', 'lowveld'), court: store.get('court', 'blue'), assist: store.get('assist', '1'), voice: store.get('voice', '1'), quality: store.get('quality', 'auto'), players: store.get('players', 'real'), deuce: store.get('deuce', 'adv') };
 
 // ------------------------------------------------------------------ look options
@@ -3679,7 +3679,8 @@ const GS = { id: null, t0: 0, x0: 0, y0: 0, mode: null, ax: 0, ay: 0 };
 function aimFromFlick(dx, dy, ms) {
   const k = 390 / clamp(Math.min(innerWidth, innerHeight), 320, 900); dx *= k; dy *= k;   // normalise to a 390px-wide phone
   const len = Math.hypot(dx, dy), speed = len / Math.max(ms, 16);
-  if (dy > 22 && dy > Math.abs(dx) * .6) return { x: clamp(dx / 100, -1, 1), power: 0, kind: 'lob' };
+  if (dy > 22 && dy > Math.abs(dx) * .6) return len < 70 && speed < .75 ? { x: clamp(dx / 100, -1, 1), power: .3, kind: 'flick', touch: true }   // thumb pulled down a little, gently: drop shot
+    : { x: clamp(dx / 100, -1, 1), power: 0, kind: 'lob' };                                                                           // pulled down further or faster: lob
   const ang = Math.atan2(dx, Math.max(-dy, 1));                     // 0 = straight at the opponents
   // Tuned for thumbs on a phone: an ordinary flick (2-3 cm) is a firm shot, a long or quick one is full power. A drop
   // shot / chiquita needs a deliberate tiny, slow flick, so a normal volley is never played as a drop.
@@ -3756,7 +3757,7 @@ function aimServeAt(hit) {
   S.serveAim.z=clamp(hit.z,-SVC_Z+.12,-.9); showServeAim();
 }
 function serveHelp(second=false) {
-  const action=mobile?'Tap the highlighted box to serve · drag anywhere to move':'Drag your half or WASD to move · click target to serve';
+  const action=mobile&&assistedSwipe()?'Swipe up to serve · swipe left or right to aim':mobile?'Tap the highlighted box to serve · drag anywhere to move':'Drag your half or WASD to move · click target to serve';
   return (second?'Second serve · ':'')+action;
 }
 function resetDirectServe(restore=false) {
@@ -3770,6 +3771,7 @@ function resetDirectServe(restore=false) {
 }
 function beginDirectServe(e) {
   if(DIRECT_SERVE.id!==null)return true; // do not accept extra fingers
+  if(assistedSwipe())return false;       // swipe play (Stick Tennis style): no target box, you swipe the serve
   if(S.paused || !myServeReady(e.timeStamp||performance.now()) || S.pendingServe || (e.button!=null&&e.button!==0))return false;
   if(GS.id!==null || input.joyId!==null || input.swId!==null || PRO.id!==null)return false;
   const hit=serveCourtAt(e), touch=e.pointerType==='touch'||e.pointerType==='pen';
@@ -3828,7 +3830,7 @@ function walkTo(dx, dy) {                   // drag before the serve: walk to a 
   else { x = clamp(x, -COURT_X + .4, COURT_X - .4); z = clamp(z, S.server === 'Partner' ? 1.2 : 5, COURT_Z - .4); }
   P.target = [x, z]; }
 function servePositionReady(p) { return Math.abs(p.x)<=COURT_X-BODY_RADIUS && p.x*S.serveX>=.25 && Math.abs(p.z)>=7.0; }
-function startToss() { if (!servePositionReady(players.Player)) { S.pendingServe='manual'; prompt('Moving to service position…'); return; } S.pendingServe=null; S.toss = { t: 0 }; players.Player.swing = 0; prompt('Swipe up after the bounce, or aim in the highlighted box'); }
+function startToss() { if (!servePositionReady(players.Player)) { S.pendingServe='manual'; prompt('Moving to service position…'); return; } S.pendingServe=null; S.toss = { t: 0 }; players.Player.swing = 0; prompt(assistedSwipe() ? 'Swipe up to serve' : 'Swipe up after the bounce, or aim in the highlighted box'); }
 function simpleServe(dx, dy, ms) {          // swipe during the toss: sideways aims inside the box, speed adds pace, top of the toss = best
   const sx = S.serveX, a = S.serveAim, speed = Math.hypot(dx, dy) / Math.max(ms, 16), t = S.toss ? S.toss.t - .43 : .38;
   if (!S.servePreset) { const normal = 390 / clamp(Math.min(innerWidth, innerHeight),320,500); a.x = clampServeX(-sx * 2.5 + clamp(dx * normal / 90,-1,1) * 2.45); } reticle.position.set(a.x, .012, a.z);
@@ -3907,7 +3909,7 @@ stageEl.addEventListener('pointermove', e => {
     input.mx = mx; input.mz = mz; input.steer = true; $('joyKnob').style.transform = `translate(${kx}px,${ky}px)`; return; }
   if (stick()) { if (e.pointerId !== GS.id) return;
     const dx = e.clientX - GS.x0, dy = e.clientY - GS.y0, ms = (e.timeStamp || performance.now()) - GS.t0; GS.lastD = Math.hypot(dx, dy); GS.maxD = Math.max(GS.maxD || 0, GS.lastD); if (e.pointerType !== 'touch' || assistedSwipe() || S.phase !== 'rally') fxAdd(e.clientX, e.clientY);
-    if (preServePhase() && !S.toss && (GS.mode === 'walk' || (GS.mode === null && GS.lastD > 10))) { GS.mode = 'walk'; walkTo(dx, dy); return; }
+    if (!assistedSwipe() && preServePhase() && !S.toss && (GS.mode === 'walk' || (GS.mode === null && GS.lastD > 10))) { GS.mode = 'walk'; walkTo(dx, dy); return; }
     // Manual phone footwork starts after 12 px, the same as the tap tolerance, so a short drag on the right moves you as
     // readily as one on the left (it used to need 28 px and could be read as a tap). Serving and assisted swipes keep 28 px.
     const manualRun = e.pointerType === 'touch' && !assistedSwipe() && S.phase === 'rally' && !(myServeReady(GS.t0) && S.toss);
@@ -3935,6 +3937,8 @@ function endPointer(e) {
     call('Your phone interrupted the drag', EMBEDDED ? 'Tip: play at lowveldpadel.co.za/play in Chrome for full control' : 'Tip: tap full screen (top right) and try again', 4);
   if (stick() && e.pointerId === GS.id) {
     if (GS.mode === 'move' && GS.auto && !GS.moved && (GS.lastD || 0) < 12 && (e.timeStamp || performance.now()) - GS.t0 < 380) { stopSteer(); GS.mode = null; }   // a tap held through a slow frame is still a tap
+    if (assistedSwipe() && e.type === 'pointerup' && GS.mode === null && myServeReady(GS.t0) && !S.toss) { const dx = e.clientX - GS.x0, dy = e.clientY - GS.y0;   // one swipe: toss and serve (any swipe speed)
+      if (Math.hypot(dx, dy) > 28) { startToss(); if (S.toss) S.toss.queued = [dx, dy, clamp((e.timeStamp || performance.now()) - GS.t0, 60, 600)]; GS.id = null; GS.mode = null; return; } }
     if (e.type !== 'pointercancel' && GS.mode === null && (e.timeStamp || performance.now()) - GS.t0 < 450) {
       const dx = e.clientX - GS.x0, dy = e.clientY - GS.y0, ms = (e.timeStamp || performance.now()) - GS.t0, dist = Math.hypot(dx, dy);
       if (assistedSwipe() && S.phase === 'rally' && dist > 28 && ms < 280) { input.aim = aimFromFlick(dx, dy, ms); swingStart(); }
@@ -4702,6 +4706,7 @@ function draw(dt) {
   const showBall = inMatch(); ballMesh.visible = showBall; blob.visible = showBall && Math.abs(ball.x) < (OUTSIDE_PLAY?RUNOFF_X:COURT_X+1.4) && Math.abs(ball.z) < COURT_Z + 1.4;
   fxTick(dt);
   if ((S.phase === 'rally' || S.phase === 'after') && showBall) { trailPush(bx, by, bz, dt); trailDraw(camera.position, S.superT > 0); } else if (RIB.n) trailReset();
+  if (assistedSwipe()) { reticle.visible = false; boxHL.visible = false; }   // swipe play: no serve target or box marks
   for (const p of Object.values(players)) {
     if (!p.mesh) continue;
     const g = p.mesh.g; g.position.set(p.x, 0, p.z); if (p.mesh.J.youArrow) { p.mesh.J.youArrow.position.y = 2.35 + Math.sin(performance.now() / 220) * .08; p.mesh.J.youArrow.visible = S.mode === 'match' && inMatch(); }
@@ -5033,7 +5038,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = 'a8fd7c5', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = 'd283e10', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

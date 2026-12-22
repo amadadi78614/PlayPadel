@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
   const touch = async (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
   const res = {}; await p.evaluate(() => { window.__ev = []; for (const t of ['pointerdown', 'pointerup', 'pointercancel']) addEventListener(t, e => window.__ev.push(t + ':' + e.pointerId + ':' + Math.round(e.clientX) + ':' + (e.target.id || e.target.tagName) + ':' + Math.round(e.timeStamp) + '/' + Math.round(performance.now())), true); });
   res.defaults = await p.evaluate(() => ({ controls: __padel.settings.controls, footworkHelp: __padel.settings.auto }));
-  await p.evaluate(() => { const P = __padel; P.startMatch({ mode: 'quick', partner: P.career.partner, games: 3, opp: P.makeOpp([.4, .5]), label: '', seed: 5 }); });
+  await p.evaluate(() => { const P = __padel; P.settings.auto = '0'; P.startMatch({ mode: 'quick', partner: P.career.partner, games: 3, opp: P.makeOpp([.4, .5]), label: '', seed: 5 }); });
   await p.waitForTimeout(400);
   res.joystickHiddenUntilTouched = await p.evaluate(() => getComputedStyle(document.getElementById('joy')).opacity === '0');
   res.legendShown = await p.evaluate(() => getComputedStyle(document.getElementById('legend')).display !== 'none');
@@ -25,5 +25,5 @@ const { chromium } = require('playwright');
     await Promise.all([touch('touchStart', [[x, 220]]), touch('touchEnd', [])]); await p.waitForTimeout(50);
     res[name] = await p.evaluate(() => __padel.S.rally.swings > 0); }
   res.ev = await p.evaluate(() => window.__ev.slice(-8).join(' ') + ' joyId=' + __padel.input.joyId + ' swingT=' + __padel.input.swingT + ' GS=' + JSON.stringify(__padel.GS()) + ' phase=' + __padel.S.phase); console.log(JSON.stringify(res), errs.length ? 'ERR ' + errs[0] : '');
-  const ok = res.defaults.controls === 'stick' && res.defaults.footworkHelp === '0' && res.joystickHiddenUntilTouched && res.legendShown && res.dragLeftMovedRight > .3 && res.tapLeftSwings && res.tapRightSwings && !errs.length;
+  const ok = res.defaults.controls === 'stick' && res.defaults.footworkHelp === '1' /* owner 22 Dec: swipe play (game runs you) is the default; joystick mode tested below with it off */ && res.joystickHiddenUntilTouched && res.legendShown && res.dragLeftMovedRight > .3 && res.tapLeftSwings && res.tapRightSwings && !errs.length;
   console.log(ok ? 'PASS phone controls (emulated touch)' : 'FAIL'); await b.close(); process.exit(ok ? 0 : 1); })();

@@ -15,6 +15,7 @@ const BASE=process.env.BASE||'http://127.0.0.1:8765';
         await page.route(u=>u.origin!==new URL(BASE).origin,r=>r.abort());
         await page.addInitScript(legacy=>{
           localStorage.setItem('padel3d.players','real');
+          localStorage.setItem('padel3d.auto_reset_v10','1');localStorage.setItem('padel3d.auto','0');   // joystick mode under test
           localStorage.setItem('padel3d.quality','medium');
           localStorage.setItem('padel3d.sound','0');
           localStorage.setItem('padel3d.voice','0');

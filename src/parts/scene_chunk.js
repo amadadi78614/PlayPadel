@@ -114,8 +114,8 @@ const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
 
 // Less flat fill, stronger key: the court reads lit against a dark arena and player shadows show on the turf.
 // Golden hour to match the Lowveld painting: warm low sun from behind the far end, cool-violet sky fill.
-const hemi = new THREE.HemisphereLight(0xd9e5ff, 0x57606e, 0.82); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffe0b9, 1.3);
+const hemi = new THREE.HemisphereLight(0xbfe8ff, 0x6150a0, 0.9); scene.add(hemi);   // owner palette: icy sky fill, violet (not grey) shadow fill
+const sun = new THREE.DirectionalLight(0xffd6a6, 1.38);   // warm golden key
 // High arena floodlights instead of a low harsh sun: short shadows preserve ball/feet clarity.
 sun.position.set(-6, 14, -16); sun.castShadow = true; sun.shadow.normalBias = .018; sun.shadow.bias = -.00015;
 sun.shadow.mapSize.set(2048, 2048);

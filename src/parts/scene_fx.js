@@ -244,18 +244,19 @@ if (VENUE === 'rooftop') {
   // and restrained fine texture. Small grout lines rather than a giant tiled grid.
   const deckTex=canvasTex(512,512,(g,w,h)=>{
     const rnd=mulberry32(77);
-    g.fillStyle='#262b30';g.fillRect(0,0,w,h);
+    // Owner palette (21-22 Dec): deep violet-plum stone with warm-gold joints instead of grey limestone.
+    g.fillStyle='#4a3a2e';g.fillRect(0,0,w,h);
     for(let row=0;row<4;row++)for(let col=-1;col<3;col++){
-      const x=col*256+(row%2)*128,y=row*128,v=Math.floor(64+rnd()*9);
-      g.fillStyle=`rgb(${v+6},${v+4},${v+1})`;g.fillRect(x+1,y+1,254,126);
+      const x=col*256+(row%2)*128,y=row*128,v=rnd()*10;
+      g.fillStyle=`rgb(${40+v},${34+v*.7},${66+v*1.1})`;g.fillRect(x+1.5,y+1.5,253,125);
     }
-    for(let i=0;i<55000;i++){g.fillStyle=rnd()<.5?'rgba(5,8,12,.10)':'rgba(165,175,185,.075)';g.fillRect(rnd()*w,rnd()*h,.6+rnd()*1.2,.6+rnd()*1.5);}
+    for(let i=0;i<55000;i++){g.fillStyle=rnd()<.5?'rgba(20,10,45,.12)':'rgba(190,200,255,.07)';g.fillRect(rnd()*w,rnd()*h,.6+rnd()*1.2,.6+rnd()*1.5);}
   },[7.5,8.5]);deckTex.anisotropy=8;
   const deck = new THREE.Mesh(new THREE.PlaneGeometry(30, 34), new THREE.MeshStandardMaterial({ map: deckTex, roughness: .9 }));
   deck.rotation.x = -Math.PI / 2; deck.position.y = -.06; deck.receiveShadow = true; scene.add(deck);
   apron.visible = false;                                            // outside the walls is terrace, not a dark slab
   // the court sits on a low plinth with a warm LED lip all round, like the reference rooftop court
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(COURT_X * 2 + .8, .05, COURT_Z * 2 + .8), new THREE.MeshStandardMaterial({ color: srgb(0x111720), roughness: .6 }));
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(COURT_X * 2 + .8, .05, COURT_Z * 2 + .8), new THREE.MeshStandardMaterial({ color: srgb(0x13204a), roughness: .5 }));
   plinth.position.y = -.036; plinth.receiveShadow = true; scene.add(plinth);
   const lip = new THREE.MeshBasicMaterial({ color: 0xffb35c, toneMapped: false });
   for (const [w, d, x, z] of [[COURT_X * 2 + .8, .04, 0, COURT_Z + .4], [COURT_X * 2 + .8, .04, 0, -COURT_Z - .4], [.04, COURT_Z * 2 + .8, COURT_X + .4, 0], [.04, COURT_Z * 2 + .8, -COURT_X - .4, 0]]) {
@@ -272,9 +273,9 @@ if (VENUE === 'rooftop') {
   const spots = []; const r = mulberry32(2026);
   for (let z = -EZ + 1; z <= EZ - 3; z += 2.2) for (const sx of [-1, 1]) spots.push([sx * (EX - .7), z]);
   for (let x = -EX + 1.2; x <= EX - 1.2; x += 2.4) spots.push([x, -EZ + .7]);
-  const pot = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .7, .9), new THREE.MeshStandardMaterial({ color: srgb(0x46505a), roughness: .85 }), spots.length);
+  const pot = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .7, .9), new THREE.MeshStandardMaterial({ color: srgb(0x1f3f8f), roughness: .45 }), spots.length);   // glossy deep cobalt
   const soil=new THREE.InstancedMesh(new THREE.BoxGeometry(.86,.025,.76),new THREE.MeshStandardMaterial({color:srgb(0x382f29),roughness:1}),spots.length);
-  const rim=new THREE.InstancedMesh(new THREE.BoxGeometry(1.03,.065,.93),new THREE.MeshStandardMaterial({color:srgb(0x35414a),roughness:.72}),spots.length);
+  const rim=new THREE.InstancedMesh(new THREE.BoxGeometry(1.03,.065,.93),new THREE.MeshStandardMaterial({color:srgb(0xe0a63c),metalness:.55,roughness:.32}),spots.length);   // gold rim
   // agave rosettes and aloe flowers in the planters (leaf instances, one draw call), not round bushes
   // Broad tapered succulent blades, not straight cone spikes. One low-poly instanced mesh;
   // a folded rib and smooth curve catch the warm light without adding animation or draw calls.

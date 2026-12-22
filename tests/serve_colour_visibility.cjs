@@ -44,7 +44,8 @@ for(const [w,h,touch] of viewports){
  }
  const beforeMean=texMean(a.c),afterMean=texMean(c);
  assert(afterMean[2]>afterMean[1]*2.4&&afterMean[1]>afterMean[0]*2.2);
- assert(afterMean[2]<beforeMean[2]-10,'new grade must be materially deeper, not brighter');
+ // Owner decision 22 Dec: court blue = London Padel Club royal blue #0B56F8-#0E5DF9 (replaces the earlier 'deeper than before' grade).
+ assert(afterMean[2]>=215&&afterMean[1]>=65&&afterMean[1]<=105&&afterMean[0]<=40,'turf must sit in the owner-approved royal blue: '+afterMean);
  P.S.phase='rally';P.draw(1/60);assert(pin.hidden);
  // Target camera returns to the exact baseline rally transform, not a new rally view.
  a.P.S.phase='rally';a.Q.setCamera(true);Q.setCamera(true);

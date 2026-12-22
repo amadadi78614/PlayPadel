@@ -5,15 +5,15 @@
 <style>
 /* Layout: full-bleed 3D court under a broadcast HUD; career screens are full-screen panels over a dimmed court. */
 :root {
-  --night: #0a1120;        /* stadium night */
-  --panel: #101a2e;        /* HUD panels */
-  --panel-2: #17233d;
-  --line: #2a3a5c;
+  --night: #0a1737;        /* stadium night */
+  --panel: #102a55;        /* HUD panels */
+  --panel-2: #194fa5;
+  --line: #41619a;
   --chalk: #f3f6fb;        /* text */
-  --muted: #93a3c2;
+  --muted: #b2cbea;
   --ball: #d8f23a;         /* ball yellow, the one accent */
-  --you: #ff8a3d;
-  --cpu: #e5484d;
+  --you: #f98b2c;
+  --cpu: #e93939;
   --gold: #f2c14e;         /* trophies */
   --display: "Saira Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
   --body: "Archivo", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -25,6 +25,9 @@ body { background: var(--night); color: var(--chalk); font-family: var(--body); 
 #stage { position: fixed; inset: 0; touch-action: none; }
 #stage canvas { display: block; width: 100%; height: 100%; }
 #stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 58%, rgba(0,0,0,.38) 100%); }
+/* The menu vignette is screen-shaped and used to darken the turf
+   differently in portrait and landscape. Keep the in-match colour neutral. */
+#stage:has(+ #hud:not([hidden]))::after { opacity:0; }
 .hud { position: fixed; inset: 0; pointer-events: none; font-family: var(--display); }
 .hud > * { pointer-events: auto; }
 button { font-family: inherit; }
@@ -370,14 +373,47 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
 </style>
 
 <style>
+/* The target is pegged to the exact bounce coordinates; not a separate button.
+   A CSS-pixel ring is legible even when the GPU uses a lower render scale. */
+#serveAimPin { position:absolute; width:26px; height:26px; border:2px solid #e7ff51;
+  border-radius:50%; box-shadow:0 0 0 1.5px #06122e, inset 0 0 0 1px #06122e;
+  transform:translate(-50%,-50%); pointer-events:none; z-index:7; }
+#serveAimPin::after { content:''; position:absolute; width:6px;height:6px; border-radius:50%;
+  background:#efff87; box-shadow:0 0 0 1px #07122e; top:50%;left:50%;transform:translate(-50%,-50%); }
+#serveAimPin[hidden] { display:none; }
+@media (orientation:landscape) and (max-height:480px) {
+  body.srv-me #call { top:calc(7px + env(safe-area-inset-top,0px)); max-width:37vw; font-size:11px; padding:4px 8px; }
+  body.srv-me #serveFormationToggle { top:calc(57px + env(safe-area-inset-top,0px)); min-height:36px; font-size:11px; }
+}
 #serveFormationToggle { position:absolute; right:max(12px,env(safe-area-inset-right,0px)); top:calc(98px + env(safe-area-inset-top,0px)); min-height:44px; padding:6px 10px; background:#0c1726d9; color:#f1f6fa; border:1px solid #50667b; border-radius:7px; font:650 12px system-ui,sans-serif; z-index:8; cursor:pointer; }
 #serveFormationToggle[aria-pressed="true"] { border-color:#d8f23a; color:#d8f23a; }
 #serveFormationToggle:focus-visible { outline:2px solid white; outline-offset:2px; }
 body.srv-me #prompt { bottom:calc(28px + env(safe-area-inset-bottom,0px)); width:max-content; max-width:92vw; font:650 clamp(12px,1.9vw,16px)/1.4 system-ui,sans-serif; letter-spacing:normal; text-transform:none; text-align:center; white-space:normal; color:#eef6fe; background:#0a1522c9; border-radius:6px; padding:6px 10px; animation:none; }
+@media (orientation:landscape) and (max-height:480px) {
+  body.srv-me #prompt { bottom:calc(8px + env(safe-area-inset-bottom,0px)); font-size:11px; padding:4px 8px;max-width:65vw; }
+}
 body.srv-me #legend { visibility:hidden; }
 body.srv-me #stage { cursor:crosshair; }
 body.srv-me #proPad { opacity:.8; }
 @media (max-width:520px) { #serveFormationToggle { top:calc(98px + env(safe-area-inset-top,0px)); font-size:11px; } }
 #btnContra { position:absolute; right:max(12px,env(safe-area-inset-right,0px)); bottom:calc(148px + env(safe-area-inset-bottom,0px)); max-width:160px; min-height:48px; padding:9px 13px; background:#17334b; color:#fff; border:1px solid #91b7ce; border-radius:8px; font:700 13px system-ui,sans-serif; z-index:9; touch-action:manipulation; }
 #btnContra[aria-pressed="true"] { background:#d8f23a; color:#14202b; }
+</style>
+
+<style>
+/* Original blue-and-gold sports broadcast material system. All hit areas,
+   control positions, court space and hierarchy remain unchanged. */
+:root { --gold-rim:#c89343; --ice:#a2e2fe; --violet:#6150a0; }
+.overlay { background:radial-gradient(ellipse at 50% 18%,#194fa5df 0%,#142b61ef 48%,#0b153bf2 100%); }
+#board { background:linear-gradient(155deg,#2157a7ef,#12254bea 62%,#272052ee);
+  border:1px solid var(--gold-rim); box-shadow:0 5px 15px #07152a9c,inset 0 1px 0 #ffe1a65c; }
+#board .venue { color:var(--ice); background:linear-gradient(90deg,#12366e,#23265c); }
+#board #pP { color:#251600;background:linear-gradient(#ffe3a1,#f6b54b 55%,#d58a29);text-shadow:0 1px 0 #fff1b880; }
+#board #pC { color:white;background:linear-gradient(#246fce,#1255aa 62%,#173682); }
+.iconbtn,.btn.ghost,.seg button,.tile:not(.primary) { background:linear-gradient(155deg,#1d4d94,#142e60 53%,#202454);
+  border-color:#c893437d;box-shadow:inset 0 1px 0 #a2e2fe40,0 3px 7px #0a153e5c; }
+.btn:not(.ghost),.tile.primary,.seg button[aria-pressed="true"] { color:#281900;background:linear-gradient(#ffe5aa,#ffc45e 48%,#e69b38);
+  border:1px solid #ffe1a1;box-shadow:inset 0 1px 0 #fff2ce,0 3px 5px #0b143e70; }
+.tile.primary span { color:#4c2b09; }
+.seg button[aria-pressed="true"] { border-color:#ffe7ba; }
 </style>

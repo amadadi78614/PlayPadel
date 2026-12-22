@@ -212,6 +212,7 @@ function renderLook() {
     <span class="lab">Shorts</span>${sw('shorts', LOOK.shorts)}
     <span class="lab">Racket</span>${sw('racket', LOOK.racket)}`;
   $('inName').addEventListener('input', e => { career.name = e.target.value.trim().slice(0, 14) || 'You'; saveSoon(); });
+  $('inName').addEventListener('change', rebuildPreview);
   $('inCountry').addEventListener('change', e => { career.country = e.target.value; saveSoon(); });
   $('inNum').addEventListener('change', e => { career.num = clamp(Math.round(+e.target.value || 8), 1, 99); e.target.value = career.num; saveSoon(); rebuildPreview(); });
 }
@@ -235,7 +236,7 @@ function initPreview() {
     pv = { r2, sc, cam, model: null, p: { vx: 0, vz: 0, run: 0, swing: 0, swingType: 'fore' }, t: 0, k: 0 };
   } catch (e) { pv = null; }
 }
-function rebuildPreview() { if (!pv) return; if (pv.model) disposeModel(pv.model); pv.model = makePlayer(career.look, career.num, undefined, 0); pv.sc.add(pv.model.g); pv.p.mesh = pv.model; }
+function rebuildPreview() { if (!pv) return; if (pv.model) disposeModel(pv.model); pv.model = makePlayer(career.look, career.num, undefined, 0, career.name); pv.sc.add(pv.model.g); pv.p.mesh = pv.model; }
 function previewSwing(type) { if (pv) { pv.p.swing = .32; pv.p.swingType = type; } }
 function drawPreview(dt) {
   if (!pv || !pv.model || $('player').hidden) return;
@@ -275,7 +276,7 @@ for (const seg of document.querySelectorAll('.seg[data-key]')) {
   const key = seg.dataset.key;
   const sync = () => seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(String(settings[key]) === b.dataset.v)));
   seg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.getAttribute('aria-disabled') === 'true') return;
-    settings[key] = key === 'games' ? +b.dataset.v : b.dataset.v; if (key !== 'start') store.set(key === 'controls' ? 'controls_v3' : key === 'cam' ? 'cam_v2' : key, b.dataset.v); sync(); if (key === 'side') applySides(); if (key === 'players') { loadRealPlayers(realArrived); rebuildMenuScene(); } if (key === 'quality') applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality); if (key === 'voice' && settings.voice === '1') speak('Fifteen love'); renderSettingsHint(); if (key === 'controls') applyControlsClass(); if (key === 'roster') applyRoster(); if (key === 'court') setCourtColour(settings.court); });
+    settings[key] = key === 'games' ? +b.dataset.v : b.dataset.v; if (key !== 'start') store.set(key === 'controls' ? 'controls_v3' : key === 'cam' ? 'cam_v2' : key, b.dataset.v); sync(); if (key === 'cam') { document.querySelectorAll('.seg[data-key="cam"] button').forEach(b => b.setAttribute('aria-pressed', String(settings.cam === b.dataset.v))); if (inMatch()) { setCamera(true); camera.updateMatrixWorld(true); drawBackdrop(); } } if (key === 'side') applySides(); if (key === 'players') { loadRealPlayers(realArrived); rebuildMenuScene(); } if (key === 'quality') applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality); if (key === 'voice' && settings.voice === '1') speak('Fifteen love'); renderSettingsHint(); if (key === 'controls') applyControlsClass(); if (key === 'roster') applyRoster(); if (key === 'court') setCourtColour(settings.court); });
   sync();
 }
 document.querySelectorAll('[data-go="home"]').forEach(b => b.addEventListener('click', goHome));

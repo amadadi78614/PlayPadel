@@ -109,13 +109,13 @@ renderer.outputEncoding = THREE.sRGBEncoding;
 stageEl.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x070d1a);
-scene.fog = new THREE.FogExp2(0x5a4650, 0.0042); // subtle arena depth (Gemini); ~3% at 40 m, so the court stays clear
+scene.fog = new THREE.FogExp2(0x394473, 0.0042); // subtle arena depth (Gemini); ~3% at 40 m, so the court stays clear
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
 
 // Less flat fill, stronger key: the court reads lit against a dark arena and player shadows show on the turf.
 // Golden hour to match the Lowveld painting: warm low sun from behind the far end, cool-violet sky fill.
-const hemi = new THREE.HemisphereLight(0xd9e5ff, 0x57606e, 0.82); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffe0b9, 1.3);
+const hemi = new THREE.HemisphereLight(0xcdeaff, 0x6150a0, 0.72); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffe0b9, 1.4);
 // High arena floodlights instead of a low harsh sun: short shadows preserve ball/feet clarity.
 sun.position.set(-6, 14, -16); sun.castShadow = true; sun.shadow.normalBias = .018; sun.shadow.bias = -.00015;
 sun.shadow.mapSize.set(2048, 2048);
@@ -140,7 +140,7 @@ ground.visible = VENUE === 'arena'; // complete arena ground; rooftop retains th
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
 // court turf
 // Original high-resolution turf: multi-scale, non-striped fibre and sand grain.
-const COURT_COLOURS = { blue: ['#083681', 0x1a2433], teal: ['#0e6373', 0x16252c], midnight: ['#10254e', 0x171f2b], green: ['#0b513c', 0x18241f], grey: ['#39485b', 0x222d3a] };
+const COURT_COLOURS = { blue: ['#0d5af8', 0x194fa5], teal: ['#0e6373', 0x16252c], midnight: ['#10254e', 0x171f2b], green: ['#0b513c', 0x18241f], grey: ['#39485b', 0x222d3a] };
 const makeTurf = hex => {
   const t=canvasTex(1024,2048,(g,w,h)=>{
     const base=[1,3,5].map(n=>parseInt(hex.slice(n,n+2),16)), rnd=mulberry32(0x50414445);
@@ -150,7 +150,10 @@ const makeTurf = hex => {
       const i=(y*w+x)*4, broad=2.6*Math.sin(x*.028+y*.017)+1.8*Math.sin(y*.043-x*.019);
       const u=rnd(),noise=(u-.5)*17+(rnd()-.5)*7+broad;
       const sand=u>.977?11:0;
-      d[i]=clamp(base[0]+noise*.55+sand,0,255);d[i+1]=clamp(base[1]+noise*.88+sand,0,255);d[i+2]=clamp(base[2]+noise*1.2+sand,0,255);d[i+3]=255;
+      // A baked, broad centre-to-edge light falloff gives the court volume
+      // without an extra render pass or flickering additive floor lights.
+      const nx=2*x/w-1,ny=2*y/h-1,lit=1.00-.14*nx*nx-.065*ny*ny;
+      d[i]=clamp(base[0]*lit+noise*.55+sand,0,255);d[i+1]=clamp(base[1]*lit+noise*.88+sand,0,255);d[i+2]=clamp(base[2]*lit+noise*1.2+sand,0,255);d[i+3]=255;
     }
     g.putImageData(img,0,0);
     // Short flecks aligned roughly with the groomed turf, never long painted bands.
@@ -163,7 +166,7 @@ const makeTurf = hex => {
       const q=g.createRadialGradient(w*x,h*z,0,w*x,h*z,w*.18);q.addColorStop(0,'rgba(174,195,216,.038)');q.addColorStop(1,'rgba(174,195,216,0)');g.fillStyle=q;g.fillRect(0,0,w,h);
     }
     for(const [x0,y0,x1,y1] of [[0,0,48,0],[w,0,w-48,0],[0,0,0,48],[0,h,0,h-48]]){
-      const q=g.createLinearGradient(x0,y0,x1,y1);q.addColorStop(0,'rgba(0,8,26,.24)');q.addColorStop(1,'rgba(0,8,26,0)');g.fillStyle=q;g.fillRect(0,0,w,h);
+      const q=g.createLinearGradient(x0,y0,x1,y1);q.addColorStop(0,'rgba(21,15,60,.24)');q.addColorStop(1,'rgba(21,15,60,0)');g.fillStyle=q;g.fillRect(0,0,w,h);
     }
   });
   t.anisotropy=Math.min(16,renderer.capabilities?.getMaxAnisotropy?.()||8);
@@ -172,8 +175,12 @@ const makeTurf = hex => {
 };
 let turfColour=COURT_COLOURS[settings.court]?settings.court:'blue';
 const turf=makeTurf(COURT_COLOURS[turfColour][0]);
-const court=new THREE.Mesh(new THREE.PlaneGeometry(COURT_X*2,COURT_Z*2),new THREE.MeshStandardMaterial({map:turf,roughness:.97,toneMapped:false}));
-court.rotation.x=-Math.PI/2;court.receiveShadow=true;scene.add(court);
+const court=new THREE.Mesh(new THREE.PlaneGeometry(COURT_X*2,COURT_Z*2),new THREE.MeshBasicMaterial({map:turf,toneMapped:false,fog:false}));
+court.rotation.x=-Math.PI/2;scene.add(court);
+// Calibrated sRGB turf is independent of exposure; the separate violet shadow
+// receiver provides depth, with the existing static/dynamic shadow policy.
+const courtShade=new THREE.Mesh(court.geometry,new THREE.ShadowMaterial({color:srgb(0x6150a0),opacity:.34,depthWrite:false,toneMapped:false,fog:false}));
+courtShade.name='Court shadow overlay';courtShade.rotation.x=-Math.PI/2;courtShade.position.y=.002;courtShade.receiveShadow=true;scene.add(courtShade);
 const apronTex = canvasTex(256, 256, (g,w,h) => {
   g.fillStyle='#d6dfec';g.fillRect(0,0,w,h);const rnd=mulberry32(0x52554e4f);
   for(let i=0;i<10000;i++){g.fillStyle=rnd()<.5?'rgba(0,0,0,.10)':'rgba(255,255,255,.13)';g.fillRect(rnd()*w,rnd()*h,1,1);}
@@ -206,11 +213,11 @@ const glassTex = canvasTex(128,256,(g,w,h)=>{
   g.fillStyle='rgba(217,240,255,.82)';g.fillRect(0,0,1,h);g.fillRect(w-1,0,1,h);g.fillRect(0,0,w,2);
   g.fillStyle='rgba(215,239,255,.40)';g.fillRect(8,0,2,h);
 },[4,1]);
-const glassMat = new THREE.MeshStandardMaterial({ color: 0xc7eaff, map:glassTex, transparent: true, opacity: .23, roughness: .12, metalness: .06, side: THREE.DoubleSide, depthWrite: false });
+const glassMat = new THREE.MeshStandardMaterial({ color: srgb(0xd9ebfa), map:glassTex, transparent: true, opacity: .20, roughness: .12, metalness: .06, side: THREE.DoubleSide, depthWrite: false });
 glassMat.forceSinglePass=true;
 // Fresnel sheen: glass brightens and becomes more opaque at grazing angles, so the walls read as real glass panes.
 const glassFresnel = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>',
-  'float frn = pow(1.0 - abs(dot(normalize(-vViewPosition), normalize(normal))), 3.0); gl_FragColor.rgb += vec3(.75, .85, .95) * frn * .19; gl_FragColor.a = min(1.0, gl_FragColor.a + frn * .19);\n#include <dithering_fragment>'); };
+  'float frn = pow(1.0 - abs(dot(normalize(-vViewPosition), normalize(normal))), 3.0); gl_FragColor.rgb += vec3(.75, .85, .95) * frn * .12; gl_FragColor.a = min(1.0, gl_FragColor.a + frn * .12);\n#include <dithering_fragment>'); };
 glassMat.onBeforeCompile = glassFresnel; glassMat.customProgramCacheKey = () => 'glass-fresnel';
 const sideGlassTex=glassTex.clone();sideGlassTex.repeat.set(2,1);sideGlassTex.needsUpdate=true;
 const sideGlassMat=glassMat.clone();sideGlassMat.map=sideGlassTex;sideGlassMat.forceSinglePass=true;sideGlassMat.onBeforeCompile=glassFresnel;sideGlassMat.customProgramCacheKey=()=>'glass-fresnel';
@@ -325,15 +332,16 @@ for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(
 // far-half curved LED court masts above are the only luminaires for both venues.
 // No obsolete near-camera poles, suspended lamps or blank fascia planes.
 // serve box highlight + landing ring
-const boxHL = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X, SVC_Z), new THREE.MeshBasicMaterial({ color: 0xd8f23a, transparent: true, opacity: .24, depthWrite: false }));
+const boxHL = new THREE.Mesh(new THREE.PlaneGeometry(COURT_X, SVC_Z), new THREE.MeshBasicMaterial({ color: srgb(0xd8f23a), transparent: true, opacity: .10, depthWrite: false, toneMapped:false }));
 boxHL.rotation.x = -Math.PI / 2; boxHL.position.y = .006; boxHL.visible = false; scene.add(boxHL);
 const ring = new THREE.Mesh(new THREE.RingGeometry(.22, .3, 28), new THREE.MeshBasicMaterial({ color: 0xd8f23a, transparent: true, opacity: .8, depthWrite: false }));
 ring.rotation.x = -Math.PI / 2; ring.position.y = .008; ring.visible = false; scene.add(ring);
 
 // serve target (you place it inside the diagonal box)
 const reticle = new THREE.Group();
-reticle.add(new THREE.Mesh(new THREE.RingGeometry(.5, .64, 36), new THREE.MeshBasicMaterial({ color: 0xd8f23a, transparent: true, opacity: .95, depthWrite: false })));
-for (const r of [0, Math.PI / 2]) { const bar = new THREE.Mesh(new THREE.PlaneGeometry(1.6, .08), new THREE.MeshBasicMaterial({ color: 0xd8f23a, transparent: true, opacity: .9, depthWrite: false })); bar.rotation.z = r; reticle.add(bar); }
+const serveInk=new THREE.MeshBasicMaterial({color:srgb(0xd8f23a),transparent:true,opacity:.9,depthWrite:false,toneMapped:false});
+reticle.add(new THREE.Mesh(new THREE.RingGeometry(.5,.63,36),serveInk));
+for (const r of [0, Math.PI / 2]) { const bar = new THREE.Mesh(new THREE.PlaneGeometry(1.6,.06),serveInk); bar.rotation.z = r; reticle.add(bar); }
 reticle.rotation.x = -Math.PI / 2; reticle.position.y = .012; reticle.visible = false; scene.add(reticle);
 
 // ball, shadow, trail

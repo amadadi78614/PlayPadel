@@ -35,11 +35,11 @@ function me() { const a = career.attrs, k = ME.k;   // cached: called every step
   move: 6.3 + a.speed * .3, reach: 1.06 + a.reach * .055, drive: 11 + a.power * .35, powerDrive: 14 + a.power * .45,
   scatter: .95 - a.control * .07, serveSpeed: 9 + a.serve * .45, serveScatter: .8 - a.serve * .06, smash: 17 + a.smash * .8, kick: a.smash >= 4 }; }
 function buildModels(ctx) {
-  const looks = { Player: { look: career.look, num: career.num, marker: 0xff8a3d }, Partner: { look: PART[ctx.partner].look, num: PART[ctx.partner].look.num },
-    'CPU Left': { look: ctx.opp.looks[0], num: ctx.opp.nums[0] }, 'CPU Right': { look: ctx.opp.looks[1], num: ctx.opp.nums[1] } };
+  const looks = { Player: { look: career.look, num: career.num, marker: 0xff8a3d, name: career.name }, Partner: { look: PART[ctx.partner].look, num: PART[ctx.partner].look.num, name: PART[ctx.partner].short },
+    'CPU Left': { look: ctx.opp.looks[0], num: ctx.opp.nums[0], name: (ctx.opp.name || '').split(' / ')[0] || 'Opponent' }, 'CPU Right': { look: ctx.opp.looks[1], num: ctx.opp.nums[1], name: (ctx.opp.name || '').split(' / ')[1] || 'Opponent' } };
   let slot = 0;
   for (const [k, p] of Object.entries(players)) { disposeModel(p.mesh); const L = looks[k];
-    p.mesh = makePlayer(L.look, L.num, L.marker, slot++); p.mesh.g.rotation.y = p.team === 'P' ? Math.PI : 0; scene.add(p.mesh.g);
+    p.mesh = makePlayer(L.look, L.num, L.marker, slot++, L.name); p.mesh.g.rotation.y = p.team === 'P' ? Math.PI : 0; scene.add(p.mesh.g);
     if (k === 'Player') { const a = new THREE.Mesh(new THREE.ConeGeometry(.16, .3, 4), new THREE.MeshBasicMaterial({ color: 0xff8a3d })); a.rotation.x = Math.PI; a.position.y = 2.35; p.mesh.g.add(a); p.mesh.J.youArrow = a; } }
 }
 function configureAI(ctx) {
@@ -1420,6 +1420,47 @@ function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0)
   outPos.copy(outLook).addScaledVector(CAM_BACK, distance + .3);
   return fov;
 }
+// Player view is an ORIGINAL optional low, near-court perspective. Unlike the
+// approved full-court CAMC, it crops empty perimeter when possible so the player
+// is materially larger. Fit all four athletes and the live ball, not just Player.
+// It is a centred, fixed-direction dolly: no camera yaw, no remapping of movement.
+let playerCamMin = 0;
+function playerFit(x, y, z, ox, oy, oz, tanH, tanV, pad) {
+  const dy = y - oy, dz = z - oz;
+  const depth = dy * CAM_BACK.y + dz * CAM_BACK.z;
+  const up = dy * CAM_UP.y + dz * CAM_UP.z;
+  return depth + Math.max((Math.abs(x - ox) + pad) / (tanH * .91),
+    (Math.abs(up) + pad) / (tanV * (up > 0 ? .73 : .88)));
+}
+function playerCamera(outPos, outLook, aspect) {
+  const portrait = aspect < 1, angle = (portrait ? 16 : 11) * Math.PI / 180;
+  const fov = portrait ? 68 : 25, tanV = Math.tan(fov * Math.PI / 360), tanH = tanV * Math.max(.25, aspect);
+  const oy = 1.3, oz = portrait ? 3.0 : 5.5;
+  outLook.set(0, oy, oz);
+  CAM_BACK.set(0, Math.sin(angle), Math.cos(angle)); CAM_UP.set(0, Math.cos(angle), -Math.sin(angle));
+  // Keep the eye above the near back glass and outside the playing area.
+  let d = Math.max((11.8 - oz) / CAM_BACK.z, (3.85 - oy) / CAM_BACK.y);
+  for (const key of ['Player', 'Partner', 'CPU Left', 'CPU Right']) {
+    const p = players[key]; if (!p || !p.mesh) continue;
+    d = Math.max(d, playerFit(p.x, 0, p.z, 0, oy, oz, tanH, tanV, .40),
+      playerFit(p.x, 2.45, p.z, 0, oy, oz, tanH, tanV, .25));
+  }
+  // The service box remains fully visible for screen-space aiming/tapping.
+  if (S.phase === 'serveWait' || S.phase === 'humanServe') {
+    for (const x of [-COURT_X, COURT_X]) d = Math.max(d, playerFit(x, 0, -SVC_Z, 0, oy, oz, tanH, tanV, .15), playerFit(x, 0, 0, 0, oy, oz, tanH, tanV, .15));
+  }
+  const tracking = (S.phase === 'rally' || S.phase === 'aiServe' || S.phase === 'humanServe') && !ball.out;
+  if (tracking) d = Math.max(d, playerFit(ball.x, ball.y, ball.z, 0, oy, oz, tanH, tanV, .38));
+  playerCamMin = d + .2;
+  // Reserve space for the ball a fraction of a second ahead. Grow the framing
+  // in advance for a lob or fast wall return, then ease back inward when safe.
+  if (tracking) {
+    const t = .22, bx = clamp(ball.x + ball.vx*t, -RUNOFF_X, RUNOFF_X), bz = clamp(ball.z + ball.vz*t, -COURT_Z, COURT_Z), by = clamp(ball.y + ball.vy*t - .5*G*t*t, 0, 9);
+    d = Math.max(d, playerFit(bx, by, bz, 0, oy, oz, tanH, tanV, .5));
+  }
+  outPos.copy(outLook).addScaledVector(CAM_BACK, d + .45);
+  return fov;
+}
 const CAMC = { l: { y: 6.0, z: 23.0, fz: 0, lz: 0, fx: 0, bx: 0, fov: 25 }, lw: { y: 6.2, z: 23.0, fz: 0, lz: 0.2, fx: 0, bx: 0, fov: 24 }, p: { y: 11.2, z: 16.4, fz: .08, lz: .6, fx: .06, bx: .03, fov: 62 } };
 // Upright phones (owner, S22 21 Dec: "the court is cut off on both sides"): the whole court must fit, both near corners
 // and your partner, with your player following as before. Solved for the biggest players that still fit the 10 m width,
@@ -1428,11 +1469,39 @@ const CAMC = { l: { y: 6.0, z: 23.0, fz: 0, lz: 0, fx: 0, bx: 0, fov: 25 }, lw: 
 const PCAM = { y: 0, z: 0, fz: .08, lz: 0, fx: .06, bx: .03, fov: 0 };
 function portraitCam(a) { const t = clamp((a - .466) / (.604 - .466), -.5, 1), m = (u, v) => u + (v - u) * t;
   PCAM.y = m(23.85, 22.5); PCAM.z = m(37.16, 39.97); PCAM.lz = m(-1, 1); PCAM.fov = m(36, 27); return PCAM; }
+// A service-only, fixed elevated view on landscape screens. The approved
+// rally/portrait framing remains untouched, and the court-ray uses this same camera.
+let serveViewWas=false;
+const SERVE_AIM_SCREEN=new THREE.Vector3();
+function landscapeServeView() {
+  return innerWidth>innerHeight && settings.cam==='behind' && S.mode==='match' &&
+    S.server==='Player' && ['serveWait','humanServe'].includes(S.phase);
+}
+function drawServePin() {
+  const pin=$('serveAimPin');
+  if (!pin) return;
+  const active=S.server==='Player' && ['serveWait','humanServe'].includes(S.phase) &&
+    !!S.serveAim && reticle.visible && !$('hud').hidden && !S.paused;
+  if (!active) {pin.hidden=true;return;}
+  camera.updateMatrixWorld(true);
+  const v=SERVE_AIM_SCREEN.set(S.serveAim.x,0,S.serveAim.z).project(camera);
+  if (Math.abs(v.x)>1||Math.abs(v.y)>1||v.z< -1||v.z>1) {pin.hidden=true;return;}
+  pin.hidden=false;
+  pin.style.left=((v.x+1)*50)+'%';pin.style.top=((1-v.y)*50)+'%';
+}
 function setCamera(snap) {
   let fov;
+  const serveView=landscapeServeView();
+  if(serveView&&!serveViewWas)snap=true;
+  serveViewWas=serveView;
   if (S.phase === 'menu') {
     const t = performance.now() / 9000; camPos.set(Math.sin(t) * 13, 5.5, Math.cos(t) * 13);
     camLook.set(0, .8, 0); fov = innerHeight > innerWidth ? 66 : 48;
+  } else if (serveView) {
+    const C=innerWidth/innerHeight>1.95?CAMC.lw:CAMC.l;
+    camPos.set(0,26,31);camLook.set(0,0,.8);fov=C.fov;
+  } else if (settings.cam === 'player') {
+    fov = playerCamera(camPos, camLook, camera.aspect);
   } else if (settings.cam === 'behind') {
     // Fixed long-lens broadcast camera, framed to match London Padel Club's court view (owner's choice): centred far
     // behind your baseline (6 m up, 13 m back, 25 deg lens) so the court fills the width with flat, TV-like perspective.
@@ -1594,7 +1663,16 @@ function draw(dt) {
   approach.visible = !!(hc && S.phase === 'rally' && hc.ttc < 1.1 && inMatch());
   if (approach.visible) { const d = hc.ttc - LEAD; approach.scale.setScalar(.5 + .65 * clamp(d / .68, 0, 1)); approach.position.set(P.x, .015, P.z);
     approach.material.color.set(Math.abs(d) <= .06 ? 0xd8f23a : 0xb8d8ed); approach.material.opacity = Math.abs(d) <= .06 ? .95 : .44 + .22 * (1 - clamp(d / .68, 0, 1)); }
-  setCamera(false); camera.position.lerp(camPos, 1 - Math.exp(-dt * 5)); camLookS.lerp(camLook, 1 - Math.exp(-dt * 5)); camera.lookAt(camLookS);
+  setCamera(false);
+  if (settings.cam === 'player' && S.phase !== 'menu') {
+    // Compensate for a sudden rebound or moving player before smoothing.
+    const current = camera.position.distanceTo(camLook), target = camPos.distanceTo(camLook);
+    if (current < playerCamMin) camera.position.copy(camLook).addScaledVector(CAM_BACK, playerCamMin);
+    camera.position.lerp(camPos, 1 - Math.exp(-dt * (target > current ? 9 : 2.8)));
+    camLookS.copy(camLook);
+  } else { camera.position.lerp(camPos, 1 - Math.exp(-dt * 5)); camLookS.lerp(camLook, 1 - Math.exp(-dt * 5)); }
+  camera.lookAt(camLookS);
+  drawServePin();
   if (S.shake > 0) S.shake = Math.max(0, S.shake - dt);
 }
 // timing meter: a ring that shrinks onto your marker; press when they meet

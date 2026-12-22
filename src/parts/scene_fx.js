@@ -20,9 +20,9 @@ if (VENUE === 'arena') {
   const rows=6,cols=42,dummy=new THREE.Object3D(), aisle=c=>c%14===6||c%14===7;
   const occupied=[];const rgen=mulberry32(0x4152454e);
   const startX=RUNOFF_X+.62,pitch=.72, rise=.43, first=.47, stepWidth=.74;
-  const concrete=new THREE.MeshStandardMaterial({color:srgb(0x364352),roughness:.92});
-  const fascia=new THREE.MeshStandardMaterial({color:srgb(0x132135),roughness:.72});
-  const rails=new THREE.MeshStandardMaterial({color:srgb(0x637488),metalness:.4,roughness:.48});
+  const concrete=new THREE.MeshStandardMaterial({color:srgb(0x344570),roughness:.92});
+  const fascia=new THREE.MeshStandardMaterial({color:srgb(0x14284d),roughness:.72});
+  const rails=new THREE.MeshStandardMaterial({color:srgb(0x6c86bb),metalness:.4,roughness:.48});
   const trim=new THREE.MeshBasicMaterial({color:srgb(0x879caf),toneMapped:false});
   const accent=new THREE.MeshBasicMaterial({color:srgb(0xd8f23a),toneMapped:false});
   const seatMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.72});
@@ -68,6 +68,45 @@ if (VENUE === 'arena') {
   });
   const sign=new THREE.Mesh(new THREE.PlaneGeometry(9.6,2.4),new THREE.MeshBasicMaterial({map:banner,toneMapped:false}));
   sign.name='arena-championship-brand';sign.position.set(0,1.48,-15.46);scene.add(sign);
+  // Original Lowveld championship pavilion: a finished, grounded venue beyond the end concourse.
+  // All architecture sits behind the retaining wall, never above the playing court or in a gate/runoff.
+  // The glazed illuminated bays are a baked surface (no extra real lights or transparency passes).
+  const pavilionGlass=canvasTex(512,256,(g,w,h)=>{
+    const grad=g.createLinearGradient(0,0,0,h);
+    grad.addColorStop(0,'#172737');grad.addColorStop(.22,'#765040');grad.addColorStop(.68,'#b78349');grad.addColorStop(1,'#252a36');
+    g.fillStyle=grad;g.fillRect(0,0,w,h);
+    // A deep interior, warm ceiling strips, muted furniture silhouettes, reflections and dark mullions.
+    for(let k=0;k<3;k++){
+      const x=k*w/3;
+      g.fillStyle='#1b2029';g.fillRect(x+9,h*.62,w/3-18,h*.38);
+      const q=g.createRadialGradient(x+w/6,h*.16,2,x+w/6,h*.16,h*.58);
+      q.addColorStop(0,'rgba(255,222,157,.8)');q.addColorStop(1,'rgba(255,187,99,0)');
+      g.fillStyle=q;g.fillRect(x,0,w/3,h);
+      g.fillStyle='#d1ab79';g.fillRect(x+25,22,w/3-50,3);
+      g.fillStyle='#354653';g.fillRect(x+22,147,w/3-44,3);
+      g.fillStyle='#141f2c';g.fillRect(x,0,7,h);
+    }
+    g.fillStyle='rgba(170,205,230,.12)';g.beginPath();g.moveTo(0,0);g.lineTo(w*.28,0);g.lineTo(w*.8,h);g.lineTo(w*.58,h);g.closePath();g.fill();
+    g.fillStyle='#14202b';g.fillRect(0,0,w,7);g.fillRect(0,h-7,w,7);g.fillRect(w-7,0,7,h);
+  });
+  const pavilionMat=new THREE.MeshBasicMaterial({map:pavilionGlass,toneMapped:false});
+  // Deep base masonry, upper glazing, separate roof fascia and vertical fins.
+  box('arena-end-pavilion-base',28,2.8,2.8,0,1.4,-17.25,fascia);
+  box('arena-end-pavilion-rear',28,2.5,.22,0,4.05,-18.53,concrete);
+  box('arena-end-pavilion-canopy',28.5,.22,3.15,0,5.4,-17.12,fascia);
+  box('arena-end-pavilion-sill',28.3,.12,.33,0,2.91,-15.98,rails);
+  const warmStrip=new THREE.MeshBasicMaterial({color:srgb(0xf2bb76),toneMapped:false});
+  box('arena-end-pavilion-light',27.6,.035,.08,0,5.25,-15.78,warmStrip);
+  for(let x=-10.5;x<=10.5;x+=3.5){
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(3.35,2.22),pavilionMat);
+    m.name='arena-end-pavilion-bay';m.position.set(x,4.12,-16.02);scene.add(m);
+  }
+  for(let x=-12.25;x<=12.3;x+=3.5)box('arena-end-pavilion-fin',.14,2.43,.25,x,4.12,-15.91,rails);
+  for(const sx of [-1,1]){
+    box('arena-end-pavilion-end',.31,2.5,2.8,sx*14,4.05,-17.25,fascia);
+    // End columns carry the canopy; no unsupported/floating architecture.
+    box('arena-end-pavilion-column',.38,5.28,.41,sx*13.7,2.64,-15.88,fascia);
+  }
   // Molded seat backs and cushions use two instanced draws, no physics/animation.
   const cushions=new THREE.InstancedMesh(new THREE.BoxGeometry(.44,.075,.47),seatMat,occupied.length);
   const backs=new THREE.InstancedMesh(new THREE.BoxGeometry(.105,.43,.47),seatMat,occupied.length);
@@ -205,10 +244,12 @@ if (VENUE === 'rooftop') {
   // and restrained fine texture. Small grout lines rather than a giant tiled grid.
   const deckTex=canvasTex(512,512,(g,w,h)=>{
     const rnd=mulberry32(77);
-    g.fillStyle='#262b30';g.fillRect(0,0,w,h);
+    g.fillStyle='#131a39';g.fillRect(0,0,w,h);
     for(let row=0;row<4;row++)for(let col=-1;col<3;col++){
-      const x=col*256+(row%2)*128,y=row*128,v=Math.floor(64+rnd()*9);
-      g.fillStyle=`rgb(${v+6},${v+4},${v+1})`;g.fillRect(x+1,y+1,254,126);
+      const x=col*256+(row%2)*128,y=row*128,v=Math.floor(23+rnd()*9);
+      g.fillStyle=`rgb(${v+2},${v+10},${v+31})`;g.fillRect(x+1,y+1,254,126);
+      g.fillStyle='rgba(162,226,254,.17)';g.fillRect(x+2,y+2,252,1);g.fillRect(x+2,y+3,1,123);
+      g.fillStyle='rgba(29,20,70,.35)';g.fillRect(x+2,y+125,252,1);g.fillRect(x+253,y+3,1,123);
     }
     for(let i=0;i<55000;i++){g.fillStyle=rnd()<.5?'rgba(5,8,12,.10)':'rgba(165,175,185,.075)';g.fillRect(rnd()*w,rnd()*h,.6+rnd()*1.2,.6+rnd()*1.5);}
   },[7.5,8.5]);deckTex.anisotropy=8;
@@ -218,12 +259,12 @@ if (VENUE === 'rooftop') {
   // the court sits on a low plinth with a warm LED lip all round, like the reference rooftop court
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(COURT_X * 2 + .8, .05, COURT_Z * 2 + .8), new THREE.MeshStandardMaterial({ color: srgb(0x111720), roughness: .6 }));
   plinth.position.y = -.036; plinth.receiveShadow = true; scene.add(plinth);
-  const lip = new THREE.MeshBasicMaterial({ color: 0xffb35c, toneMapped: false });
+  const lip = new THREE.MeshBasicMaterial({ color: srgb(0xf98b2c), toneMapped: false });
   for (const [w, d, x, z] of [[COURT_X * 2 + .8, .04, 0, COURT_Z + .4], [COURT_X * 2 + .8, .04, 0, -COURT_Z - .4], [.04, COURT_Z * 2 + .8, COURT_X + .4, 0], [.04, COURT_Z * 2 + .8, -COURT_X - .4, 0]]) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, .03, d), lip); m.position.set(x, .012, z); scene.add(m); }
   const EX = 13.5, EZ = 15.5;                                       // balustrade line (court is ±5 x ±10, apron ±9 x ±11.5)
   const glassRail = new THREE.MeshStandardMaterial({ color: 0xd8ecff, transparent: true, opacity: .16, roughness: .05, metalness: .1, depthWrite: false, side: THREE.DoubleSide });
-  const led = new THREE.MeshBasicMaterial({ color: 0xffc47a, toneMapped: false });
+  const led = new THREE.MeshBasicMaterial({ color: srgb(0xffc47a), toneMapped: false });
   const edges = [[0, -EZ, EX * 2, 0], [-EX, 0, EZ * 2, Math.PI / 2], [EX, 0, EZ * 2, Math.PI / 2], [0, EZ, EX * 2, 0]];
   for (const [x, z, len, ry] of edges) {
     const gp = new THREE.Mesh(new THREE.PlaneGeometry(len, 1.05), glassRail); gp.position.set(x, .55, z); gp.rotation.y = ry; scene.add(gp);
@@ -233,18 +274,32 @@ if (VENUE === 'rooftop') {
   const spots = []; const r = mulberry32(2026);
   for (let z = -EZ + 1; z <= EZ - 3; z += 2.2) for (const sx of [-1, 1]) spots.push([sx * (EX - .7), z]);
   for (let x = -EX + 1.2; x <= EX - 1.2; x += 2.4) spots.push([x, -EZ + .7]);
-  const pot = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .7, .9), new THREE.MeshStandardMaterial({ color: srgb(0x46505a), roughness: .85 }), spots.length);
+  const pot = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .7, .9), new THREE.MeshStandardMaterial({ color: srgb(0x293f62), roughness: .72 }), spots.length);
+  const soil=new THREE.InstancedMesh(new THREE.BoxGeometry(.86,.025,.76),new THREE.MeshStandardMaterial({color:srgb(0x382f29),roughness:1}),spots.length);
+  const rim=new THREE.InstancedMesh(new THREE.BoxGeometry(1.03,.065,.93),new THREE.MeshStandardMaterial({color:srgb(0x53639b),roughness:.72}),spots.length);
   // agave rosettes and aloe flowers in the planters (leaf instances, one draw call), not round bushes
-  const leafGeo = new THREE.ConeGeometry(.07, .8, 4); leafGeo.translate(0, .4, 0); leafGeo.scale(1, 1, .35);
-  const LEAVES = 14, bush = new THREE.InstancedMesh(leafGeo, new THREE.MeshStandardMaterial({ color: srgb(0x6f9c86), emissive: srgb(0x0d1a14), roughness: .7 }), spots.length * LEAVES);
+  // Broad tapered succulent blades, not straight cone spikes. One low-poly instanced mesh;
+  // a folded rib and smooth curve catch the warm light without adding animation or draw calls.
+  const leafGeo=(()=>{
+    const pos=[],uv=[],idx=[],N=5;
+    for(let i=0;i<=N;i++){
+      const t=i/N, width=.09*Math.sin(Math.PI*t)*(.95-.35*t), y=.70*t, z=.18*t*t;
+      pos.push(-width,y,z,0,y,z+.024*Math.sin(Math.PI*t),width,y,z);
+      uv.push(0,t,.5,t,1,t);
+      if(i<N){const a=i*3;idx.push(a,a+3,a+1,a+1,a+3,a+4,a+1,a+4,a+2,a+2,a+4,a+5);}
+    }
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();return geo;
+  })();
+  const LEAVES = 14, bush = new THREE.InstancedMesh(leafGeo, new THREE.MeshStandardMaterial({ color: srgb(0x52947e), emissive: srgb(0x0d1a14), roughness: .8, side: THREE.DoubleSide }), spots.length * LEAVES);
   const aloeGeo = new THREE.ConeGeometry(.04, .55, 5); aloeGeo.translate(0, .275, 0);
   const aloe = new THREE.InstancedMesh(aloeGeo, new THREE.MeshStandardMaterial({ color: srgb(0xe2551f), emissive: srgb(0x5a1a05), roughness: .6 }), spots.length * 2);
   const d = new THREE.Object3D(); let bi = 0, ai = 0;
   spots.forEach(([x, z], i) => { d.position.set(x, .35, z); d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1); d.updateMatrix(); pot.setMatrixAt(i, d.matrix);
+    d.position.y=.715;d.updateMatrix();rim.setMatrixAt(i,d.matrix);d.position.y=.751;d.updateMatrix();soil.setMatrixAt(i,d.matrix);
     for (let k = 0; k < LEAVES; k++) { const yaw = k / LEAVES * Math.PI * 2 + r() * .3, tilt = .35 + (k % 3) * .28 + r() * .15;
-      d.position.set(x, .72, z); d.rotation.set(0, 0, 0); d.rotateY(yaw); d.rotateX(tilt); const sc = .75 + r() * .45; d.scale.set(sc, sc, sc); d.updateMatrix(); bush.setMatrixAt(bi++, d.matrix); }
+      d.position.set(x, .755, z); d.rotation.set(0, 0, 0); d.rotateY(yaw); d.rotateX(tilt); const sc = .75 + r() * .45; d.scale.set(sc, sc, sc); d.updateMatrix(); bush.setMatrixAt(bi++, d.matrix); }
     for (let k = 0; k < 2; k++) { d.position.set(x + (r() - .5) * .3, .9, z + (r() - .5) * .3); d.rotation.set((r() - .5) * .2, 0, (r() - .5) * .2); d.scale.set(1, .9 + r() * .6, 1); d.updateMatrix(); aloe.setMatrixAt(ai++, d.matrix); } });
-  for (const m of [pot, bush, aloe]) { m.castShadow = false; m.receiveShadow = true; scene.add(m); }
+  for (const m of [pot, rim, soil, bush, aloe]) { m.castShadow = false; m.receiveShadow = true; scene.add(m); }
   // (3D palms removed: their flat fronds read as black bars against the sun; the painting already has palms)
   // (terrace lamp posts removed: the floodlight masts on the court frame replace them)
 }

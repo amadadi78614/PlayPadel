@@ -131,7 +131,7 @@ function launchTo(tx, tz, T, netErr) {
   }
   if (netErr) ball.vy *= .45;
 }
-const SHOT_NAMES = { contrapared: 'Contrapared', drive: '', power: 'Power drive', lob: 'Lob', drop: 'Drop shot', bandeja: 'Bandeja', smash: 'Smash', kick: 'Smash por cuatro', vibora: 'Víbora', chiquita: 'Chiquita', superdrive: 'SUPER ROCKET', supersmash: 'SUPER SMASH' };
+const SHOT_NAMES = { contrapared: 'Contrapared', drive: 'Drive', volley: 'Volley', pvolley: 'Power volley', power: 'Power drive', lob: 'Lob', drop: 'Drop shot', bandeja: 'Bandeja', smash: 'Smash', kick: 'Smash por cuatro', vibora: 'Víbora', chiquita: 'Chiquita', superdrive: 'SUPER ROCKET', supersmash: 'SUPER SMASH' };
 const QUAL_NAMES = { perfect: 'Perfect', early: 'Early', late: 'Late' };
 function shotTag(kind, team, q) {
   const parts = [q && QUAL_NAMES[q], SHOT_NAMES[kind]].filter(Boolean); if (!parts.length) return; const el = $('shotTag'); el.textContent = parts.join(' · ');
@@ -283,7 +283,7 @@ function shot(who, aim) {
   else launchTo(tx, tz, T, netErr);
   ball.spin = spin; ball.spinUsed = false;
   if (team === 'C' && tx != null) { const toYou = tx * players.Player.sideSign > 0; S.rally.toYou = (S.rally.toYou || 0) + (toYou ? 1 : 0); S.rally.toMate = (S.rally.toMate || 0) + (toYou ? 0 : 1); }
-  S.lastKind = tagKind; shotTag(tagKind, team, p.human ? Q : null);
+  S.lastKind = tagKind; shotTag(incomingBounces === 0 && !incomingServe && (tagKind === 'drive' || tagKind === 'power') ? (tagKind === 'power' ? 'pvolley' : 'volley') : tagKind, team, p.human ? Q : null);   // you always see what you played
   if (kind === 'smash' && !isSuper) { S.shake = p.human ? .3 : .15; }
   sfx(kind === 'smash' ? 'smash' : 'hit', kind === 'drop' ? .55 : 1);
   if (p.human) buzz(kind === 'smash' ? [20, 30, 40] : kind === 'drop' ? 14 : 28);
@@ -606,7 +606,9 @@ function aimFromFlick(dx, dy, ms) {
   const len = Math.hypot(dx, dy), speed = len / Math.max(ms, 16);
   if (dy > 22 && dy > Math.abs(dx) * .6) return { x: clamp(dx / 100, -1, 1), power: 0, kind: 'lob' };
   const ang = Math.atan2(dx, Math.max(-dy, 1));                     // 0 = straight at the opponents
-  const a = { x: clamp(ang / .75, -1, 1), power: clamp((len - 60) / 230 + (speed - 1.2) * .3, 0, 1), kind: 'flick', touch: len < 75 && speed < .6 };
+  // Tuned for thumbs on a phone: an ordinary flick (2-3 cm) is a firm shot, a long or quick one is full power. A drop
+  // shot / chiquita needs a deliberate tiny, slow flick, so a normal volley is never played as a drop.
+  const a = { x: clamp(ang / .75, -1, 1), power: clamp((len - 30) / 150 + (speed - .6) * .3, .3, 1), kind: 'flick', touch: len < 38 && speed < .35 };
   if (S.energy >= 1 && (S.stamina ?? 1) >= .3 && a.power > .85 && !a.touch) return { kind: 'pro', shot: 'super', x: a.x, power: a.power };   // full SUPER bar: a hard swipe fires the super shot
   return a;
 }
@@ -1215,16 +1217,16 @@ const LEAD = .1;
 const BACKPEDAL = .6;
 // Your own backpedal: owner found movement sluggish. Backwards stays slower than forwards, but not 40% slower.
 // A/B on a phone with ?backpedal=0.6 (the old value).
-const HUMAN_BACKPEDAL = (() => { try { const v = parseFloat(new URLSearchParams(location.search).get('backpedal')); return v > 0 && v <= 1 ? v : .8; } catch (e) { return .8; } })();
+const HUMAN_BACKPEDAL = (() => { try { const v = parseFloat(new URLSearchParams(location.search).get('backpedal')); return v > 0 && v <= 1 ? v : .95; } catch (e) { return .8; } })();
 const SMASH_Z = 5.8;   // a full smash only from in front of the service line; further back it is a bandeja or víbora   // share of full speed when running back towards your own glass      // press this long before the ball reaches you for a perfect hit
 // Last-step footwork (aim assist on): when your ball is coming and the hitting spot is a step or two away, your player
 // runs the last metres himself at normal running speed, like a real player reading the ball. No hitbox change, no
 // teleport: he still has to get there in time, and pulling the stick away from the ball cancels it.
 const WALK_BETWEEN = 3.0, STEP_RANGE = 1.9, STEP_WINDOW = .75;
 function lastStep(p, speed, dt) {
-  const c = S.hc; if (settings.assist !== '1' || !c || c.ttc > STEP_WINDOW || !legal('P') || (isServeReturn() && receiverName() !== 'Player')) return;
-  if (c.type === 'over' && (c.z - p.z) * (p.team === 'P' ? 1 : -1) > .3) return;
-  const dx = c.tx - p.x, dz = c.tz - p.z, d = Math.hypot(dx, dz); if (d < .08 || d > STEP_RANGE) return;
+  const c = S.hc; if (settings.assist !== '1' || !c || c.ttc > (c.type === 'over' ? 1.15 : STEP_WINDOW) || !legal('P') || (isServeReturn() && receiverName() !== 'Player')) return;
+  const range = c.type === 'over' ? 3.2 : STEP_RANGE;                               // a lob over you: he turns and runs back under it
+  const dx = c.tx - p.x, dz = c.tz - p.z, d = Math.hypot(dx, dz); if (d < .08 || d > range) return;
   if ((input.mx || input.mz) && (input.mx * dx + input.mz * dz) < 0) return;          // you are running somewhere else: your call
   const v = Math.min(speed, d / Math.max(.1, c.ttc - .06)), a = Math.min(1, dt * 18);
   p.vx += (dx / d * v - p.vx) * a; p.vz += (dz / d * v - p.vz) * a;
@@ -1447,7 +1449,7 @@ function portraitCam(a) { const t = clamp((a - .466) / (.604 - .466), -.5, 1), m
 let serveViewWas=false;
 const SERVE_AIM_SCREEN=new THREE.Vector3();
 function landscapeServeView() {
-  return innerWidth>innerHeight && settings.cam==='behind' && S.mode==='match' &&
+  return false && innerWidth>innerHeight && settings.cam==='behind' && S.mode==='match' &&
     S.server==='Player' && ['serveWait','humanServe'].includes(S.phase);
 }
 function drawServePin() {

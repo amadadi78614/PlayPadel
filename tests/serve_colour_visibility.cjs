@@ -25,7 +25,8 @@ function depth(P,w,h){return Math.abs(project(P,w,h,0,-6.95)[1]-project(P,w,h,0,
 let checks=0;
 for(const [w,h,touch] of viewports){
  const a=open(before,w,h,touch),b=open(after,w,h,touch),{c,P,Q}=b,oldDepth=depth(a.P,w,h),newDepth=depth(P,w,h);
- if(w>h)assert(newDepth/oldDepth>1.4,'landscape service target not enlarged');else assert(Math.abs(newDepth-oldDepth)<1e-5,'portrait framing must remain unchanged');
+ // Owner (22 Dec): no high serve camera in landscape; the play camera stays for the serve, so service framing is unchanged in both orientations.
+ assert(Math.abs(newDepth-oldDepth)<1e-5,(w>h?'landscape':'portrait')+' service framing must remain the play camera');
  assert.equal(P.gfx.court.material.type,'MeshBasicMaterial');
  assert.equal(P.gfx.court.material.toneMapped,false);assert.equal(P.gfx.court.material.fog,false);
  assert.equal(P.gfx.court.material.map.encoding,THREE.sRGBEncoding);

@@ -357,6 +357,16 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
   #meters .mt { grid-template-columns:39px 1fr;font-size:8px;gap:4px; }
   body.srv-me #prompt { bottom:calc(14px + env(safe-area-inset-bottom,0px)); font-size:clamp(11px,1.5vw,13px); padding:5px 9px; max-width:72vw; }
 }
+
+/* Swipe play shot bar (owner 22 Dec): pick the shot with a button, or swipe; the game runs you to the ball either way */
+#shotBar { position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: none !important; gap: 8px; z-index: 6; }
+body.swipeplay #shotBar { display: flex !important; }
+#shotBar .sb { width: 64px; height: 64px; border-radius: 50%; border: 2px solid #ffd77a; background: radial-gradient(circle at 35% 30%, #2a5fc4, #0f2f73); color: #fff; font: 800 12px/1 system-ui, sans-serif; letter-spacing: .06em; box-shadow: 0 3px 10px #0007, inset 0 1px 0 #ffffff55; touch-action: none; }
+#shotBar .sb[data-shot="smash"] { background: radial-gradient(circle at 35% 30%, #ff9a3c, #c2410c); }
+#shotBar .sb.hot { transform: scale(.92); filter: brightness(1.35); }
+#shotBar .sb.played { outline: 3px solid #a2e2fe; outline-offset: 2px; }
+body:not(.rallying) #shotBar { opacity: .45; }
+@media (orientation: portrait) { #shotBar { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); } }
 </style>
 
 <style>

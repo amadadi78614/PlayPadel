@@ -283,7 +283,7 @@ function shot(who, aim) {
   else launchTo(tx, tz, T, netErr);
   ball.spin = spin; ball.spinUsed = false;
   if (team === 'C' && tx != null) { const toYou = tx * players.Player.sideSign > 0; S.rally.toYou = (S.rally.toYou || 0) + (toYou ? 1 : 0); S.rally.toMate = (S.rally.toMate || 0) + (toYou ? 0 : 1); }
-  S.lastKind = tagKind; shotTag(incomingBounces === 0 && !incomingServe && (tagKind === 'drive' || tagKind === 'power') ? (tagKind === 'power' ? 'pvolley' : 'volley') : tagKind, team, p.human ? Q : null);   // you always see what you played
+  S.lastKind = tagKind; if (p.human) markPlayed(tagKind); shotTag(incomingBounces === 0 && !incomingServe && (tagKind === 'drive' || tagKind === 'power') ? (tagKind === 'power' ? 'pvolley' : 'volley') : tagKind, team, p.human ? Q : null);   // you always see what you played
   if (kind === 'smash' && !isSuper) { S.shake = p.human ? .3 : .15; }
   sfx(kind === 'smash' ? 'smash' : 'hit', kind === 'drop' ? .55 : 1);
   if (p.human) buzz(kind === 'smash' ? [20, 30, 40] : kind === 'drop' ? 14 : 28);
@@ -900,6 +900,19 @@ for(const t of ['pointerup','pointercancel']) addEventListener(t,e=>{
   if(e.pointerId===input.joyId || e.pointerId===input.swId || e.pointerId===GS.id || e.pointerId===DIRECT_SERVE.id)endPointer(e);
 });
 addEventListener('contextmenu', e => e.preventDefault());
+// Swipe play shot bar: tap DRIVE / LOB / DROP / POWER (SMASH on a high ball) and the shot is played when the ball
+// arrives; the game has already run you there. Swiping still works and also aims.
+document.querySelectorAll('#shotBar .sb').forEach(b => {
+  b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); audio(); if (S.phase !== 'rally') return;
+    const shot = b.dataset.shot; input.aim = { kind: 'pro', shot, x: 0, power: shot === 'smash' ? .9 : .55 }; swingStart(); b.classList.add('hot'); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, e => { e.stopPropagation(); b.classList.remove('hot'); });
+});
+const SHOT_BTN = { drive: 'drive', power: 'smash', superdrive: 'smash', lob: 'lob', drop: 'drop', chiquita: 'drop', smash: 'smash', supersmash: 'smash', kick: 'smash', bandeja: 'smash', vibora: 'smash' };
+function markPlayed(kind) { const k = SHOT_BTN[kind]; document.querySelectorAll('#shotBar .sb').forEach(b => b.classList.toggle('played', b.dataset.shot === k)); clearTimeout(markPlayed.t); markPlayed.t = setTimeout(() => document.querySelectorAll('#shotBar .sb.played').forEach(b => b.classList.remove('played')), 900); }
+let swipeplayWas = null, powerLabel = '';
+function shotBarTick() { const on = assistedSwipe(); if (on !== swipeplayWas) { document.body.classList.toggle('swipeplay', on); swipeplayWas = on; }
+  if (!on) return; document.body.classList.toggle('rallying', S.phase === 'rally');
+  const lbl = S.hc && S.hc.type === 'over' ? 'SMASH' : 'POWER'; if (lbl !== powerLabel) { $('sbPower').textContent = lbl; powerLabel = lbl; } }
 for (const [id, kind] of [['btnLob', 'lob'], ['btnDrop', 'drop']]) {
   const b = $(id);
   b.addEventListener('pointerdown', e => { e.preventDefault(); audio(); input.aim = { x: 0, power: 0, kind }; swingStart(); b.classList.add('hot'); });
@@ -1632,6 +1645,7 @@ function draw(dt) {
   fxTick(dt);
   if ((S.phase === 'rally' || S.phase === 'after') && showBall) { trailPush(bx, by, bz, dt); trailDraw(camera.position, S.superT > 0); } else if (RIB.n) trailReset();
   if (assistedSwipe()) { reticle.visible = false; boxHL.visible = false; }   // swipe play: no serve target or box marks
+  shotBarTick();
   for (const p of Object.values(players)) {
     if (!p.mesh) continue;
     const g = p.mesh.g; g.position.set(p.x, 0, p.z); if (p.mesh.J.youArrow) { p.mesh.J.youArrow.position.y = 2.35 + Math.sin(performance.now() / 220) * .08; p.mesh.J.youArrow.visible = S.mode === 'match' && inMatch(); }

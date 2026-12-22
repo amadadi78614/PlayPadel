@@ -56,3 +56,9 @@ actual glTF parsing. The forehand racket-head marker sits behind the body
 at the wrist-speed peak on the Remy trial, a specific unresolved contact
 problem. Thus no live stroke replacement. Neither actual mobile/laptop
 GPU rendering nor exact ball impact is certified.
+
+The motion lab also includes a software Canvas2D preview when WebGL is
+unavailable; this projects the actual animated game-rig joint
+positions and an approximate racket, not the skin/mesh. It is explicitly
+labelled software pose preview. `node tests/tennis-mocap-viewer.cjs --software`
+passed actual software drawing and control smoke checks.

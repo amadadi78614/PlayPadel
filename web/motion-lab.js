@@ -54,8 +54,47 @@ function blankFaces(root) {
 }
 
 (()=>{
- const $=id=>document.getElementById(id),stage=$('stage'),status=$('status'),canvas=$('viewer');
- let renderer;try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});}catch(e){status.textContent='3D preview requires WebGL. Please open in a hardware-accelerated browser.';return}
+ const $=id=>document.getElementById(id),stage=$('stage'),status=$('status');let canvas=$('viewer');
+ // Software preview uses the exact animated bone world positions and camera
+ // projection, rather than pretending to render the textured mesh. No WebGL.
+ class PoseRenderer {
+   constructor(canvas){this.canvas=canvas;this.ctx=canvas.getContext('2d');if(!this.ctx)throw Error('Canvas2D unavailable');this.r=1}
+   setPixelRatio(r){this.r=r}getPixelRatio(){return this.r}
+   setSize(w,h){this.canvas.width=Math.round(w*this.r);this.canvas.height=Math.round(h*this.r)}
+   setScissorTest(){} setScissor(){}
+   setViewport(x,y,w,h){this.view=[x,y,w,h]}
+   render(scene,camera){
+     const [x,y,w,h]=this.view,g=this.ctx;g.setTransform(this.r,0,0,this.r,0,0);
+     g.save();g.beginPath();g.rect(x,y,w,h);g.clip();const bg=g.createLinearGradient(x,y,x,y+h);bg.addColorStop(0,'#0c326c');bg.addColorStop(1,'#1a55af');g.fillStyle=bg;g.fillRect(x,y,w,h);
+     scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);const v=new THREE.Vector3();
+     const project=p=>{const q=p.clone().project(camera);return {x:x+(q.x+1)*w/2,y:y+(1-q.y)*h/2,z:q.z}};
+     const pos=(a,b,c)=>project(new THREE.Vector3(a,b,c));
+     const floor=[pos(-3,0,-1.35),pos(3,0,-1.35),pos(3,0,4),pos(-3,0,4)];
+     g.beginPath();floor.forEach((p,i)=>i?g.lineTo(p.x,p.y):g.moveTo(p.x,p.y));g.closePath();g.fillStyle='#0e56df';g.fill();g.strokeStyle='#b2d9ff';g.lineWidth=1.5;g.stroke();
+     const c=pos(0,.01,0),scale=Math.min(w,h)/3.3;g.beginPath();g.ellipse(c.x,c.y,scale*.42,scale*.15,0,0,Math.PI*2);g.fillStyle='#06275c88';g.fill();
+     const bones={};scene.traverse(o=>{if(o.isBone&&o.name.startsWith('mixamorig'))bones[o.name.slice(9)]=project(o.getWorldPosition(new THREE.Vector3()))});
+     // Lowercase/uppercase naming normalization follows the real-rig loader.
+     const B=key=>bones[key];const thin=$('bones').checked;const stroke=(a,b,color,width)=>{if(!a||!b)return;g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.strokeStyle=color;g.lineWidth=width;g.lineCap='round';g.stroke()};
+     const limbs=[];
+     for(const side of ['Left','Right']){
+       for(const [a,b,clr,width] of [['UpLeg','Leg','#17213e',.15],['Leg','Foot','#b4c9e6',.115],['Foot','ToeBase','#f7f8ff',.115],['Shoulder','Arm','#3c88ed',.14],['Arm','ForeArm','#b9d2e5',.105],['ForeArm','Hand','#c5def0',.085]]){
+         const p=B(side+a),q=B(side+b);if(p&&q)limbs.push({p,q,clr,width,z:(p.z+q.z)/2});
+       }
+     }
+     const torso=[B('LeftArm'),B('RightArm'),B('RightUpLeg'),B('LeftUpLeg')].filter(Boolean);
+     const tz=torso.length?torso.reduce((s,p)=>s+p.z,0)/torso.length:0;
+     function drawTorso(){if(torso.length!==4)return;g.beginPath();torso.forEach((p,i)=>i?g.lineTo(p.x,p.y):g.moveTo(p.x,p.y));g.closePath();const shade=g.createLinearGradient(torso[0].x,torso[0].y,torso[2].x,torso[2].y);shade.addColorStop(0,'#7ec5ff');shade.addColorStop(.5,'#175ed2');shade.addColorStop(1,'#133376');g.fillStyle=shade;g.fill();g.strokeStyle='#8fc6ff';g.lineWidth=thin?1.8:1;g.stroke()}
+     limbs.push({z:tz,torso:true});limbs.sort((a,b)=>b.z-a.z);
+     for(const l of limbs){if(l.torso){drawTorso();continue}stroke(l.p,l.q,thin?'#c6e3ff':l.clr,thin?2:Math.max(4,scale*l.width));if(thin){g.beginPath();g.arc(l.q.x,l.q.y,3,0,Math.PI*2);g.fillStyle='#fbc56e';g.fill();}}
+     const neck=B('Neck'),head=B('Head'),top=B('HeadTop_End');if(neck&&head){stroke(neck,head,'#c5def0',thin?2:scale*.075);let p=top?{x:(head.x+top.x)/2,y:(head.y+top.y)/2}:head;g.beginPath();g.ellipse(p.x,p.y,scale*.075,scale*.10,0,0,Math.PI*2);g.fillStyle='#bdd7ee';g.fill();g.strokeStyle='#dceeff';g.lineWidth=1.4;g.stroke()}
+     const rk=scene.getObjectByName('labRacket');if(rk){const handle=project(rk.getWorldPosition(v)),face=project(rk.localToWorld(new THREE.Vector3(0,-.205,0))),tip=project(rk.localToWorld(new THREE.Vector3(0,-.31,0)));stroke(handle,face,'#18233b',scale*.025);g.beginPath();g.ellipse(face.x,face.y,scale*.077,scale*.10,Math.atan2(tip.y-face.y,tip.x-face.x)-Math.PI/2,0,Math.PI*2);g.fillStyle='#eea64a';g.fill();g.strokeStyle='#ffe2a4';g.lineWidth=2;g.stroke()}
+     g.restore();
+   }
+ }
+ let renderer;try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});}catch(e){
+   const replacement=document.createElement('canvas');replacement.id='viewer';canvas.replaceWith(replacement);canvas=replacement;
+   try{renderer=new PoseRenderer(canvas);$('rendererNote').textContent='Software pose preview — measured joint motion, not the textured character.';}catch(e){status.textContent='3D and software preview are unavailable on this device.';return}
+ }
  renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.outputEncoding=THREE.sRGBEncoding;
  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.26;
  renderer.setScissorTest(true);
@@ -66,7 +105,7 @@ function blankFaces(root) {
  const label={fore:'Forehand',back:'Two-handed backhand',smash:'Overhead smash',forevolley:'Forehand volley',backvolley:'One-handed backhand volley'};
  const old={fore:'fore',back:'back',smash:'smash',forevolley:'fore',backvolley:'back'};
  function racket(hand){
-   const group=new THREE.Group();const handle=new THREE.Mesh(new THREE.CylinderGeometry(.018,.018,.14,12),new THREE.MeshStandardMaterial({color:0x13192c,roughness:.7}));group.add(handle);
+   const group=new THREE.Group();group.name='labRacket';const handle=new THREE.Mesh(new THREE.CylinderGeometry(.018,.018,.14,12),new THREE.MeshStandardMaterial({color:0x13192c,roughness:.7}));group.add(handle);
    const face=new THREE.Mesh(new THREE.CylinderGeometry(.118,.118,.019,40),new THREE.MeshStandardMaterial({color:0xfcad4d,roughness:.42,metalness:.15}));face.rotation.x=Math.PI/2;face.scale.set(1,1,1.18);face.position.y=-.205;group.add(face);
    const rim=new THREE.Mesh(new THREE.TorusGeometry(.118,.009,8,40),new THREE.MeshStandardMaterial({color:0x20283a,roughness:.45}));rim.position.y=-.205;rim.scale.y=1.18;group.add(rim);
    const ws=hand.getWorldScale(new THREE.Vector3()).x;group.scale.setScalar(1.15/ws);group.position.set(0,.09/ws,.02/ws);group.rotation.set(Math.PI/2,0,Math.PI/2);hand.add(group);

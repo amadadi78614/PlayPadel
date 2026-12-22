@@ -134,6 +134,9 @@ function disposeModel(m) { if (!m) return; m.g.parent && m.g.parent.remove(m.g);
       mm.dispose(); }); }); }
 const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 const lerp = (a, b, t) => a + (b - a) * t;
+// Routine points return to normal footwork. Save the restrained one-shot
+// celebration for the end of a won match; keep simulation timers unchanged.
+function matchCelebration(p) { return p.celebrate > 0 && p.celeType === 'win' && S.phase === 'over'; }
 // pose solver: swing types fore / back / over / serve, plus ready crouch and run cycle
 function animatePlayer(p, dt) {
   if (p.mesh.J.real) return animateReal(p, dt);
@@ -143,7 +146,7 @@ function animatePlayer(p, dt) {
       lY = lerp(-.2, .35, m), lX = lerp(-.8, -.45 - Math.sin(ph) * .5, m), lE = lerp(1.2, .7, m), tw = 0, py = -.05 * (1 - m) + Math.sin(t * 2.2 + (p.x || 0)) * .006;
   let lean = .14 * m, side = 0, headX = 0, spread = .07;
   { const ph2 = t * 2.4 + (p.x || 0) * 2.1 + (p.z || 0), idle = 1 - m;                // alive at rest: racket drifts, knees pulse
-    rX += Math.sin(ph2) * .06 * idle; rY += Math.sin(ph2 * .7) * .08 * idle; wr += Math.sin(ph2 * 1.3) * .12 * idle; py += Math.abs(Math.sin(ph2 * 1.6)) * -.025 * idle; }
+    rX += Math.sin(ph2) * .06 * idle; rY += Math.sin(ph2 * .7) * .08 * idle; wr += Math.sin(ph2 * 1.3) * .12 * idle; py += Math.sin(ph2 * 1.6) * .003 * idle; }
   const gy = p.mesh.g.rotation.y, fwd = p.vx * Math.sin(gy) + p.vz * Math.cos(gy), lat = p.vx * Math.cos(gy) - p.vz * Math.sin(gy);
   const shuffle = sp > .6 && Math.abs(lat) > Math.abs(fwd) * 1.15;          // sideways: shuffle steps instead of a running stride
   let legs = [[lerp(-.32, Math.sin(ph) * .8, m), lerp(.6, .25 + Math.max(0, -Math.sin(ph)) * 1.2, m)],
@@ -180,7 +183,7 @@ function animatePlayer(p, dt) {
   // keep both feet on the floor: when the hips drop, bend each knee just enough (thigh and shin are .4 each)
   if (py < 0) { const need = (.8 + Math.min(0, py)) / .4;
     for (const l of legs) { const c = need - Math.cos(l[0]); if (c < 1) l[1] = Math.min(2.5, Math.max(l[1], Math.acos(clamp(c, -1, 1)) - l[0])); } }
-  if (p.celebrate > 0 && !(p.swing > 0)) {
+  if (matchCelebration(p) && !(p.swing > 0)) {
     if (p.celeType === 'win') { const pump = Math.abs(Math.sin(t * 10)); lX = 2.4 + pump * .5; lE = 1.4 + pump * .4; lY = .1; if (p.celebrate > .5) { rX = 2.4; rE = .5; rY = .2; } py += Math.abs(Math.sin(t * 9)) * .05 * clamp(p.celebrate, 0, 1); }
     else { headX = .38; lean = .2; rX = -.25; rE = .2; lX = -.15; lE = .15; } }
   const k2 = Math.min(1, k * (p.swing > 0 ? 3 : 1.6));
@@ -484,7 +487,7 @@ function courtGaitAxis(k,mesh,out) {
 function applyAthleticPlant(J,p,sp,dt) {
   const M=J.motion,P=J.plant,k=J.cur,a=J.act[k];
   // Contact, crouch and split-step solvers have exclusive ownership of the legs.
-  if(!M || !P || !a || M.applied || (J.prepLayer?.active&&J.prepLayer.legWeight>.10) || p.swing>0 || J.swingFor>0 || p.split>0 || p.celebrate>0 || p.holdBall
+  if(!M || !P || !a || M.applied || (J.prepLayer?.active&&J.prepLayer.legWeight>.10) || p.swing>0 || J.swingFor>0 || p.split>0 || matchCelebration(p) || p.holdBall
      || dt>.08) {resetAthleticPlant(P);return;}
   const court=k==='shuffle_pos'||k==='shuffle_neg'||k==='backpedal';
   // Keep the outgoing correction across the same .13s clip crossfade. A
@@ -598,15 +601,15 @@ function rotateJointTo(M, bone, child, target) {
 function applySplitRig(M, p, sp, dt) {
   if (!M) return;
   const u = clamp(1 - (p.split || 0) / .24, 0, 1);
-  const active = p.split > 0 && !(p.swing > 0) && !p.holdBall && !(p.celebrate > 0);
+  const active = p.split > 0 && !(p.swing > 0) && !p.holdBall && !matchCelebration(p);
   const target = active ? (1 - clamp((sp - .55) / 1.8, 0, 1)) : 0;
   M.weight += (target - M.weight) * (1 - Math.exp(-dt * 30));
   const wave = Math.sin(Math.PI * u) * M.weight;
   if (!(wave > .002)) return;
   // A small hop during the first half, then compression at landing. Feet are
   // solved to explicit targets; no root travel and no changing contact/physics.
-  const hop = Math.max(0, Math.sin(2 * Math.PI * u)) * .035 * M.weight;
-  const sink = Math.max(0, -Math.sin(2 * Math.PI * u)) * .075 * M.weight;
+  const hop = Math.max(0, Math.sin(2 * Math.PI * u)) * .022 * M.weight;
+  const sink = Math.max(0, -Math.sin(2 * Math.PI * u)) * .042 * M.weight;
   M.g.updateMatrixWorld(true);
   M.lateral.set(1, 0, 0).transformDirection(M.g.matrixWorld);
   for (const L of M.legs) {
@@ -897,7 +900,7 @@ function animateReal(p, dt) {
     const kind = clipFor(p.prep), S0 = REAL_STRIKE[kind], t = clamp(S0 - LOAD - Math.max(0, p.prepT - .15), Math.max(0, S0 - BACK), S0 - LOAD);
     if (J.cur !== kind || !J.prepping) { realPlay(J, kind, .12, { restart: true, once: true, at: Math.max(0, S0 - BACK), ts: 1 }); J.prepping = true; }
     const a = J.act[kind]; a.paused = true; a.time = Math.max(a.time, t);              // never runs backwards
-  } else if (p.celebrate > 0) realPlay(J, p.celeType === 'win' ? 'cheer' : 'idle', .2);
+  } else if (matchCelebration(p) && sp < .15) realPlay(J, 'cheer', .2, { once: true });
   else if (MOTION_LAYER) playCourtGait(J, p, sp);
   else if (sp > .6) {
     const gy = p.mesh.g.rotation.y, fwd = p.vx * Math.sin(gy) + p.vz * Math.cos(gy), lat = p.vx * Math.cos(gy) - p.vz * Math.sin(gy);
@@ -906,13 +909,24 @@ function animateReal(p, dt) {
   } else realPlay(J, 'idle', .25);
   J.prevSwing = p.swing; J.mixer.update(dt);
   if (MOTION_LAYER && J.prepLayer) {
-    const L = J.prepLayer, preparing = p.prep && p.prepT != null && !(p.swing > 0) && !(J.swingFor > 0) && !(p.celebrate > 0);
+    const L = J.prepLayer, preparing = p.prep && p.prepT != null && !(p.swing > 0) && !(J.swingFor > 0) && !matchCelebration(p);
     if (!preparing) {L.weight = p.swing > 0 || J.swingFor > 0 ? 0 : L.weight * Math.exp(-dt * 16);L.legWeight*=Math.exp(-dt*20);}
     if (L.weight > .002) applyPrepLayer(L, L.kind, L.time, L.weight);
   }
   applySplitRig(J.motion, p, sp, dt);
   { const k = p.prep ? (p.prep === 'over' ? 'smash' : p.prep) : null;                // ease the stance: towards the predicted contact height while preparing, back to standing after
-    if (J.liftT > 0) J.liftT -= dt; else J.lift = (J.lift || 0) + ((k && p.cy ? clamp(p.cy - STRIKE_Y[k], -CROUCH_MAX, k === 'smash' ? .35 : .05) : 0) - (J.lift || 0)) * Math.min(1, dt * 6);
+    if (J.liftT > 0) J.liftT -= dt;
+    else {
+      // Predicted contact height changes as the interception planner updates.
+      // Don't repeatedly squat while running/awaiting a ball. Gradually load
+      // the knees in the last 220 ms, capped at 14 cm; the true hit above
+      // still applies the exact contact model lift, including deep lows.
+      const imminent = k && Number.isFinite(p.prepT) && Number.isFinite(p.cy)
+        ? clamp((.22 - p.prepT) / .15, 0, 1) : 0;
+      const planted = 1 - clamp((sp - .4) / 2.1, 0, 1);
+      const target = imminent && planted ? clamp(p.cy - STRIKE_Y[k], -.14, k === 'smash' ? .12 : .035) * imminent * planted : 0;
+      J.lift = (J.lift || 0) + (target - (J.lift || 0)) * (1 - Math.exp(-dt * 11));
+    }
     J.yawFx = (J.yawFx || 0) * Math.max(0, 1 - dt * 4);
     applyStance(J.motion, J.lift || 0); }
   // Crossfade the visual height alongside the idle weight. Early contact/serve
@@ -922,7 +936,7 @@ function animateReal(p, dt) {
   // including a held drag before the next fixed tick has updated velocity.
   const steering = p.human && (input.mx !== 0 || input.mz !== 0);
   if (J.motion && !J.motion.applied && J.readyGround>0 && J.cur==='idle' &&
-      !steering && sp === 0 && !p.swing && !(J.swingFor>0) && !p.prep && !p.split && !p.holdBall && !p.celebrate) {
+      !steering && sp === 0 && !p.swing && !(J.swingFor>0) && !p.prep && !p.split && !p.holdBall && !matchCelebration(p)) {
     const w=J.act.idle.getEffectiveWeight(), offset=J.readyGround*clamp((w-.55)/.45,0,1);
     if(offset>0) {
       J.motion.model.position.y=J.motion.baseY-offset;

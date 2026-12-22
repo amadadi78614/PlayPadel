@@ -682,7 +682,7 @@ function aimServeAt(hit) {
   S.serveAim.z=clamp(hit.z,-SVC_Z+.12,-.9); showServeAim();
 }
 function serveHelp(second=false) {
-  const action=mobile&&assistedSwipe()?'Swipe up to serve · swipe left or right to aim':mobile?'Tap the highlighted box to serve · drag anywhere to move':'Drag your half or WASD to move · click target to serve';
+  const action=mobile&&assistedSwipe()?'Swipe up to serve · left thumb moves you':mobile?'Tap the highlighted box to serve · drag anywhere to move':'Drag your half or WASD to move · click target to serve';
   return (second?'Second serve · ':'')+action;
 }
 function resetDirectServe(restore=false) {
@@ -808,7 +808,7 @@ stageEl.addEventListener('pointerdown', e => {
   if (beginDirectServe(e)) return;
   if (S.phase==='serveWait' && S.server==='Player' && S.pendingServe) return;
   if (stick()) {
-    if (!assistedSwipe() && e.clientX < innerWidth * .45 && input.joyId === null && (S.phase === 'rally' || (preServePhase() && S.server !== 'Player'))) {      // left thumb: run; own serve uses the whole court for tap/drag/swipe
+    if (e.clientX < innerWidth * .45 && input.joyId === null && (S.phase === 'rally' || (preServePhase() && S.server !== 'Player'))) {      // left thumb: run; own serve uses the whole court for tap/drag/swipe
       input.joyId = e.pointerId; input.joy0 = [e.clientX, e.clientY]; input.joySt = null; input.joyT0 = e.timeStamp || performance.now(); input.joyMax = 0; input.steer = true;
       const j = $('joy'); j.classList.add('active'); j.style.left = (e.clientX - 60) + 'px'; j.style.top = (e.clientY - 60) + 'px'; j.style.bottom = 'auto'; return; }
     if (GS.id !== null) return;

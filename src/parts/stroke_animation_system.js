@@ -29,9 +29,9 @@ const PAD_STROKES = {
     [[-.47,.82,.52],[-.32,-.70,.64],.16,.09,0,[.26,.98,.15]],
     [[.08,1.36,.60],[.16,.81,.56],.12,-.20,0,[.23,1.12,.15]]]},
   fore_volley:{hit:.32,end:.66,base:'fore',type:'fore',poses:[
-    [[-.48,1.37,.27],[-.53,.84,-.07],.15,.24,.10,[.24,1.17,.33]],
-    [[-.67,1.23,.70],[-.90,.43,.08],.18,.12,0,[.24,1.15,.24]],
-    [[-.29,1.20,.71],[-.26,.73,.63],.18,-.08,0,[.22,1.07,.20]]]},
+    [[-.40,1.38,.35],[-.37,.92,.10],.15,.18,.15,[.24,1.17,.33]],
+    [[-.49,1.30,.59],[-.50,.85,.17],.18,.08,0,[.24,1.15,.24]],
+    [[-.32,1.25,.69],[-.35,.85,.40],.18,-.05,0,[.22,1.07,.20]]]},
   back_volley:{hit:.34,end:.69,base:'back',type:'back',poses:[
     [[.36,1.45,.25],[.47,.86,-.18],.21,-.42,1,[.20,1.18,.28]],
     [[.58,1.20,.43],[.87,.46,.16],.23,0,0,[.42,1.13,-.14]],
@@ -75,8 +75,8 @@ function padPose(s,t) {
 function buildPadStrokeBank(g,m,racket) {
   if (!racket.parent || !racket.parent.isBone || !REAL.clips.idle) return null;
   const bones={};m.traverse(o=>{if(o.isBone)bones[o.name.replace(/^mixamorig/,'')]=o;});
-  for(const n of ['Spine','Spine1','Spine2','RightArm','RightForeArm','RightHand','LeftArm','LeftForeArm','LeftHand'])if(!bones[n])return null;
-  const all=Object.values(bones),saved=all.map(b=>b.quaternion.clone()),mirror=g.scale.x;
+  for(const n of ['Hips','Spine','Spine1','Spine2','RightArm','RightForeArm','RightHand','LeftArm','LeftForeArm','LeftHand','LeftUpLeg','LeftLeg','LeftFoot','RightUpLeg','RightLeg','RightFoot'])if(!bones[n])return null;
+  const all=Object.values(bones),saved=all.map(b=>b.quaternion.clone()),hipsRest=bones.Hips.position.clone(),mirror=g.scale.x;
   const V=a=>new THREE.Vector3(...a),q=new THREE.Quaternion(),I=new THREE.Quaternion(),
     tmp={a:new THREE.Vector3(),b:new THREE.Vector3(),q:new THREE.Quaternion()};
   const Y=new THREE.Vector3(0,1,0);
@@ -84,11 +84,11 @@ function buildPadStrokeBank(g,m,racket) {
     const n=t.name.replace(/^mixamorig/,'').replace(/\.quaternion$/,'');
     return {b:bones[n],n,i:t.createInterpolant(new Float32Array(4))};
   }).filter(x=>x.b);
-  const idle=sample(REAL.clips.idle),legPattern=/^(Hips|(?:Left|Right)(?:UpLeg|Leg|Foot|ToeBase))/;
+  const idle=sample(REAL.clips.idle);
   const setWorldRot=(b,w)=>{b.parent.getWorldQuaternion(q);b.quaternion.copy(q.invert().multiply(w)).normalize();b.updateMatrixWorld(true);};
   const pos=b=>b.getWorldPosition(new THREE.Vector3());
-  const solve=(side,goal,pole)=>{
-    const a=bones[side+'Arm'],e=bones[side+'ForeArm'],h=bones[side+'Hand'],A=pos(a),E=pos(e),H=pos(h);
+  const solve=(side,goal,pole,leg=false)=>{
+    const a=bones[side+(leg?'UpLeg':'Arm')],e=bones[side+(leg?'Leg':'ForeArm')],h=bones[side+(leg?'Foot':'Hand')],A=pos(a),E=pos(e),H=pos(h);
     const L1=A.distanceTo(E),L2=E.distanceTo(H),d=goal.clone().sub(A);
     const len=clamp(d.length(),Math.abs(L1-L2)+.012,(L1+L2)*.985);if(d.lengthSq()<1e-8)return;
     d.normalize();const B=A.clone().addScaledVector(d,len);
@@ -99,30 +99,58 @@ function buildPadStrokeBank(g,m,racket) {
   };
   const tracks={},arcs={},oldq=racket.quaternion.clone().invert();
   // Bake once per character body, unmirrored. Every action later shares this
-  // compact quaternion-only bank; no per-render-frame IK authoring or allocations.
+  // compact quaternion and local pelvis bank; no per-render-frame IK authoring or allocations.
   try {
     g.scale.x=1;g.updateMatrixWorld(true);
     const rscale=racket.getWorldScale(new THREE.Vector3()).x, hscale=bones.RightHand.getWorldScale(new THREE.Vector3()).x;
     const origin=g.position.clone();
+    // Start from the athletic ready pose. Feet are authored as explicit world
+    // targets, not a fractional blend of the old leg animation.
+    for(const a of idle)a.b.quaternion.fromArray(a.i.evaluate(0)).normalize();
+    g.updateMatrixWorld(true);
+    const readyHip=pos(bones.Hips),readyFoot={};
+    for(const side of ['Left','Right'])readyFoot[side]={p:pos(bones[side+'Foot']),q:bones[side+'Foot'].getWorldQuaternion(new THREE.Quaternion())};
+    const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
+    function footwork(name,s,t,yaw) {
+      const volley=/volley/.test(name), over=s.type==='over', lead=s.type==='back'?'Right':'Left';
+      const step=volley?.21:over?.25:name==='serve'?.30:.34;
+      const sideSign=lead==='Left'?1:-1;
+      const advance=smooth((t-s.hit*.17)/(s.hit*.61));
+      const release=smooth((t-(s.hit+(s.end-s.hit)*.45))/((s.end-s.hit)*.55));
+      const leadFrac=advance*(1-release);
+      const rearPush=smooth((t-s.hit*.79)/((s.end-s.hit)*.35+s.hit*.21))*(1-release);
+      const coil=Math.sin(Math.PI*clamp(t/s.hit,0,1))*(1-smooth((t-s.hit*.58)/(s.hit*.42)));
+      const transfer=smooth((t-s.hit*.37)/(s.hit*.63))*(1-release);
+      const shift=new THREE.Vector3(sideSign*(.045*coil+.075*transfer),-.028*coil-.045*transfer,-.070*coil+step*.37*transfer);
+      // Pelvis travels inside the feet; court/root movement is still owned by simulation.
+      bones.Hips.position.copy(bones.Hips.parent.worldToLocal(readyHip.clone().add(shift)));
+      const hq=bones.Hips.getWorldQuaternion(new THREE.Quaternion());
+      hq.premultiply(new THREE.Quaternion().setFromAxisAngle(Y,yaw*(s.type==='back'?.28:volley?.46:.68)));setWorldRot(bones.Hips,hq);
+      for(const side of ['Left','Right']){
+        const f=readyFoot[side],front=side===lead,sign=side==='Left'?1:-1;
+        const swingUp=front?.060*Math.sin(Math.PI*advance)*(1-release)+.055*Math.sin(Math.PI*release):.028*rearPush;
+        const goal=f.p.clone().add(V([front?sign*.045*leadFrac:0,swingUp,front?step*leadFrac:step*.14*rearPush]));
+        const pole=pos(bones[side+'UpLeg']).add(V([sign*.085,-.35,.55]));
+        solve(side,goal,pole,true);
+        const fq=f.q.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(Y,(front?sideSign*.10:-sideSign*.07)*leadFrac));setWorldRot(bones[side+'Foot'],fq);
+      }
+      g.updateMatrixWorld(true);
+    }
     const authoredBones=all.filter(b=>!/(Thumb|Index|Middle|Ring|Pinky|End$)/.test(b.name));
     for(const [name,s] of Object.entries(PAD_STROKES)){
-      const old=REAL.clips[s.base],lower=old?sample(old).filter(x=>legPattern.test(x.n)):[],strike=REAL_STRIKE[s.base]||.5;
-      const shoulderBase=name==='back_volley'&&old?sample(old).filter(x=>/^(Hips|Spine\d*|(?:Right|Left)Shoulder)$/.test(x.n)):[];
+      const old=REAL.clips[s.base],strike=REAL_STRIKE[s.base]||.5;
+      const shoulderBase=s.type==='back'&&old?sample(old).filter(x=>/^(Hips|Spine\d*|(?:Right|Left)Shoulder)$/.test(x.n)):[];
       const times=Array.from(new Set([...Array.from({length:Math.ceil(s.end*30)+1},(_,j)=>Math.min(j/30,s.end)),...[-.06,-.04,-.02,0,.02,.04,.06].map(d=>s.hit+d),s.end])).sort((a,b)=>a-b);
-      const data=Object.fromEntries(authoredBones.map(b=>[b.name,[]])),k='pad_'+name;arcs[k]=[];
+      const data=Object.fromEntries(authoredBones.map(b=>[b.name,[]])),pelvis=[],k='pad_'+name;arcs[k]=[];
       for(const t of times){
-        all.forEach((b,i)=>b.quaternion.copy(saved[i]));
+        all.forEach((b,i)=>b.quaternion.copy(saved[i]));bones.Hips.position.copy(hipsRest);
         for(const a of idle)a.b.quaternion.fromArray(a.i.evaluate(0)).normalize();
-        // Existing authorized lower-body action contributes a modest planted step;
-        // the new torso, arm, racket and follow-through are independently authored.
-        let w=Math.sin(Math.PI*t/s.end)*(/volley/.test(name)?.20:.48);
-        let bt=clamp(strike+(t-s.hit),0,old?old.duration:0);
-        for(const a of lower)a.b.quaternion.slerp(I.fromArray(a.i.evaluate(bt)).normalize(),w);
-        for(const a of shoulderBase)a.b.quaternion.slerp(I.fromArray(a.i.evaluate(strike)).normalize(),Math.sin(Math.PI*t/s.end)*.95);
+        for(const a of shoulderBase)a.b.quaternion.slerp(I.fromArray(a.i.evaluate(strike)).normalize(),Math.sin(Math.PI*t/s.end)*.92);
         g.updateMatrixWorld(true);
         const [centerA,shaftA,open,yaw,guide,freeA]=padPose(s,t);
+        footwork(name,s,t,yaw);pelvis.push(...bones.Hips.position.toArray());
         for(const n of ['Spine','Spine1','Spine2']){
-          const b=bones[n],r=b.getWorldQuaternion(new THREE.Quaternion());r.premultiply(new THREE.Quaternion().setFromAxisAngle(Y,yaw/3));setWorldRot(b,r);
+          const b=bones[n],r=b.getWorldQuaternion(new THREE.Quaternion());r.premultiply(new THREE.Quaternion().setFromAxisAngle(Y,yaw*(s.type==='back'?.18:1/3)));setWorldRot(b,r);
         }
         const shaft=V(shaftA).normalize(),face=V([0,open,1]);face.addScaledVector(shaft,-face.dot(shaft)).normalize();
         const y=shaft.clone().negate(),x=y.clone().cross(face).normalize(),z=x.clone().cross(y).normalize();
@@ -149,12 +177,36 @@ function buildPadStrokeBank(g,m,racket) {
           arcs[k].push([d,...a.toArray(),...h.toArray(),...sh.toArray(),reach]);
         }
       }
-      const c=new THREE.AnimationClip(k,s.end,authoredBones.map(b=>new THREE.QuaternionKeyframeTrack(b.name+'.quaternion',times,data[b.name])));
+      const c=new THREE.AnimationClip(k,s.end,[...authoredBones.map(b=>new THREE.QuaternionKeyframeTrack(b.name+'.quaternion',times,data[b.name])),new THREE.VectorKeyframeTrack(bones.Hips.name+'.position',times,pelvis)]);
       if(!c.validate())throw new Error('Invalid authored clip '+k);
       tracks[k]=c.optimize();
     }
     return {tracks,arcs};
-  } finally { all.forEach((b,i)=>b.quaternion.copy(saved[i]));g.scale.x=mirror;g.updateMatrixWorld(true); }
+  } finally { all.forEach((b,i)=>b.quaternion.copy(saved[i]));bones.Hips.position.copy(hipsRest);g.scale.x=mirror;g.updateMatrixWorld(true); }
+}
+// The production bank is baked offline: no leg/arm IK authoring on match start.
+// A single immutable bank per body is decoded from compact quantized tracks.
+const PAD_REBAKE=(()=>{try{return new URLSearchParams(location.search).get('strokeBake')==='1';}catch(_){return false;}})();
+const PAD_DECODED={};
+function padBytes(s){
+  if(typeof atob==='function'){const a=atob(s),b=new Uint8Array(a.length);for(let i=0;i<a.length;i++)b[i]=a.charCodeAt(i);return b;}
+  const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/',b=new Uint8Array((s.length*3>>2)-(s.endsWith('==')?2:s.endsWith('=')?1:0));
+  let k=0;for(let i=0;i<s.length;i+=4){const n=(alphabet.indexOf(s[i])<<18)|(alphabet.indexOf(s[i+1])<<12)|((alphabet.indexOf(s[i+2])&63)<<6)|(alphabet.indexOf(s[i+3])&63);b[k++]=n>>16;if(k<b.length)b[k++]=n>>8;if(k<b.length)b[k++]=n;}return b;
+}
+function padFloats(s,quantized){
+  const b=padBytes(s),view=new DataView(b.buffer,b.byteOffset,b.byteLength),stride=quantized?2:4,out=new Float32Array(b.length/stride);
+  for(let i=0;i<out.length;i++)out[i]=quantized?view.getInt16(i*2,true)/32767:view.getFloat32(i*4,true);
+  if(quantized)for(let i=0;i<out.length;i+=4){const l=Math.hypot(out[i],out[i+1],out[i+2],out[i+3]);for(let j=0;j<4;j++)out[i+j]/=l||1;}
+  return out;
+}
+function decodePadBank(body){
+  if(PAD_REBAKE||!PAD_BAKED_BANK[body])return null;
+  if(PAD_DECODED[body])return PAD_DECODED[body];
+  const raw=PAD_BAKED_BANK[body],times=raw.times.map(s=>padFloats(s,false)),tracks={};
+  for(const [kind,[duration,encoded]] of Object.entries(raw.clips)){
+    tracks[kind]=new THREE.AnimationClip(kind,duration,encoded.map(([name,t,q,v])=>new (q?THREE.QuaternionKeyframeTrack:THREE.VectorKeyframeTrack)(name,times[t],padFloats(v,!!q))));
+  }
+  return PAD_DECODED[body]={tracks,arcs:raw.arcs};
 }
 // Determine an animation from existing gameplay facts. The branch intentionally
 // does not add new gameplay actions; rulo / explicit slice await Claude's shot event.
@@ -167,14 +219,42 @@ function choosePadVisual(J,p,type,hit) {
   if(!hit && type==='over')shot=Math.abs(p.z)>5.8?'bandeja':'smash';
   const k=padSwingKind(type,shot,volley);return J.act[k]?k:legacy;
 }
+// Pose fitting is intentionally independent of gameplay reach and legacy clip arcs.
+// Adapt the racket's direction within a anatomical joint-limited cone: a low
+// defence can point the racket down, a deep volley can extend it forwards.
+// The simulation already accepted the hit; only the renderer consumes this fit.
+function padCone(d, length, reach, cos, maxTurn) {
+  if(d<.00001 || length<.00001)return {turn:0,gap:0};
+  const theta=Math.acos(clamp(cos,-1,1));
+  const limit=Math.acos(clamp((d*d+length*length-reach*reach)/(2*d*length),-1,1));
+  const turn=clamp(theta-limit,0,maxTurn), wrist=Math.sqrt(Math.max(0,d*d+length*length-2*d*length*Math.cos(theta-turn)));
+  return {turn,gap:Math.max(0,wrist-reach)};
+}
+const PAD_WRIST_TURN=1.40; // bounded 80-degree wrist/racket reorientation for low and stretched contacts
 function padVisualFit(J,p,contact,kind) {
   const arr=J.padBank?.arcs[kind];if(!arr || !arr.length)return null;
-  const type=contact.type;
-  // contactFit is pure with respect to the simulation; use the recorded impact
-  // position and facing rather than the post-impact live position.
-  const proxy={...p,x:contact.px,z:contact.pz,yaw:contact.yaw};
-  const f=contactFit(proxy,contact.x,contact.y,contact.z,{res:9,r:9}, {[type]:arr},type);
-  return Number.isFinite(f.res)?f:null;
+  const high=contact.type==='over', maxLift=high?(Math.abs(contact.pz)<5?.35:.15):.05;
+  const dx=contact.x-contact.px,dz=contact.z-contact.pz,mir=p.mesh?.lefty?-1:1;
+  const turns=[-.5,-.375,-.25,-.125,0,.125,.25,.375,.5];
+  let best=null,score=Infinity;
+  for(const dyaw of turns){
+    const a=-(contact.yaw+dyaw),c=Math.cos(a),sn=Math.sin(a),lx=(dx*c+dz*sn)*mir,lz=-dx*sn+dz*c;
+    for(const A of arr){
+      const ox=A[1]-A[4],oy=A[2]-A[5],oz=A[3]-A[6],length=Math.hypot(ox,oy,oz);
+      const ideal=clamp(contact.y-A[2],-.6,maxLift),lifts=[ideal,clamp(contact.lift||0,-.6,maxLift),-.6,-.45,-.30,-.15,0,maxLift];
+      for(const lift0 of lifts){
+        // applyStance ignores changes smaller than 1 cm.
+        const lift=Math.abs(lift0)<.01?0:lift0;
+        const vx=lx-A[7],vy=contact.y-lift-A[8],vz=lz-A[9],d=Math.hypot(vx,vy,vz),cos=(vx*ox+vy*oy+vz*oz)/Math.max(.00001,d*length);
+        const f=padCone(d,length,A[10]-.008,cos,PAD_WRIST_TURN);
+        // Reach first, then preserve the authored strike instant and racket face.
+        const r=Math.hypot(lx-A[1],contact.y-lift-A[2],lz-A[3]);
+        const cost=f.gap*7+f.turn*.035+r*.024+Math.abs(dyaw)*.014+Math.abs(A[0])*.08+Math.abs(lift-ideal)*.055;
+        if(cost<score){score=cost;best={res:f.gap,r,t:A[0],dyaw,lift,turn:f.turn};}
+      }
+    }
+  }
+  return best;
 }
 
 // Isolated owner-review mode: reuses the same live game rig and baked clips.

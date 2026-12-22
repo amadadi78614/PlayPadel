@@ -1,0 +1,283 @@
+{
+  "base": "079a43e8de8eca84015b684438300a142ce9e49d",
+  "method": "Claude stroke-usage-match.cjs; 12 seeded paired cases plus deterministic off/off control, sharded, actual draws on real GLB rigs, no GPU",
+  "controlIdentical": true,
+  "totalHits": 192,
+  "counts": {
+    "drive/fore -> pad_fore": 58,
+    "bandeja(volley)/over -> pad_bandeja": 5,
+    "lob/fore -> pad_fore": 26,
+    "drop(volley)/fore -> pad_fore_volley": 4,
+    "chiquita/fore -> pad_fore": 18,
+    "power/back -> pad_back": 4,
+    "drive(volley)/fore -> pad_fore_volley": 22,
+    "drive/back -> pad_back": 5,
+    "bandeja(volley)/fore -> pad_bandeja": 3,
+    "power/fore -> pad_fore": 16,
+    "lob(volley)/fore -> pad_fore_volley": 4,
+    "vibora(volley)/fore -> pad_vibora": 5,
+    "power(volley)/fore -> pad_fore_volley": 5,
+    "lob/back -> pad_back": 2,
+    "smash/over -> pad_smash": 1,
+    "chiquita/back -> pad_back_slice": 2,
+    "smash(volley)/over -> pad_smash": 4,
+    "contrapared/fore -> fore": 2,
+    "vibora(volley)/over -> pad_vibora": 1,
+    "bandeja/back -> pad_bandeja": 1,
+    "lob(volley)/back -> pad_back_volley": 2,
+    "lob(volley)/over -> pad_smash": 1,
+    "drive(volley)/back -> pad_back_volley": 1
+  },
+  "cases": [
+    {
+      "body": "josh",
+      "hand": "L",
+      "difficulty": "beginner",
+      "hits": 13,
+      "fallbacks": 0,
+      "gapMedian": 2.7282333619980316e-08,
+      "gapP95": 0.04924170615775246,
+      "gapMax": 0.04924170615775246,
+      "outcomesIdentical": false
+    },
+    {
+      "body": "josh",
+      "hand": "L",
+      "difficulty": "expert",
+      "hits": 10,
+      "fallbacks": 0,
+      "gapMedian": 2.6458496296893535e-08,
+      "gapP95": 0.17416633333058773,
+      "gapMax": 0.17416633333058773,
+      "outcomesIdentical": false
+    },
+    {
+      "body": "josh",
+      "hand": "R",
+      "difficulty": "beginner",
+      "hits": 10,
+      "fallbacks": 0,
+      "gapMedian": 1.5148946177159493e-08,
+      "gapP95": 0.05039063031318339,
+      "gapMax": 0.05039063031318339,
+      "outcomesIdentical": false
+    },
+    {
+      "body": "josh",
+      "hand": "R",
+      "difficulty": "expert",
+      "hits": 22,
+      "fallbacks": 0,
+      "gapMedian": 2.67274912403315e-08,
+      "gapP95": 0.12992920888218917,
+      "gapMax": 0.2377566769998647,
+      "outcomesIdentical": false
+    },
+    {
+      "body": "remy",
+      "hand": "L",
+      "difficulty": "beginner",
+      "hits": 13,
+      "fallbacks": 0,
+      "gapMedian": 2.7282333619980316e-08,
+      "gapP95": 0.04924170615775246,
+      "gapMax": 0.04924170615775246,
+      "outcomesIdentical": false
+    },
+    {
+      "body": "remy",
+      "hand": "L",
+      "difficulty": "expert",
+      "hits": 11,
+      "fallbacks": 0,
+      "gapMedian": 2.6458496296893535e-08,
+      "gapP95": 0.14218981672580447,
+      "gapMax": 0.14218981672580447,
+      "outcomesIdentical": false
+    },
+    {
+      "body": "remy",
+      "hand": "R",
+      "difficulty": "beginner",
+      "hits": 19,
+      "fallbacks": 0,
+      "gapMedian": 1.5896281910380456e-08,
+      "gapP95": 0.10997096362483898,
+      "gapMax": 0.10997096362483898,
+      "outcomesIdentical": false
+    },
+    {
+      "body": "remy",
+      "hand": "R",
+      "difficulty": "expert",
+      "hits": 22,
+      "fallbacks": 0,
+      "gapMedian": 2.67274912403315e-08,
+      "gapP95": 0.12992920888218917,
+      "gapMax": 0.2377566769998647,
+      "outcomesIdentical": false
+    },
+    {
+      "body": "sophie",
+      "hand": "L",
+      "difficulty": "beginner",
+      "hits": 9,
+      "fallbacks": 0,
+      "gapMedian": 1.5962438494353136e-08,
+      "gapP95": 3.069974908666979e-08,
+      "gapMax": 3.069974908666979e-08,
+      "outcomesIdentical": true
+    },
+    {
+      "body": "sophie",
+      "hand": "L",
+      "difficulty": "expert",
+      "hits": 24,
+      "fallbacks": 0,
+      "gapMedian": 1.7983253562158695e-08,
+      "gapP95": 3.9165722566944654e-08,
+      "gapMax": 0.07214652526730583,
+      "outcomesIdentical": false
+    },
+    {
+      "body": "sophie",
+      "hand": "R",
+      "difficulty": "beginner",
+      "hits": 21,
+      "fallbacks": 0,
+      "gapMedian": 1.2269844662750208e-08,
+      "gapP95": 0.0187537975143362,
+      "gapMax": 0.044044185604804005,
+      "outcomesIdentical": true
+    },
+    {
+      "body": "sophie",
+      "hand": "R",
+      "difficulty": "expert",
+      "hits": 18,
+      "fallbacks": 0,
+      "gapMedian": 2.7332853175152335e-08,
+      "gapP95": 0.07428743262854855,
+      "gapMax": 0.07428743262854855,
+      "outcomesIdentical": false
+    }
+  ],
+  "edgeCases": [
+    {
+      "setup": [
+        "josh",
+        "L",
+        "expert"
+      ],
+      "body": "remy",
+      "hand": "R",
+      "name": "CPU Left",
+      "kind": "pad_fore",
+      "gap": 0.17416633333058773,
+      "impactGap": 0.17416633333058773,
+      "v": {
+        "type": "fore",
+        "x": -2.7619357046890407,
+        "y": 0.39379493267791976,
+        "z": -7.99136189641107,
+        "t": -0.04,
+        "dyaw": -0.5,
+        "lift": -0.6,
+        "res": 0.1044370023672986,
+        "px": -2.532032173680042,
+        "pz": -6.9491053384317985,
+        "yaw": -0.9799717481317046,
+        "simT": 64.20333333333795,
+        "shotKind": "drive",
+        "isVolley": false
+      }
+    },
+    {
+      "setup": [
+        "josh",
+        "R",
+        "expert"
+      ],
+      "body": "remy",
+      "hand": "R",
+      "name": "CPU Left",
+      "kind": "pad_fore",
+      "gap": 0.2377566769998647,
+      "impactGap": 0.2377566769998647,
+      "v": {
+        "type": "fore",
+        "x": -4.8570496071360845,
+        "y": 0.4222852535113402,
+        "z": -5.448037929353099,
+        "t": -0.06,
+        "dyaw": -0.5,
+        "lift": -0.6,
+        "res": 0.11094035996558005,
+        "px": -4.10241328765689,
+        "pz": -4.954078702946954,
+        "yaw": 0.40903533402573355,
+        "simT": 35.397999999997324,
+        "shotKind": "drive",
+        "isVolley": false
+      }
+    },
+    {
+      "setup": [
+        "remy",
+        "L",
+        "expert"
+      ],
+      "body": "remy",
+      "hand": "R",
+      "name": "CPU Left",
+      "kind": "pad_smash",
+      "gap": 0.14218981672580447,
+      "impactGap": 0.14218981672580447,
+      "v": {
+        "type": "over",
+        "x": -3.722175187370848,
+        "y": 2.439176200091736,
+        "z": -5.093048906329879,
+        "t": 0.02,
+        "dyaw": 0,
+        "lift": 0.1499999999999999,
+        "res": 0.11302199179427516,
+        "px": -3.4132439200797324,
+        "pz": -5.295899327302893,
+        "yaw": 0.12670994903368382,
+        "simT": 37.304666666664474,
+        "shotKind": "smash",
+        "isVolley": false
+      }
+    },
+    {
+      "setup": [
+        "remy",
+        "R",
+        "expert"
+      ],
+      "body": "remy",
+      "hand": "R",
+      "name": "CPU Left",
+      "kind": "pad_fore",
+      "gap": 0.2377566769998647,
+      "impactGap": 0.2377566769998647,
+      "v": {
+        "type": "fore",
+        "x": -4.8570496071360845,
+        "y": 0.4222852535113402,
+        "z": -5.448037929353099,
+        "t": -0.06,
+        "dyaw": -0.5,
+        "lift": -0.6,
+        "res": 0.11094035996558005,
+        "px": -4.10241328765689,
+        "pz": -4.954078702946954,
+        "yaw": 0.40903533402573355,
+        "simT": 35.397999999997324,
+        "shotKind": "drive",
+        "isVolley": false
+      }
+    }
+  ]
+}

@@ -315,6 +315,8 @@ function loadRealPlayers(done) {
       REAL.chars[b] = { scene: g, h: hi - lo, lo }; });
     [...normal, ...extra].forEach((n, i) => { const asset = list[REAL_BODIES.length + i], c = asset && asset.animations[0];
       if (!c) return; c.athleticReady = n === 'idle' && c.name === 'ready_athletic'; c.tracks = c.tracks.filter(t => !/\.(position|scale)$/.test(t.name)); c.name = n; REAL.clips[n] = c; });   // rotations only: the game moves the player
+    // Pre-decode each bank with the downloaded models, before match setup.
+    if(AUTHORED_STROKES&&!PAD_REBAKE)for(const b of REAL_BODIES)REAL.chars[b].padBank=decodePadBank(b);
     REAL.ready=true;REAL.failed=false;
     try{if(done)done();}catch(e){console.error('Model preview refresh failed',e);}
     return true;
@@ -384,7 +386,7 @@ function makeRealPlayer(look, num, marker, slot) {
   J.cur = null; J.swingFor = 0;
   if(AUTHORED_STROKES) {
     try {
-      if(!src.padBank)src.padBank=buildPadStrokeBank(g,m,rk);
+      if(!src.padBank)src.padBank=decodePadBank(body)||buildPadStrokeBank(g,m,rk);
       J.padBank=src.padBank;
       if(J.padBank)for(const [k,c] of Object.entries(J.padBank.tracks))J.act[k]=J.mixer.clipAction(c);
     } catch(e){reportAthleticError(J,'stroke bank',e);}
@@ -482,7 +484,7 @@ function courtGaitAxis(k,mesh,out) {
 function applyAthleticPlant(J,p,sp,dt) {
   const M=J.motion,P=J.plant,k=J.cur,a=J.act[k];
   // Contact, crouch and split-step solvers have exclusive ownership of the legs.
-  if(!M || !P || !a || M.applied || p.swing>0 || J.swingFor>0 || p.split>0 || p.celebrate>0 || p.holdBall
+  if(!M || !P || !a || M.applied || (J.prepLayer?.active&&J.prepLayer.legWeight>.10) || p.swing>0 || J.swingFor>0 || p.split>0 || p.celebrate>0 || p.holdBall
      || dt>.08) {resetAthleticPlant(P);return;}
   const court=k==='shuffle_pos'||k==='shuffle_neg'||k==='backpedal';
   // Keep the outgoing correction across the same .13s clip crossfade. A
@@ -666,7 +668,8 @@ function makeContactRig(g, model, racket) {
     h: new THREE.Vector3(), k: new THREE.Vector3(), f: new THREE.Vector3(), center: new THREE.Vector3(),
     correction: new THREE.Vector3(), delta: new THREE.Vector3(), goal: new THREE.Vector3(), kneeGoal: new THREE.Vector3(),
     dir: new THREE.Vector3(), pole: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(),
-    q: new THREE.Quaternion(), matrix: new THREE.Matrix4(), worldHand: new THREE.Matrix4(), applied: false, remaining: 0 };
+    q: new THREE.Quaternion(), matrix: new THREE.Matrix4(), worldHand: new THREE.Matrix4(), applied: false, remaining: 0,
+    adaptive:false, turn:new THREE.Quaternion(), turnBlend:new THREE.Quaternion(), offset:new THREE.Vector3(), radial:new THREE.Vector3(), axis:new THREE.Vector3(), turnMatrix:new THREE.Matrix4() };
 }
 function restoreContactRig(M) {
   if (!M || !M.applied) return;
@@ -682,9 +685,23 @@ function solveContactArm(M, contact, dt) {
   if (contact) {
     M.racket.localToWorld(M.center.set(0, -.287, 0));
     M.correction.set(contact.x, contact.y, contact.z).sub(M.center);
+    M.turn.identity();
+    if(M.adaptive){
+      M.offset.copy(M.center).sub(M.f);M.radial.set(contact.x,contact.y,contact.z).sub(M.h);
+      const len=M.offset.length(),d=M.radial.length();
+      if(len>.001&&d>.001){
+        const cos=M.offset.dot(M.radial)/(len*d),fit=padCone(d,len,(upper+lower)*.985-.008,cos,PAD_WRIST_TURN);
+        M.axis.crossVectors(M.offset,M.radial);
+        if(fit.turn>.001&&M.axis.lengthSq()>1e-8){
+          M.turn.setFromAxisAngle(M.axis.normalize(),fit.turn);
+          M.offset.applyQuaternion(M.turn);
+          M.correction.set(contact.x,contact.y,contact.z).sub(M.f).sub(M.offset);
+        }
+      }
+    }
     // Keep correction bounded; the arm cannot stretch and we must not teleport a body
     // to excuse the physics engine's broad reach envelope.
-    if (M.correction.length() > .55) M.correction.setLength(.55);
+    if (M.correction.length() > (M.adaptive?.85:.55)) M.correction.setLength(M.adaptive?.85:.55);
     M.remaining = .16;
   }
   M.goal.copy(M.f).addScaledVector(M.correction, Math.pow(M.remaining / .16, 2));
@@ -699,38 +716,48 @@ function solveContactArm(M, contact, dt) {
   M.kneeGoal.copy(M.h).addScaledVector(M.dir, along).addScaledVector(M.pole, Math.sqrt(Math.max(0, upper * upper - along * along)));
   M.saved[0].copy(M.hip.quaternion); M.saved[1].copy(M.knee.quaternion); M.saved[2].copy(M.foot.quaternion);
   M.worldHand.copy(M.foot.matrixWorld);
+  if(M.adaptive){M.turnBlend.identity().slerp(M.turn,Math.pow(M.remaining/.16,2));M.turnMatrix.makeRotationFromQuaternion(M.turnBlend);M.worldHand.premultiply(M.turnMatrix);}
   rotateJointTo(M, M.hip, M.knee, M.kneeGoal); rotateJointTo(M, M.knee, M.foot, M.goal);
   M.matrix.copy(M.foot.parent.matrixWorld).invert().multiply(M.worldHand);
   M.matrix.decompose(M.a, M.foot.quaternion, M.b); M.foot.quaternion.normalize();
   M.applied = true;
 }
-// Upper-body preparation layer. Sample the actual authored stroke tracks instead
-// of pausing the entire body at a backswing pose while the simulation walks it.
-// All buffers/interpolants are created with the rig, never per-frame. Only the
-// spine, shoulders, arms and hands receive this layer, never hips or feet.
+// Preparation overlay: arms load while moving, then the lead foot and
+// pelvis blend toward the authored step as the player arrives at the ball.
+// Read-only simulation inputs; no logical root motion. Fast pursuit retains gait.
 function makePrepLayer(model, bank) {
   const bones = {}; model.traverse(o => { if (o.isBone) bones[o.name] = o; });
   const clips = {}, entries = [], map = new Map();
-  for (const n of ['fore', 'back', 'smash', ...(bank?Object.keys(bank.tracks):[])]) {
+  for (const n of ['fore','back','smash',...(bank?Object.keys(bank.tracks):[])]) {
     const clip = bank?.tracks[n] || REAL.clips[n]; if (!clip) continue;
-    clips[n] = clip.tracks.filter(t => /^(mixamorig(?:Spine\d*|Neck|Head|(?:Left|Right)(?:Shoulder|Arm|ForeArm|Hand.*)))\.quaternion$/.test(t.name)).flatMap(t => {
-      const bone = bones[t.name.slice(0, -11)]; if (!bone) return [];
-      let entry = map.get(bone); if (!entry) { entry = { bone, saved: new THREE.Quaternion() }; map.set(bone, entry); entries.push(entry); }
-      return [{ entry, interp: t.createInterpolant(new Float32Array(4)) }];
+    clips[n] = clip.tracks.flatMap(t=>{
+      const upper=/^(mixamorig(?:Spine\d*|Neck|Head|(?:Left|Right)(?:Shoulder|Arm|ForeArm|Hand.*)))\.quaternion$/.test(t.name);
+      const leg=n.startsWith('pad_')&&/^(mixamorig(?:Hips|(?:Left|Right)(?:UpLeg|Leg|Foot|ToeBase)))\.quaternion$/.test(t.name);
+      const position=n.startsWith('pad_')&&t.name==='mixamorigHips.position';
+      if(!upper&&!leg&&!position)return [];
+      const bone=bones[t.name.substring(0,t.name.lastIndexOf('.'))];if(!bone)return [];
+      const property=position?'position':'quaternion';let entry=map.get(t.name);
+      if(!entry){entry={bone,property,saved:position?new THREE.Vector3():new THREE.Quaternion()};map.set(t.name,entry);entries.push(entry);}
+      return [{entry,leg:leg||position,position,interp:t.createInterpolant(new Float32Array(position?3:4))}];
     });
   }
-  return { clips, entries, active: false, kind: '', time: 0, weight: 0, q: new THREE.Quaternion() };
+  return {clips,entries,active:false,kind:'',time:0,weight:0,legWeight:0,legTime:0,q:new THREE.Quaternion(),v:new THREE.Vector3()};
 }
 function restorePrepLayer(L) {
   if (!L || !L.active) return;
-  for (const e of L.entries) e.bone.quaternion.copy(e.saved);
+  for (const e of L.entries) e.bone[e.property].copy(e.saved);
   L.active = false;
 }
-function applyPrepLayer(L, kind, time, weight) {
-  if (!L || !L.clips[kind] || weight < .002) return;
-  for (const e of L.entries) e.saved.copy(e.bone.quaternion);
-  for (const t of L.clips[kind]) { L.q.fromArray(t.interp.evaluate(time)).normalize(); t.entry.bone.quaternion.slerp(L.q, weight).normalize(); }
-  L.active = true;
+function applyPrepLayer(L,kind,time,weight) {
+  if(!L||!L.clips[kind]||weight<.002)return;
+  for(const e of L.entries)e.saved.copy(e.bone[e.property]);
+  for(const t of L.clips[kind]){
+    const w=t.leg?L.legWeight:weight;if(w<.002)continue;
+    const value=t.interp.evaluate(t.leg?L.legTime:time);
+    if(t.position)t.entry.bone.position.lerp(L.v.fromArray(value),w);
+    else t.entry.bone.quaternion.slerp(L.q.fromArray(value).normalize(),w).normalize();
+  }
+  L.active=true;
 }
 function gaitFor(J, p, sp) {
   // Schmitt trigger between run and shuffle: avoid resetting clips at diagonals.
@@ -788,7 +815,7 @@ function animateReal(p, dt) {
     for (const n in J.act) if (n !== sk) J.act[n].stop();
     const a = J.act[sk]; a.stopFading(); a.setEffectiveWeight(1); a.time = st;
     J.swingFor = .36; J.prevSwing = p.swing; J.mixer.update(0);
-    resetAthleticPlant(J.plant); solveContactArm(J.contactRig, service, 0); return;
+    resetAthleticPlant(J.plant); if(J.contactRig)J.contactRig.adaptive=sk.startsWith('pad_'); solveContactArm(J.contactRig, service, 0); return;
   }
   const contact = p.visualHit && J.seenHit !== p.visualHit ? p.visualHit : null;
   if (contact) {
@@ -797,7 +824,7 @@ function animateReal(p, dt) {
     let kind = choosePadVisual(J,p,contact.type,contact), fit = kind.startsWith('pad_') ? padVisualFit(J,p,contact,kind) : null;
     // Rare out-of-envelope balls retain the calibrated legacy visual action;
     // no geometrically impossible reach, false hit, or altered rules.
-    if(fit && fit.res > .105){J.padFallbacks=(J.padFallbacks||0)+1;kind=legacyClip(contact.type);fit=null;}
+    if(kind.startsWith('pad_')&&!fit){J.padFallbacks=(J.padFallbacks||0)+1;kind=legacyClip(contact.type);}
     const at = REAL_STRIKE[kind];
     // Synchronise to an actual collision, never to a cooldown (AI also uses
     // cooldown for deliberately missed returns). The new pose is sampled at
@@ -818,7 +845,15 @@ function animateReal(p, dt) {
     a.time = atT; a.timeScale = 1; J.swingFor = kind.startsWith('pad_') ? Math.max(.20, Math.min(.43, a.getClip().duration-atT)) : .32;
     J.prevSwing = p.swing; J.mixer.update(0);
     applyStance(J.motion, J.lift);
-    resetAthleticPlant(J.plant); solveContactArm(J.contactRig, contact, 0);
+    resetAthleticPlant(J.plant); if(J.contactRig)J.contactRig.adaptive=kind.startsWith('pad_'); solveContactArm(J.contactRig, contact, 0);
+    if(kind.startsWith('pad_')&&J.contactRig){
+      // An impossible accepted contact is a real defect, not a reason to
+      // silently substitute a full groundstroke. Keep the bounded pose and
+      // expose the error for match-level QA.
+      const gap=J.racket.localToWorld(J.contactRig.center.set(0,-.287,0)).distanceTo(J.contactRig.radial.set(contact.x,contact.y,contact.z));
+      J.padContacts=(J.padContacts||0)+1;J.padMaxGap=Math.max(J.padMaxGap||0,gap);
+      if(gap>.13)J.padUnresolved=(J.padUnresolved||0)+1;
+    }
     return;
   }
   if (p.swing > 0) {
@@ -841,9 +876,12 @@ function animateReal(p, dt) {
     const kind = clipFor(p.prep), at = REAL_STRIKE[kind], L = J.prepLayer;
     // Keep feet moving while smoothly loading the racket. Preserve the original
     // stroke start/contact sequence when the actual swing begins.
-    if (L && L.kind !== kind) { L.kind = kind; L.time = Math.max(0, at - BACK); L.weight = 0; }
+    if (L && L.kind !== kind) { L.kind = kind; L.time = Math.max(0, at - BACK); L.weight = 0; L.legWeight=0; }
     if (L) { L.time = Math.max(L.time, clamp(at - LOAD - Math.max(0, p.prepT - .15), Math.max(0, at - BACK), at - LOAD));
-      L.weight += (1 - L.weight) * (1 - Math.exp(-dt * 14)); }
+      L.weight += (1 - L.weight) * (1 - Math.exp(-dt * 14));
+      L.legTime=clamp(at-p.prepT,0,at);
+      const arrival=kind.startsWith('pad_')?(1-clamp((sp-.65)/1.45,0,1))*clamp((.36-p.prepT)/.22,0,1):0;
+      L.legWeight+=(arrival-L.legWeight)*(1-Math.exp(-dt*18)); }
     playCourtGait(J, p, sp);
   } else if (p.prep && p.prepT != null && REAL_STRIKE[clipFor(p.prep)] != null) {       // legacy full-body preparation for A/B
     const kind = clipFor(p.prep), S0 = REAL_STRIKE[kind], t = clamp(S0 - LOAD - Math.max(0, p.prepT - .15), Math.max(0, S0 - BACK), S0 - LOAD);
@@ -859,7 +897,7 @@ function animateReal(p, dt) {
   J.prevSwing = p.swing; J.mixer.update(dt);
   if (MOTION_LAYER && J.prepLayer) {
     const L = J.prepLayer, preparing = p.prep && p.prepT != null && !(p.swing > 0) && !(J.swingFor > 0) && !(p.celebrate > 0);
-    if (!preparing) L.weight = p.swing > 0 || J.swingFor > 0 ? 0 : L.weight * Math.exp(-dt * 16);
+    if (!preparing) {L.weight = p.swing > 0 || J.swingFor > 0 ? 0 : L.weight * Math.exp(-dt * 16);L.legWeight*=Math.exp(-dt*20);}
     if (L.weight > .002) applyPrepLayer(L, L.kind, L.time, L.weight);
   }
   applySplitRig(J.motion, p, sp, dt);

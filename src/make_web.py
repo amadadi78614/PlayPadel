@@ -58,4 +58,8 @@ import shutil
 PLAY='/home/claude/nomz_lpcapture/public/play'
 if os.path.isdir(PLAY):
     for n in ['index.html','sw.js','manifest.json','icon-192.png','icon-512.png','three.min.js','backdrop-lowveld.jpg']: shutil.copy(os.path.join(OUT,n), os.path.join(PLAY,n))
+# Keep the packaged Android WebView shell in sync with the web build.
+APP=os.path.join(HERE,'..','app','www')
+if os.path.isdir(APP):
+    for n in ['index.html','sw.js']: shutil.copyfile(os.path.join(OUT,n),os.path.join(APP,n))
 print('web built', ver)

@@ -9,7 +9,7 @@ const {load,read,THREE}=require('./headless-candidate.cjs'),{rigs}=require('./ca
  for(const body of ['remy','josh','sophie'])for(const hand of ['R','L']){
   const p=P.players.Player;p.mesh=Q.makeRealPlayer({body,shirt:'#ff8a3d',racket:'#d8f23a',hand},1,null,0);const J=p.mesh.J;
   assert(J.padBank,'authored bank missing '+body);assert.equal(Object.keys(J.padBank.tracks).length,10);
-  for(const [k,clip] of Object.entries(J.padBank.tracks)){assert(clip.validate());assert(clip.tracks.every(t=>t.name.endsWith('.quaternion')));assert(clip.duration>.5 && clip.duration<1.1);assert(J.padBank.arcs[k].length>=7);}
+  for(const [k,clip] of Object.entries(J.padBank.tracks)){assert(clip.validate());assert(clip.tracks.every(t=>t.name.endsWith('.quaternion')||t.name==='mixamorigHips.position'));assert(clip.duration>.5 && clip.duration<1.1);assert(J.padBank.arcs[k].length>=7);}
   const mir=hand==='L'?-1:1,yaw=Math.PI-.12;
   for(const [name,type,shotKind,isVolley] of cases)for(const legacy of [false,true]){
    const k='pad_'+name,A=(legacy?Q.VISUAL_CONTACT_ARCS[body][type]:J.padBank.arcs[k]).find(x=>Math.abs(x[0])<.0001);

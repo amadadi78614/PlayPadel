@@ -1,0 +1,72 @@
+{
+  "fore": {
+    "source": "https://github.com/jdpulgarin/Tennis-MoCap/blob/main/data/lvargas_Derecha_4seg.bvh",
+    "gitBlob": "1296f406b5b623d919624496420cbb92a5962fda",
+    "sourceFrameRate": 100,
+    "startFrame": 184,
+    "endFrame": 364,
+    "wristPeakFrame": 274,
+    "wristPeakSeconds": 0.9,
+    "contactVerified": false,
+    "rootTranslation": "removed",
+    "license": "CC BY-SA 3.0",
+    "captureKind": "fore",
+    "changes": "trimmed; resampled 60Hz; joint-aligned retarget; no translation; neutral finger pose"
+  },
+  "back": {
+    "source": "https://github.com/jdpulgarin/Tennis-MoCap/blob/main/data/jgacosta_Reves.bvh",
+    "gitBlob": "829b950d7c03cf89c8d3ccd87d5c499d2c15a7de",
+    "sourceFrameRate": 100,
+    "startFrame": 153,
+    "endFrame": 333,
+    "wristPeakFrame": 243,
+    "wristPeakSeconds": 0.9,
+    "contactVerified": false,
+    "rootTranslation": "removed",
+    "license": "CC BY-SA 3.0",
+    "captureKind": "back",
+    "changes": "trimmed; resampled 60Hz; joint-aligned retarget; no translation; neutral finger pose"
+  },
+  "smash": {
+    "source": "https://github.com/jdpulgarin/Tennis-MoCap/blob/main/data/jgacosta_Remate.bvh",
+    "gitBlob": "a95f3c13d1384033d2e5863f5b214ad18c2d0784",
+    "sourceFrameRate": 100,
+    "startFrame": 627,
+    "endFrame": 807,
+    "wristPeakFrame": 717,
+    "wristPeakSeconds": 0.9,
+    "contactVerified": false,
+    "rootTranslation": "removed",
+    "license": "CC BY-SA 3.0",
+    "captureKind": "smash",
+    "changes": "trimmed; resampled 60Hz; joint-aligned retarget; no translation; neutral finger pose"
+  },
+  "forevolley": {
+    "source": "https://github.com/jdpulgarin/Tennis-MoCap/blob/main/data/jgacosta_VDerecha.bvh",
+    "gitBlob": "b98df2e22dd9ba6c06b2afdf610c5f0920c3670d",
+    "sourceFrameRate": 100,
+    "startFrame": 184,
+    "endFrame": 364,
+    "wristPeakFrame": 274,
+    "wristPeakSeconds": 0.9,
+    "contactVerified": false,
+    "rootTranslation": "removed",
+    "license": "CC BY-SA 3.0",
+    "captureKind": "forevolley",
+    "changes": "trimmed; resampled 60Hz; joint-aligned retarget; no translation; neutral finger pose"
+  },
+  "backvolley": {
+    "source": "https://github.com/jdpulgarin/Tennis-MoCap/blob/main/data/jgacosta_VReves.bvh",
+    "gitBlob": "4aef0665323b4c2712f073e0e8a24ff16659c49f",
+    "sourceFrameRate": 100,
+    "startFrame": 503,
+    "endFrame": 683,
+    "wristPeakFrame": 593,
+    "wristPeakSeconds": 0.9,
+    "contactVerified": false,
+    "rootTranslation": "removed",
+    "license": "CC BY-SA 3.0",
+    "captureKind": "backvolley",
+    "changes": "trimmed; resampled 60Hz; joint-aligned retarget; no translation; neutral finger pose"
+  }
+}

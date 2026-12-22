@@ -1217,12 +1217,24 @@ const BACKPEDAL = .6;
 // A/B on a phone with ?backpedal=0.6 (the old value).
 const HUMAN_BACKPEDAL = (() => { try { const v = parseFloat(new URLSearchParams(location.search).get('backpedal')); return v > 0 && v <= 1 ? v : .8; } catch (e) { return .8; } })();
 const SMASH_Z = 5.8;   // a full smash only from in front of the service line; further back it is a bandeja or víbora   // share of full speed when running back towards your own glass      // press this long before the ball reaches you for a perfect hit
+// Last-step footwork (aim assist on): when your ball is coming and the hitting spot is a step or two away, your player
+// runs the last metres himself at normal running speed, like a real player reading the ball. No hitbox change, no
+// teleport: he still has to get there in time, and pulling the stick away from the ball cancels it.
+const WALK_BETWEEN = 3.0, STEP_RANGE = 1.9, STEP_WINDOW = .75;
+function lastStep(p, speed, dt) {
+  const c = S.hc; if (settings.assist !== '1' || !c || c.ttc > STEP_WINDOW || !legal('P') || (isServeReturn() && receiverName() !== 'Player')) return;
+  if (c.type === 'over' && (c.z - p.z) * (p.team === 'P' ? 1 : -1) > .3) return;
+  const dx = c.tx - p.x, dz = c.tz - p.z, d = Math.hypot(dx, dz); if (d < .08 || d > STEP_RANGE) return;
+  if ((input.mx || input.mz) && (input.mx * dx + input.mz * dz) < 0) return;          // you are running somewhere else: your call
+  const v = Math.min(speed, d / Math.max(.1, c.ttc - .06)), a = Math.min(1, dt * 18);
+  p.vx += (dx / d * v - p.vx) * a; p.vz += (dz / d * v - p.vz) * a;
+}
 function computeHumanContact() {
   const r = S.rally, P = players.Player;
   if (input.contraT>0) { S.hc=null; return; }
   if (!(r.active && r.lastHit === 'C' && S.phase === 'rally') || (isServeReturn() && receiverName() !== 'Player')) { S.hc = null; return; }
   const b = ballCopy(HC_B), evs = AHEAD.evs; let best = false, bounced = r.bounces, bt = 0, bd = 9, bx = 0, bz = 0, by = 0, btype = 'fore', bdy = 0, be = 9, reach = false;
-  const run = S.lvl.auto ? me().move * .8 : 0;                                    // footwork help moves you: count the ground you can cover
+  const run = S.lvl.auto ? me().move * .8 : settings.assist === '1' ? me().move * .55 : 0;   // footwork (auto or last-step assist) moves you: count the ground you can cover                                    // footwork help moves you: count the ground you can cover
   for (let t = 0; t < 1.2; t += 1 / 60) { evs.length = 0; stepBall(b, 1 / 60, evs); for (let i = 0; i < evs.length; i++) if (evs[i].t === 'floor' && sideOf(b.z) === 'P') bounced++;
     if (bounced >= 2) break;
     if (sideOf(b.z) !== 'P' || (r.serveState === 1 && bounced === 0)) continue;
@@ -1288,10 +1300,11 @@ function movePlayers(dt) {
       if (Math.hypot(ovx - p.vx, ovz - p.vz) > 6 && (p.squeak = (p.squeak || 0) - 1) < 0) { sfx('squeak', .8); p.squeak = 25; }
     } else if (p.target) {
       const route=OUTSIDE_PLAY && S.mode!=='drill' ? gateWaypoint(p,p.target[0],p.target[1]):p.target;
-      const dx = route[0] - p.x, dz = route[1] - p.z, d = Math.hypot(dx, dz), back = dz * (p.team === 'P' ? 1 : -1) > 0 ? BACKPEDAL + (1 - BACKPEDAL) * Math.abs(dx) / Math.max(d, 1e-3) : 1, sp = (S.phase === 'rally' ? speed : 7) * back;
+      const dx = route[0] - p.x, dz = route[1] - p.z, d = Math.hypot(dx, dz), back = dz * (p.team === 'P' ? 1 : -1) > 0 ? BACKPEDAL + (1 - BACKPEDAL) * Math.abs(dx) / Math.max(d, 1e-3) : 1, sp = S.phase === 'rally' ? speed * back : WALK_BETWEEN;   /* between points: walk at a natural pace, facing where you go (see facing), never a fast backwards scuttle */
       const a = Math.min(1, dt * (p.human ? 20 : 11));                     // accelerate and brake instead of snapping
       if (d > .05) { p.vx += (dx / d * Math.min(sp, d * 5) - p.vx) * a; p.vz += (dz / d * Math.min(sp, d * 5) - p.vz) * a; } else { p.vx *= 1 - a; p.vz *= 1 - a; }
     } else { p.vx *= .8; p.vz *= .8; }
+    if (p.human && S.phase === 'rally') lastStep(p, speed, dt);
     const wasServeReady=p.human&&S.server==='Player'&&S.phase==='serveWait'&&servePositionReady(p);
     const ox = p.x, oz = p.z, wx = ox + p.vx * dt, wz = oz + p.vz * dt;   // where the velocity would take him this step
     if (OUTSIDE_PLAY && S.mode!=='drill') moveThroughGate(p,p.x+p.vx*dt,p.z+p.vz*dt);
@@ -1311,6 +1324,7 @@ function movePlayers(dt) {
     { const face = p.team === 'P' ? Math.PI : 0, look = Math.atan2(ball.x - p.x, ball.z - p.z);    // facing lives in the simulation: contact depends on it
       const waiting = !(S.phase === 'rally' || S.phase === 'after') && !(S.toss && p === players[S.server]);
       let want = waiting ? face : face + clamp(((look - face + Math.PI * 3) % (Math.PI * 2)) - Math.PI, -.7, .7);
+      if (waiting && !(S.toss) && p.target && Math.hypot(p.vx, p.vz) > 1.1 && Math.hypot(p.target[0] - p.x, p.target[1] - p.z) > .7 && !(p.human && (input.steer || input.mx || input.mz))) want = Math.atan2(p.vx, p.vz);   // walking back to position: turn round and walk like a person, then face the net on arrival
       if (p.prep && p.prepYaw) want = p.yaw + p.prepYaw * .5;                          // shoulders already turning into the stroke
       const s2 = p.team === 'P' ? 1 : -1;                                               // a ball past you heading for your glass: turn round to play it off the glass / contrapared
       const deepGlass=S.phase==='rally'&&sideOf(ball.z)===p.team&&Math.abs(ball.z)>7.8&&Math.abs(p.z)>6.7&&S.rally.lastHit!==p.team;
@@ -1614,7 +1628,12 @@ function draw(dt) {
   for (const p of Object.values(players)) {
     if (!p.mesh) continue;
     const g = p.mesh.g; g.position.set(p.x, 0, p.z); if (p.mesh.J.youArrow) { p.mesh.J.youArrow.position.y = 2.35 + Math.sin(performance.now() / 220) * .08; p.mesh.J.youArrow.visible = S.mode === 'match' && inMatch(); }
-    g.rotation.y = (p.yaw != null ? p.yaw : (p.team === 'P' ? Math.PI : 0)) + (p.mesh.J.yawFx || 0);   // facing comes from the simulation
+    { // Turn and run (render only): retreating fast for a lob, a person turns and runs back over his shoulder
+      // instead of a fast tiny-step backpedal. Turns back square before the stroke, which sets its own facing.
+      const J = p.mesh.J, back = p.vz * (p.team === 'P' ? 1 : -1), side = Math.abs(p.vx), stroke = p.prep || p.swing > 0 || (p.human && S.hc && S.hc.ttc < .45);
+      const want = S.phase === 'rally' && !stroke && back > 2.3 && back > side * .8 ? (ball.x > p.x ? -1 : 1) * (p.team === 'P' ? 1 : -1) * 2.6 : 0;
+      J.turnFx = (J.turnFx || 0) + (want - (J.turnFx || 0)) * Math.min(1, dt * (want ? 7 : 12)); if (Math.abs(J.turnFx) < .01) J.turnFx = 0; }
+    g.rotation.y = (p.yaw != null ? p.yaw : (p.team === 'P' ? Math.PI : 0)) + (p.mesh.J.yawFx || 0) + (p.mesh.J.turnFx || 0);   // facing comes from the simulation
     if (!inMatch()) { p.vx = p.vz = 0; }
     animatePlayer(p, dt);
   }

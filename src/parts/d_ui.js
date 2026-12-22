@@ -366,7 +366,7 @@ function installInputDebug() {
   tick();setInterval(tick,125);
 }
 installInputDebug();
-initPreview(); goHome(); requestAnimationFrame(frame); initCloud(); renderOnlineBits(); onlineInit();
+if(PAD_STROKE_LAB) startPadStrokeLab(); else { initPreview(); goHome(); requestAnimationFrame(frame); initCloud(); renderOnlineBits(); onlineInit(); }
 
 // test hook (state + fast-forward for automated checks)
 window.__padel = { CAMC, gfx: { COURT_COLOURS, setCourtColour, court, apron, scene, renderer, glassMat, sideGlassMat, nearGlassMat, lineMat, hemi, sun }, FORM, receiverName, placeForServe, ownerOf: t => { const r = ownerOf(t, PLAN_PTS && PLAN_PTS[0]); return r; }, planOwner: () => ({ ...PLAN_OWNER }), contactFit: (p, x, y, z) => ({ ...contactFit(p, x, y, z, {}) }), CONTACT_TOL, forceShot: (k, kind) => { S.forceKind = kind; shot(k, null); }, camera, startDrill, D: () => D, S, ball, players, get career() { return career; }, settings, input, awardPoint, scoreText, makeOpp, showToss, startMatch, enterTier,

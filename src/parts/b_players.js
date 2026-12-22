@@ -211,7 +211,7 @@ const realFabric=canvasTex(256,256,(g,w,h)=>{
   }
 },[3,3]);realFabric.anisotropy=8;realFabric.userData.shared=true;
 const REAL_SHIRT = /^(Tops|Ch23_Suit|Ch22_Shirt)$/;          // the garment that carries the team colour
-const REAL_STRIKE = { fore: .90, back: 1.10, smash: .76 };    // measured racket-head position: in front, on the proper side / overhead
+const REAL_STRIKE = { fore: .90, back: 1.10, smash: .76, ...PAD_STRIKE };    // measured racket-head position: in front, on the proper side / overhead
 // Rig clean-up at load: some exports prefix bones "mixamorig2:" / "mixamorig2Hips" (Sophie). The clips and the
 // racket hand look for "mixamorigHips" etc., so the prefix is normalised or the body never animates and holds no racket.
 // (Merging each body's parts onto one skeleton was tried and rejected: the parts were bound with different bind
@@ -382,12 +382,19 @@ function makeRealPlayer(look, num, marker, slot) {
     mk.rotation.x = -Math.PI / 2; mk.position.y = .012; g.add(mk); J.marker = mk; }
   J.mixer = new THREE.AnimationMixer(m); J.act = {}; for (const n in REAL.clips) J.act[n] = J.mixer.clipAction(REAL.clips[n]);
   J.cur = null; J.swingFor = 0;
+  if(AUTHORED_STROKES) {
+    try {
+      if(!src.padBank)src.padBank=buildPadStrokeBank(g,m,rk);
+      J.padBank=src.padBank;
+      if(J.padBank)for(const [k,c] of Object.entries(J.padBank.tracks))J.act[k]=J.mixer.clipAction(c);
+    } catch(e){reportAthleticError(J,'stroke bank',e);}
+  }
   // The existing simulation already raises p.split when the other team strikes.
   // Give the realistic rig a short, original split-step rather than ignoring it.
   J.motion = makeSplitRig(g, m);
   J.plant = makeAthleticPlant(J.motion);
   J.contactRig = makeContactRig(g, m, rk);
-  J.prepLayer = makePrepLayer(m);
+  J.prepLayer = makePrepLayer(m, J.padBank);
   realPlay(J, 'idle', 0);
   // Sample actual skinned shoe soles once per body, not ankle joint heights.
   // This correction is visual-only and applies only to a fully settled ready pose.
@@ -701,11 +708,11 @@ function solveContactArm(M, contact, dt) {
 // of pausing the entire body at a backswing pose while the simulation walks it.
 // All buffers/interpolants are created with the rig, never per-frame. Only the
 // spine, shoulders, arms and hands receive this layer, never hips or feet.
-function makePrepLayer(model) {
+function makePrepLayer(model, bank) {
   const bones = {}; model.traverse(o => { if (o.isBone) bones[o.name] = o; });
   const clips = {}, entries = [], map = new Map();
-  for (const n of ['fore', 'back', 'smash']) {
-    const clip = REAL.clips[n]; if (!clip) continue;
+  for (const n of ['fore', 'back', 'smash', ...(bank?Object.keys(bank.tracks):[])]) {
+    const clip = bank?.tracks[n] || REAL.clips[n]; if (!clip) continue;
     clips[n] = clip.tracks.filter(t => /^(mixamorig(?:Spine\d*|Neck|Head|(?:Left|Right)(?:Shoulder|Arm|ForeArm|Hand.*)))\.quaternion$/.test(t.name)).flatMap(t => {
       const bone = bones[t.name.slice(0, -11)]; if (!bone) return [];
       let entry = map.get(bone); if (!entry) { entry = { bone, saved: new THREE.Quaternion() }; map.set(bone, entry); entries.push(entry); }
@@ -767,7 +774,8 @@ function animateReal(p, dt) {
   restoreSplitRig(J.motion);
   restoreContactRig(J.contactRig);
   restorePrepLayer(J.prepLayer);
-  const clipFor = t => t === 'over' ? 'smash' : t === 'back' ? 'back' : 'fore';
+  const legacyClip = t => t === 'over' ? 'smash' : t === 'back' ? 'back' : 'fore';
+  const clipFor = t => choosePadVisual(J,p,t,null);
   if (J.prepping && !(p.prep && !(p.swing > 0))) { const a = J.act[J.cur]; if (a) a.paused = false; J.prepping = false; }
   const service = MOTION_LAYER && J.act.serve_procedural && p.visualServe && J.seenServe !== p.visualServe &&
     S.simT >= p.visualServe.simT && S.simT - p.visualServe.simT < .12 ? p.visualServe : null;
@@ -775,9 +783,10 @@ function animateReal(p, dt) {
     J.seenServe = service; if (J.prepLayer) J.prepLayer.weight = 0;
     const liveYaw = p.yaw != null ? p.yaw : p.mesh.g.rotation.y, recent = S.simT - service.simT < .040;
     if (recent) { p.mesh.g.position.set(service.px, 0, service.pz); J.yawFx = service.yaw - liveYaw; p.mesh.g.rotation.y = service.yaw; }
-    realPlay(J, 'serve_procedural', 0, { restart: true, once: true, at: .4, ts: 1 });
-    for (const n in J.act) if (n !== 'serve_procedural') J.act[n].stop();
-    const a = J.act.serve_procedural; a.stopFading(); a.setEffectiveWeight(1); a.time = .4;
+    const sk = AUTHORED_STROKES && J.act.pad_serve ? 'pad_serve' : 'serve_procedural', st=sk==='pad_serve'?PAD_STRIKE[sk]:.4;
+    realPlay(J, sk, 0, { restart: true, once: true, at: st, ts: 1 });
+    for (const n in J.act) if (n !== sk) J.act[n].stop();
+    const a = J.act[sk]; a.stopFading(); a.setEffectiveWeight(1); a.time = st;
     J.swingFor = .36; J.prevSwing = p.swing; J.mixer.update(0);
     resetAthleticPlant(J.plant); solveContactArm(J.contactRig, service, 0); return;
   }
@@ -785,31 +794,38 @@ function animateReal(p, dt) {
   if (contact) {
     J.seenHit = contact;
     if (J.prepLayer) { J.prepLayer.weight = 0; J.prepLayer.kind = ''; }
-    const kind = clipFor(contact.type), at = REAL_STRIKE[kind];
+    let kind = choosePadVisual(J,p,contact.type,contact), fit = kind.startsWith('pad_') ? padVisualFit(J,p,contact,kind) : null;
+    // Rare out-of-envelope balls retain the calibrated legacy visual action;
+    // no geometrically impossible reach, false hit, or altered rules.
+    if(fit && fit.res > .105){J.padFallbacks=(J.padFallbacks||0)+1;kind=legacyClip(contact.type);fit=null;}
+    const at = REAL_STRIKE[kind];
     // Synchronise to an actual collision, never to a cooldown (AI also uses
     // cooldown for deliberately missed returns). The new pose is sampled at
     // contact even if several fixed simulation ticks elapsed before rendering.
-    const atT = at + (contact.t || 0);                                                 // the point on the swing arc the model chose
+    const atT = at + (fit ? fit.t : (contact.t || 0));                                                 // the point on the swing arc the model chose
     const liveYaw = p.yaw != null ? p.yaw : p.mesh.g.rotation.y;
     const recent = Number.isFinite(contact.simT) && S.simT >= contact.simT && S.simT - contact.simT < .040;
     const hitYaw = recent ? contact.yaw : liveYaw;
     // Sample a real pose that occurred this frame, not a guessed future position.
     // Never rewind after a long frame stall; simulation/root positions remain untouched.
     if (recent) p.mesh.g.position.set(contact.px, 0, contact.pz);
-    J.yawFx = (contact.dyaw || 0) + hitYaw - liveYaw;
-    p.mesh.g.rotation.y = liveYaw + J.yawFx; p.mesh.g.updateMatrixWorld(true); J.lift = contact.lift || 0; J.liftT = .35;   // absolute facing: the model's facing plus its extra turn
+    J.yawFx = (fit ? fit.dyaw : (contact.dyaw || 0)) + hitYaw - liveYaw;
+    p.mesh.g.rotation.y = liveYaw + J.yawFx; p.mesh.g.updateMatrixWorld(true); J.lift = fit ? fit.lift : (contact.lift || 0); J.liftT = .35;   // absolute facing: the model's facing plus its extra turn
     if (J.cur !== kind) realPlay(J, kind, 0, { restart: true, once: true, at: atT, ts: 1 });
     const a = J.act[kind];
     for (const n in J.act) if (n !== kind) J.act[n].stop();
     a.stopFading(); a.stopWarping(); a.enabled = true; a.paused = false; a.setEffectiveWeight(1);
-    a.time = atT; a.timeScale = 1; J.swingFor = .32;
+    a.time = atT; a.timeScale = 1; J.swingFor = kind.startsWith('pad_') ? Math.max(.20, Math.min(.43, a.getClip().duration-atT)) : .32;
     J.prevSwing = p.swing; J.mixer.update(0);
     applyStance(J.motion, J.lift);
     resetAthleticPlant(J.plant); solveContactArm(J.contactRig, contact, 0);
     return;
   }
   if (p.swing > 0) {
-    const kind = p.swingType === 'serve' ? (MOTION_LAYER && J.act.serve_procedural ? 'serve_procedural' : 'fore') : clipFor(p.swingType), S0 = kind === 'serve_procedural' ? .4 : REAL_STRIKE[kind];
+    const hitFollow=J.seenHit===p.visualHit && p.visualHit && p.cool>0 && p.visualHit.type===p.swingType;
+    const serveFollow=J.seenServe===p.visualServe && p.visualServe && p.swingType==='serve' && p.cool>0;
+    const kind = (hitFollow || serveFollow) && REAL_STRIKE[J.cur]!=null ? J.cur :
+      p.swingType === 'serve' ? (AUTHORED_STROKES && J.act.pad_serve ? 'pad_serve' : MOTION_LAYER && J.act.serve_procedural ? 'serve_procedural' : 'fore') : clipFor(p.swingType), S0 = kind === 'serve_procedural' ? .4 : REAL_STRIKE[kind];
     const fresh = !(J.prevSwing > 0) || p.swing > J.prevSwing + 1e-4 || J.cur !== kind;
     if (fresh) { const gs = typeof S !== 'undefined' && S.lvl && S.lvl.time ? S.lvl.time : 1;                // game time runs at S.lvl.time of real time
       const left = Math.max(.08, (p.swingType === 'serve' ? .2 * gs : (p.prepT != null && p.prepT < .4 ? p.prepT : p.swing - .15)) / gs);
@@ -870,7 +886,7 @@ function animateReal(p, dt) {
     catch(e) { restoreAthleticPlant(J.motion,J.plant); J.plant=null; reportAthleticError(J,'foot support',e); }
   }
   if (J.contactRig) {
-    if (J.cur !== 'fore' && J.cur !== 'back' && J.cur !== 'smash' && J.cur !== 'serve_procedural') J.contactRig.remaining = 0;
+    if (J.cur !== 'fore' && J.cur !== 'back' && J.cur !== 'smash' && J.cur !== 'serve_procedural' && !J.cur?.startsWith('pad_')) J.contactRig.remaining = 0;
     solveContactArm(J.contactRig, null, dt);
   }
 }

@@ -25,7 +25,7 @@ const store = { get(k, d) { try { const v = localStorage.getItem('padel3d.' + k)
                 set(k, v) { try { localStorage.setItem('padel3d.' + k, v); } catch (e) {} } };
 const settings = { games: +store.get('games', 3), diff: store.get('diff', 'easy'), cam: store.get('cam_v2', 'behind'), sound: store.get('sound', '1') === '1',
   side: store.get('side', 'left'), formation: store.get('formation', 'standard'), first: store.get('first', 'you'), start: 'serve', auto: (store.get('auto_reset_v10', '') ? store.get('auto', '1') : (store.set('auto', '1'), store.set('auto_reset_v10', '1'), '1')),   /* owner 22 Dec: Stick Tennis style by default (the game runs you to the ball, you swipe the shots); switch off in Settings for joystick play */ haptics: store.get('haptics', '1'), ring: store.get('ring', '1'),
-  controls: store.get('controls_v3', 'stick'), roster: store.get('roster', 'lowveld'), court: store.get('court', 'blue'), assist: store.get('assist', '1'), voice: store.get('voice', '1'), quality: store.get('quality', 'auto'), players: store.get('players', 'real'), deuce: store.get('deuce', 'adv') };
+  controls: store.get('controls_v3', 'stick'), roster: store.get('roster', 'lowveld'), court: store.get('court', 'blue'), assist: store.get('assist', '1'), voice: store.get('voice', '1'), quality: store.get('quality', 'auto'), players: store.get('players', 'real'), deuce: (store.get('deuce_reset_v10', '') ? store.get('deuce', 'golden') : (store.set('deuce', 'golden'), store.set('deuce_reset_v10', '1'), 'golden'))   /* owner: golden point by default (Settings > At 40-40 can still pick Advantage) */ };
 
 // ------------------------------------------------------------------ look options
 const LOOK = {

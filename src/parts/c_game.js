@@ -1453,7 +1453,13 @@ function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0)
   outPos.copy(outLook).addScaledVector(CAM_BACK, distance + .3);
   return fov;
 }
-const CAMC = { l: { y: 6.0, z: 23.0, fz: 0, lz: 0, fx: 0, bx: 0, fov: 25 }, lw: { y: 6.2, z: 23.0, fz: 0, lz: 0.2, fx: 0, bx: 0, fov: 24 }, p: { y: 11.2, z: 16.4, fz: .08, lz: .6, fx: .06, bx: .03, fov: 62 } };
+// Landscape cameras (owner 23 Dec: the far, flat landscape view "is not doing it"). b (default): closer broadcast view that
+// follows the play a little; c: lower and wider behind your player; a: the current view (default). Try with ?lcam=b / ?lcam=c.
+const LCAM = { a: { l: { y: 6.0, z: 23.0, fz: 0, lz: 0, fx: 0, bx: 0, fov: 25 }, lw: { y: 6.2, z: 23.0, fz: 0, lz: 0.2, fx: 0, bx: 0, fov: 24 } },
+  b: { l: { y: 8.6, z: 18.4, fz: .08, lz: 2.2, fx: .22, bx: .10, fov: 37 }, lw: { y: 8.4, z: 18.8, fz: .08, lz: 2.4, fx: .22, bx: .10, fov: 34 } },
+  c: { l: { y: 5.6, z: 15.6, fz: .2, lz: .4, fx: .45, bx: .12, fov: 50 }, lw: { y: 5.4, z: 15.8, fz: .2, lz: .6, fx: .45, bx: .12, fov: 46 } } };
+const LCAM_PICK = LCAM[(typeof location !== 'undefined' && (new URLSearchParams(location.search).get('lcam') || '')).toLowerCase()] || LCAM.a;   // default stays the current view until the owner picks
+const CAMC = { l: LCAM_PICK.l, lw: LCAM_PICK.lw, p: { y: 11.2, z: 16.4, fz: .08, lz: .6, fx: .06, bx: .03, fov: 62 } };
 // Upright phones (owner, S22 21 Dec: "the court is cut off on both sides"): the whole court must fit, both near corners
 // and your partner, with your player following as before. Solved for the biggest players that still fit the 10 m width,
 // with the court sitting low enough to leave the top for the scoreboard: a long lens from high behind. Tall S22-class
@@ -1628,6 +1634,7 @@ function update(dt, realDt) {
     if (fire) { S.tossY = y; doServe(); }
   }
 }
+const BALL_HAND = new THREE.Vector3(), BALL_OFF = new THREE.Vector3();
 function draw(dt) {
   fxDraw(); // display-time effect, not a fixed simulation step
   // When the current display frame contains a rally hit, show the ball and the
@@ -1638,8 +1645,11 @@ function draw(dt) {
   const hit = service || (hitter && hitter.visualHit), age = hit ? S.simT - hit.simT : Infinity;
   const sampled = hit && rig && rig.real && (service ? rig.seenServe !== hit : rig.seenHit !== hit) && age >= 0 && age < .040 &&
     Math.hypot(ball.x - hit.x, ball.y - hit.y, ball.z - hit.z) < .75 && !ball.out;
-  const bx = sampled ? hit.x : ball.x, by = sampled ? hit.y : ball.y, bz = sampled ? hit.z : ball.z;
+  let bx = sampled ? hit.x : ball.x, by = sampled ? hit.y : ball.y, bz = sampled ? hit.z : ball.z;
   ballMesh.position.set(bx, by, bz);
+  { // Before the toss the ball sits in the server's free hand (render only; the simulation keeps its own hold point)
+    const srv = ['serveWait', 'aiServe', 'humanServe'].includes(S.phase) && !S.toss && players[S.server], fh = srv && srv.mesh && srv.mesh.J && srv.mesh.J.freeHand;
+    if (fh && srv.holdBall) { const ff = srv.mesh.J.freeFinger || fh; ff.updateWorldMatrix(true, false); fh.updateWorldMatrix(true, false); BALL_HAND.setFromMatrixPosition(fh.matrixWorld); BALL_OFF.setFromMatrixPosition(ff.matrixWorld); ballMesh.position.copy(BALL_HAND).lerp(BALL_OFF, .7); ballMesh.position.y -= .035; /* in the palm */ bx = ballMesh.position.x; bz = ballMesh.position.z; } }
   blob.position.set(bx, .007, bz); blob.material.opacity = clamp(.5 - by * .08, .12, .5); blob.scale.setScalar(1 + by * .15);
   const showBall = inMatch(); ballMesh.visible = showBall; blob.visible = showBall && Math.abs(ball.x) < (OUTSIDE_PLAY?RUNOFF_X:COURT_X+1.4) && Math.abs(ball.z) < COURT_Z + 1.4;
   fxTick(dt);

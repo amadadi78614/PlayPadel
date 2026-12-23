@@ -28,10 +28,13 @@ function sfx(kind, vol = 1) {
     burst(ctx, t, 'bandpass', (big ? 1500 : 1900) * pr, 2.2, big ? .05 : .035, (soft ? .2 : .55) * vol, o);
     burst(ctx, t, 'highpass', 4200, .7, .012, (soft ? .08 : .3) * vol, o);
   } else if (kind === 'glass') {
-    // dull thud of a ball on 12 mm tempered glass, with a faint ring
-    tone(ctx, t, 'sine', 140 * pr, 55, .16, .55 * vol, o);
-    burst(ctx, t, 'lowpass', 900, .8, .09, .35 * vol, o);
-    tone(ctx, t + .005, 'sine', 2900 * pr, 2700, .32, .025 * vol, o);
+    // heavy "thwack" of a ball into a 12 mm glass panel. No high ring (that read as a ping on phone speakers): a short
+    // slap, a mid-range panel thump that small speakers can play, and a low body for headphones and laptops.
+    burst(ctx, t, 'lowpass', 1500, .7, .028, .45 * vol, o);            // contact slap
+    burst(ctx, t, 'bandpass', 420 * pr, 1.1, .085, .75 * vol, o);      // panel thump
+    tone(ctx, t, 'sine', 240 * pr, 110, .11, .55 * vol, o);            // body, audible on phones
+    tone(ctx, t, 'sine', 95 * pr, 50, .18, .45 * vol, o);              // low weight (headphones)
+    burst(ctx, t + .018, 'bandpass', 260, 3, .07, .14 * vol, o);       // frame shudder
   } else if (kind === 'mesh') {
     // fence rattle: a few metallic ticks through a comb-like resonator
     for (let i = 0; i < 6; i++) burst(ctx, t + i * .022 + Math.random() * .01, 'bandpass', 3000 + Math.random() * 2500, 9, .05, (.22 - i * .03) * vol, o);

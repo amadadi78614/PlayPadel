@@ -733,7 +733,7 @@ const store = { get(k, d) { try { const v = localStorage.getItem('padel3d.' + k)
                 set(k, v) { try { localStorage.setItem('padel3d.' + k, v); } catch (e) {} } };
 const settings = { games: +store.get('games', 3), diff: store.get('diff', 'easy'), cam: store.get('cam_v2', 'behind'), sound: store.get('sound', '1') === '1',
   side: store.get('side', 'left'), formation: store.get('formation', 'standard'), first: store.get('first', 'you'), start: 'serve', auto: (store.get('auto_reset_v10', '') ? store.get('auto', '1') : (store.set('auto', '1'), store.set('auto_reset_v10', '1'), '1')),   /* owner 22 Dec: Stick Tennis style by default (the game runs you to the ball, you swipe the shots); switch off in Settings for joystick play */ haptics: store.get('haptics', '1'), ring: store.get('ring', '1'),
-  controls: store.get('controls_v3', 'stick'), roster: store.get('roster', 'lowveld'), court: store.get('court', 'blue'), assist: store.get('assist', '1'), voice: store.get('voice', '1'), quality: store.get('quality', 'auto'), players: store.get('players', 'real'), deuce: store.get('deuce', 'adv') };
+  controls: store.get('controls_v3', 'stick'), roster: store.get('roster', 'lowveld'), court: store.get('court', 'blue'), assist: store.get('assist', '1'), voice: store.get('voice', '1'), quality: store.get('quality', 'auto'), players: store.get('players', 'real'), deuce: (store.get('deuce_reset_v10', '') ? store.get('deuce', 'golden') : (store.set('deuce', 'golden'), store.set('deuce_reset_v10', '1'), 'golden'))   /* owner: golden point by default (Settings > At 40-40 can still pick Advantage) */ };
 
 // ------------------------------------------------------------------ look options
 const LOOK = {
@@ -969,10 +969,13 @@ function sfx(kind, vol = 1) {
     burst(ctx, t, 'bandpass', (big ? 1500 : 1900) * pr, 2.2, big ? .05 : .035, (soft ? .2 : .55) * vol, o);
     burst(ctx, t, 'highpass', 4200, .7, .012, (soft ? .08 : .3) * vol, o);
   } else if (kind === 'glass') {
-    // dull thud of a ball on 12 mm tempered glass, with a faint ring
-    tone(ctx, t, 'sine', 140 * pr, 55, .16, .55 * vol, o);
-    burst(ctx, t, 'lowpass', 900, .8, .09, .35 * vol, o);
-    tone(ctx, t + .005, 'sine', 2900 * pr, 2700, .32, .025 * vol, o);
+    // heavy "thwack" of a ball into a 12 mm glass panel. No high ring (that read as a ping on phone speakers): a short
+    // slap, a mid-range panel thump that small speakers can play, and a low body for headphones and laptops.
+    burst(ctx, t, 'lowpass', 1500, .7, .028, .45 * vol, o);            // contact slap
+    burst(ctx, t, 'bandpass', 420 * pr, 1.1, .085, .75 * vol, o);      // panel thump
+    tone(ctx, t, 'sine', 240 * pr, 110, .11, .55 * vol, o);            // body, audible on phones
+    tone(ctx, t, 'sine', 95 * pr, 50, .18, .45 * vol, o);              // low weight (headphones)
+    burst(ctx, t + .018, 'bandpass', 260, 3, .07, .14 * vol, o);       // frame shudder
   } else if (kind === 'mesh') {
     // fence rattle: a few metallic ticks through a comb-like resonator
     for (let i = 0; i < 6; i++) burst(ctx, t + i * .022 + Math.random() * .01, 'bandpass', 3000 + Math.random() * 2500, 9, .05, (.22 - i * .03) * vol, o);
@@ -2497,7 +2500,7 @@ function makeRealPlayer(look, num, marker, slot, name) {
   m.scale.setScalar(s); m.position.y = -src.lo * s; g.add(m);
   let hand = null;
   const garments=new Map();src.scene.traverse(o=>{if(o.isSkinnedMesh&&REAL_SHIRT.test(o.name))garments.set(o.name,o);});
-  m.traverse(o => { if (o.isBone && o.name === 'mixamorigRightHand') hand = o;
+  m.traverse(o => { if (o.isBone && o.name === 'mixamorigRightHand') hand = o; if (o.isBone && o.name === 'mixamorigLeftHand') J.freeHand = o; if (o.isBone && o.name === 'mixamorigLeftHandMiddle1') J.freeFinger = o;   // free hand holds the ball before the serve
     if (o.isMesh) { o.castShadow = dynShadows(); o.userData.caster = true; o.frustumCulled = false;
       if (REAL_SHIRT.test(o.name)) {
         const source=garments.get(o.name), custom=source?makeJerseyTexture(source,look,num,name):null;
@@ -2924,8 +2927,8 @@ function playCourtGait(J, p, sp) {
       opts.at=phase*J.act[k].getClip().duration;
     }
     realPlay(J, k, .13, opts);
-  } else if (k === 'side') realPlay(J, k, .12, { ts: clamp(sp / 2.5, .72, 1.85) });
-  else realPlay(J, k, .13, { ts: clamp(sp / 3.2, .65, 1.7) });
+  } else if (k === 'side') realPlay(J, k, .12, { ts: clamp(sp / 2.5, .72, 2.5) });
+  else realPlay(J, k, .13, { ts: clamp(sp / 3.2, .65, 2.4) });   // legs keep up with a full sprint (capped at 1.7 they glided: "dragging his feet")
 }
 function animateReal(p, dt) {
   // Strokes at (close to) real speed: as the ball comes the racket goes back with the clip's own backswing, timed
@@ -3039,8 +3042,8 @@ function animateReal(p, dt) {
   else if (MOTION_LAYER) playCourtGait(J, p, sp);
   else if (sp > .6) {
     const gy = p.mesh.g.rotation.y, fwd = p.vx * Math.sin(gy) + p.vz * Math.cos(gy), lat = p.vx * Math.cos(gy) - p.vz * Math.sin(gy);
-    if (Math.abs(lat) > Math.abs(fwd) * 1.15) realPlay(J, 'side', .15, { ts: clamp(sp / 3, .8, 1.8) });
-    else realPlay(J, 'jog', .15, { ts: clamp(sp / 3.2, .7, 1.7) });
+    if (Math.abs(lat) > Math.abs(fwd) * 1.15) realPlay(J, 'side', .15, { ts: clamp(sp / 3, .8, 2.5) });
+    else realPlay(J, 'jog', .15, { ts: clamp(sp / 3.2, .7, 2.4) });
   } else realPlay(J, 'idle', .25);
   J.prevSwing = p.swing; J.mixer.update(dt);
   if (MOTION_LAYER && J.prepLayer) {
@@ -4544,7 +4547,13 @@ function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0)
   outPos.copy(outLook).addScaledVector(CAM_BACK, distance + .3);
   return fov;
 }
-const CAMC = { l: { y: 6.0, z: 23.0, fz: 0, lz: 0, fx: 0, bx: 0, fov: 25 }, lw: { y: 6.2, z: 23.0, fz: 0, lz: 0.2, fx: 0, bx: 0, fov: 24 }, p: { y: 11.2, z: 16.4, fz: .08, lz: .6, fx: .06, bx: .03, fov: 62 } };
+// Landscape cameras (owner 23 Dec: the far, flat landscape view "is not doing it"). b (default): closer broadcast view that
+// follows the play a little; c: lower and wider behind your player; a: the current view (default). Try with ?lcam=b / ?lcam=c.
+const LCAM = { a: { l: { y: 6.0, z: 23.0, fz: 0, lz: 0, fx: 0, bx: 0, fov: 25 }, lw: { y: 6.2, z: 23.0, fz: 0, lz: 0.2, fx: 0, bx: 0, fov: 24 } },
+  b: { l: { y: 8.6, z: 18.4, fz: .08, lz: 2.2, fx: .22, bx: .10, fov: 37 }, lw: { y: 8.4, z: 18.8, fz: .08, lz: 2.4, fx: .22, bx: .10, fov: 34 } },
+  c: { l: { y: 5.6, z: 15.6, fz: .2, lz: .4, fx: .45, bx: .12, fov: 50 }, lw: { y: 5.4, z: 15.8, fz: .2, lz: .6, fx: .45, bx: .12, fov: 46 } } };
+const LCAM_PICK = LCAM[(typeof location !== 'undefined' && (new URLSearchParams(location.search).get('lcam') || '')).toLowerCase()] || LCAM.a;   // default stays the current view until the owner picks
+const CAMC = { l: LCAM_PICK.l, lw: LCAM_PICK.lw, p: { y: 11.2, z: 16.4, fz: .08, lz: .6, fx: .06, bx: .03, fov: 62 } };
 // Upright phones (owner, S22 21 Dec: "the court is cut off on both sides"): the whole court must fit, both near corners
 // and your partner, with your player following as before. Solved for the biggest players that still fit the 10 m width,
 // with the court sitting low enough to leave the top for the scoreboard: a long lens from high behind. Tall S22-class
@@ -4719,6 +4728,7 @@ function update(dt, realDt) {
     if (fire) { S.tossY = y; doServe(); }
   }
 }
+const BALL_HAND = new THREE.Vector3(), BALL_OFF = new THREE.Vector3();
 function draw(dt) {
   fxDraw(); // display-time effect, not a fixed simulation step
   // When the current display frame contains a rally hit, show the ball and the
@@ -4729,8 +4739,11 @@ function draw(dt) {
   const hit = service || (hitter && hitter.visualHit), age = hit ? S.simT - hit.simT : Infinity;
   const sampled = hit && rig && rig.real && (service ? rig.seenServe !== hit : rig.seenHit !== hit) && age >= 0 && age < .040 &&
     Math.hypot(ball.x - hit.x, ball.y - hit.y, ball.z - hit.z) < .75 && !ball.out;
-  const bx = sampled ? hit.x : ball.x, by = sampled ? hit.y : ball.y, bz = sampled ? hit.z : ball.z;
+  let bx = sampled ? hit.x : ball.x, by = sampled ? hit.y : ball.y, bz = sampled ? hit.z : ball.z;
   ballMesh.position.set(bx, by, bz);
+  { // Before the toss the ball sits in the server's free hand (render only; the simulation keeps its own hold point)
+    const srv = ['serveWait', 'aiServe', 'humanServe'].includes(S.phase) && !S.toss && players[S.server], fh = srv && srv.mesh && srv.mesh.J && srv.mesh.J.freeHand;
+    if (fh && srv.holdBall) { const ff = srv.mesh.J.freeFinger || fh; ff.updateWorldMatrix(true, false); fh.updateWorldMatrix(true, false); BALL_HAND.setFromMatrixPosition(fh.matrixWorld); BALL_OFF.setFromMatrixPosition(ff.matrixWorld); ballMesh.position.copy(BALL_HAND).lerp(BALL_OFF, .7); ballMesh.position.y -= .035; /* in the palm */ bx = ballMesh.position.x; bz = ballMesh.position.z; } }
   blob.position.set(bx, .007, bz); blob.material.opacity = clamp(.5 - by * .08, .12, .5); blob.scale.setScalar(1 + by * .15);
   const showBall = inMatch(); ballMesh.visible = showBall; blob.visible = showBall && Math.abs(ball.x) < (OUTSIDE_PLAY?RUNOFF_X:COURT_X+1.4) && Math.abs(ball.z) < COURT_Z + 1.4;
   fxTick(dt);
@@ -5068,7 +5081,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '6370a40', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '2e7e530', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

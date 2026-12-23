@@ -476,7 +476,7 @@ function makeRealPlayer(look, num, marker, slot, name) {
   m.scale.setScalar(s); m.position.y = -src.lo * s; g.add(m);
   let hand = null;
   const garments=new Map();src.scene.traverse(o=>{if(o.isSkinnedMesh&&REAL_SHIRT.test(o.name))garments.set(o.name,o);});
-  m.traverse(o => { if (o.isBone && o.name === 'mixamorigRightHand') hand = o;
+  m.traverse(o => { if (o.isBone && o.name === 'mixamorigRightHand') hand = o; if (o.isBone && o.name === 'mixamorigLeftHand') J.freeHand = o; if (o.isBone && o.name === 'mixamorigLeftHandMiddle1') J.freeFinger = o;   // free hand holds the ball before the serve
     if (o.isMesh) { o.castShadow = dynShadows(); o.userData.caster = true; o.frustumCulled = false;
       if (REAL_SHIRT.test(o.name)) {
         const source=garments.get(o.name), custom=source?makeJerseyTexture(source,look,num,name):null;
@@ -903,8 +903,8 @@ function playCourtGait(J, p, sp) {
       opts.at=phase*J.act[k].getClip().duration;
     }
     realPlay(J, k, .13, opts);
-  } else if (k === 'side') realPlay(J, k, .12, { ts: clamp(sp / 2.5, .72, 1.85) });
-  else realPlay(J, k, .13, { ts: clamp(sp / 3.2, .65, 1.7) });
+  } else if (k === 'side') realPlay(J, k, .12, { ts: clamp(sp / 2.5, .72, 2.5) });
+  else realPlay(J, k, .13, { ts: clamp(sp / 3.2, .65, 2.4) });   // legs keep up with a full sprint (capped at 1.7 they glided: "dragging his feet")
 }
 function animateReal(p, dt) {
   // Strokes at (close to) real speed: as the ball comes the racket goes back with the clip's own backswing, timed
@@ -1018,8 +1018,8 @@ function animateReal(p, dt) {
   else if (MOTION_LAYER) playCourtGait(J, p, sp);
   else if (sp > .6) {
     const gy = p.mesh.g.rotation.y, fwd = p.vx * Math.sin(gy) + p.vz * Math.cos(gy), lat = p.vx * Math.cos(gy) - p.vz * Math.sin(gy);
-    if (Math.abs(lat) > Math.abs(fwd) * 1.15) realPlay(J, 'side', .15, { ts: clamp(sp / 3, .8, 1.8) });
-    else realPlay(J, 'jog', .15, { ts: clamp(sp / 3.2, .7, 1.7) });
+    if (Math.abs(lat) > Math.abs(fwd) * 1.15) realPlay(J, 'side', .15, { ts: clamp(sp / 3, .8, 2.5) });
+    else realPlay(J, 'jog', .15, { ts: clamp(sp / 3.2, .7, 2.4) });
   } else realPlay(J, 'idle', .25);
   J.prevSwing = p.swing; J.mixer.update(dt);
   if (MOTION_LAYER && J.prepLayer) {

@@ -364,10 +364,13 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
 /* Swipe play shot bar (owner 22 Dec): pick the shot with a button, or swipe; the game runs you to the ball either way */
 #shotBar { position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: none !important; gap: 8px; z-index: 6; }
 body.swipeplay #shotBar { display: flex !important; }
+body.swipeplay #swing { display: none !important; }   /* the shot buttons replace the single SWING button (Space still swings) */
 #shotBar .sb { width: 64px; height: 64px; border-radius: 50%; border: 2px solid #ffd77a; background: radial-gradient(circle at 35% 30%, #2a5fc4, #0f2f73); color: #fff; font: 800 12px/1 system-ui, sans-serif; letter-spacing: .06em; box-shadow: 0 3px 10px #0007, inset 0 1px 0 #ffffff55; touch-action: none; }
 #shotBar .sb[data-shot="smash"] { background: radial-gradient(circle at 35% 30%, #ff9a3c, #c2410c); }
 #shotBar .sb.hot { transform: scale(.92); filter: brightness(1.35); }
 #shotBar .sb.played { outline: 3px solid #a2e2fe; outline-offset: 2px; }
+#shotBar .sb { display: grid; place-items: center; align-content: center; gap: 2px; cursor: pointer; }
+#shotBar kbd { font: 700 10px/1 system-ui, sans-serif; opacity: .75; border: 1px solid #ffffff66; border-radius: 4px; padding: 1px 4px; }
 body:not(.rallying) #shotBar { opacity: .45; }
 @media (orientation: portrait) { #shotBar { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); } }
 </style>
@@ -440,11 +443,11 @@ body.srv-me #proPad { opacity:.8; }
   <button id="btnLob" class="shotbtn touchonly" aria-label="Lob">LOB</button>
   <button id="btnDrop" class="shotbtn touchonly" aria-label="Drop shot">DROP</button>
   <div id="shotTag"></div>
-  <div id="shotBar" class="touchonly" aria-label="Choose your shot">
-    <button class="sb" data-shot="drop">DROP</button>
-    <button class="sb" data-shot="lob">LOB</button>
-    <button class="sb" data-shot="drive">DRIVE</button>
-    <button class="sb" data-shot="smash" id="sbPower">POWER</button>
+  <div id="shotBar" aria-label="Choose your shot">
+    <button class="sb" data-shot="drop"><span class="sbl">DROP</span><kbd class="keysonly">J</kbd></button>
+    <button class="sb" data-shot="lob"><span class="sbl">LOB</span><kbd class="keysonly">K</kbd></button>
+    <button class="sb" data-shot="drive"><span class="sbl">DRIVE</span><kbd class="keysonly">L</kbd></button>
+    <button class="sb" data-shot="smash"><span class="sbl" id="sbPower">POWER</span><kbd class="keysonly">I</kbd></button>
   </div>
   <div id="proPad" class="touchonly">
     <button class="pb" id="pbSmash" data-shot="smash">SMASH</button>
@@ -3997,14 +4000,19 @@ addEventListener('contextmenu', e => e.preventDefault());
 // Swipe play shot bar: tap DRIVE / LOB / DROP / POWER (SMASH on a high ball) and the shot is played when the ball
 // arrives; the game has already run you there. Swiping still works and also aims.
 document.querySelectorAll('#shotBar .sb').forEach(b => {
-  b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); audio(); if (S.phase !== 'rally') return;
-    const shot = b.dataset.shot; input.aim = { kind: 'pro', shot, x: 0, power: shot === 'smash' ? .9 : .55 }; swingStart(); b.classList.add('hot'); });
+  b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); audio(); playShotBtn(b.dataset.shot, b); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, e => { e.stopPropagation(); b.classList.remove('hot'); });
 });
+// Same shots on laptop and phone: click the buttons or press J (drop) K (lob) L (drive) I (power / smash);
+// A/D or the arrows held while pressing aim left or right.
+function playShotBtn(shot, b) { if (S.phase !== 'rally') return; const k = input.keys, sx = (k.has('arrowright') || k.has('d') ? 1 : 0) - (k.has('arrowleft') || k.has('a') ? 1 : 0);
+  input.aim = { kind: 'pro', shot, x: sx * .9, power: shot === 'smash' ? .9 : .55 }; swingStart(); if (b) { b.classList.add('hot'); setTimeout(() => b.classList.remove('hot'), 160); } }
+addEventListener('keydown', e => { const shot = { j: 'drop', k: 'lob', l: 'drive', i: 'smash' }[e.key.toLowerCase()]; if (!shot || e.repeat || !inMatch() || /input|textarea|select/i.test((e.target && e.target.tagName) || '')) return;
+  playShotBtn(shot, document.querySelector('#shotBar .sb[data-shot="' + shot + '"]')); });
 const SHOT_BTN = { drive: 'drive', power: 'smash', superdrive: 'smash', lob: 'lob', drop: 'drop', chiquita: 'drop', smash: 'smash', supersmash: 'smash', kick: 'smash', bandeja: 'smash', vibora: 'smash' };
 function markPlayed(kind) { const k = SHOT_BTN[kind]; document.querySelectorAll('#shotBar .sb').forEach(b => b.classList.toggle('played', b.dataset.shot === k)); clearTimeout(markPlayed.t); markPlayed.t = setTimeout(() => document.querySelectorAll('#shotBar .sb.played').forEach(b => b.classList.remove('played')), 900); }
 let swipeplayWas = null, powerLabel = '';
-function shotBarTick() { const on = mobile && stick() && inMatch(); /* shot buttons on every phone layout: swipe play and joystick play */ if (on !== swipeplayWas) { document.body.classList.toggle('swipeplay', on); swipeplayWas = on; }
+function shotBarTick() { const on = inMatch(); /* same shot buttons on phone and laptop */ if (on !== swipeplayWas) { document.body.classList.toggle('swipeplay', on); swipeplayWas = on; }
   if (!on) return; document.body.classList.toggle('rallying', S.phase === 'rally');
   const lbl = S.hc && S.hc.type === 'over' ? 'SMASH' : 'POWER'; if (lbl !== powerLabel) { $('sbPower').textContent = lbl; powerLabel = lbl; } }
 for (const [id, kind] of [['btnLob', 'lob'], ['btnDrop', 'drop']]) {
@@ -5081,7 +5089,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = 'f1ab2c0', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = 'a332396', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

@@ -910,7 +910,7 @@ document.querySelectorAll('#shotBar .sb').forEach(b => {
 const SHOT_BTN = { drive: 'drive', power: 'smash', superdrive: 'smash', lob: 'lob', drop: 'drop', chiquita: 'drop', smash: 'smash', supersmash: 'smash', kick: 'smash', bandeja: 'smash', vibora: 'smash' };
 function markPlayed(kind) { const k = SHOT_BTN[kind]; document.querySelectorAll('#shotBar .sb').forEach(b => b.classList.toggle('played', b.dataset.shot === k)); clearTimeout(markPlayed.t); markPlayed.t = setTimeout(() => document.querySelectorAll('#shotBar .sb.played').forEach(b => b.classList.remove('played')), 900); }
 let swipeplayWas = null, powerLabel = '';
-function shotBarTick() { const on = assistedSwipe(); if (on !== swipeplayWas) { document.body.classList.toggle('swipeplay', on); swipeplayWas = on; }
+function shotBarTick() { const on = mobile && stick() && inMatch(); /* shot buttons on every phone layout: swipe play and joystick play */ if (on !== swipeplayWas) { document.body.classList.toggle('swipeplay', on); swipeplayWas = on; }
   if (!on) return; document.body.classList.toggle('rallying', S.phase === 'rally');
   const lbl = S.hc && S.hc.type === 'over' ? 'SMASH' : 'POWER'; if (lbl !== powerLabel) { $('sbPower').textContent = lbl; powerLabel = lbl; } }
 for (const [id, kind] of [['btnLob', 'lob'], ['btnDrop', 'drop']]) {

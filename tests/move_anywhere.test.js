@@ -17,6 +17,7 @@ const GRID = [[.15, .4], [.5, .4], [.85, .4], [.15, .6], [.5, .6], [.85, .6], [.
     const start = () => p.evaluate(async () => { const P = __padel; P.settings.first = 'you'; P.startMatch({ mode: 'quick', partner: P.career.partner, games: 3, opp: P.makeOpp([.5, .6]), label: '', seed: 11 }); await new Promise(r => setTimeout(r, 1200)); });
     const pos = () => p.evaluate(() => [__padel.players.Player.x, __padel.players.Player.z, __padel.S.phase, !!__padel.S.toss]);
     for (const [fx, fy] of GRID) {
+      if (await p.evaluate(([x, y]) => !!(document.elementFromPoint(x, y) || {}).closest?.('#shotBar .sb'), [fx * w, fy * h])) { out.push({ tag, at: [fx, fy], skipped: 'shot button (a press there plays a shot)' }); continue; }
       // before your serve
       await start(); const a = await pos(); await drag(fx, fy, -50, 0); const b2 = await pos();
       const pre = +Math.hypot(b2[0] - a[0], b2[1] - a[1]).toFixed(2);

@@ -895,7 +895,7 @@ function playCourtGait(J, p, sp) {
   else if (k.startsWith('shuffle_') || k === 'backpedal') {
     const yaw=p.mesh.g.rotation.y, fwd=p.vx*Math.sin(yaw)+p.vz*Math.cos(yaw), lat=p.vx*Math.cos(yaw)-p.vz*Math.sin(yaw);
     const along=k==='backpedal'?-fwd:Math.abs(lat);
-    const prior = J.act[J.cur], opts = { ts: clamp(along / (k === 'backpedal' ? 1.25 : 1.35), .55, k === 'backpedal' ? 1.7 : 2.7) };
+    const prior = J.act[J.cur], opts = { ts: clamp(along / (k === 'backpedal' ? 1.25 : 1.35), .55, 2.7) };   /* legs keep pace (no foot slide); a fast retreat turns and runs instead (turnFx) */
     // The negative shuffle was authored half a cycle out of phase. Transfer
     // the physical support phase, not the raw clip time, across directions.
     if (J.cur !== k && prior && (J.cur.startsWith('shuffle_') || J.cur === 'backpedal')) {

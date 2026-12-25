@@ -46,7 +46,7 @@ function advanceTour(won, score) {
 
 // ------------------------------------------------------------------ rewards
 function finishMatch(forfeit) {
-  if (S.settled) return;                                            // a match is settled exactly once (no double rewards)
+  if (S.settled || !S.ctx) return;                                 // settled exactly once (no double rewards); nothing to settle without a match context
   S.settled = true;
   if (typeof logEvent === 'function' && S.ctx) logEvent(forfeit ? 'quit' : (S.matchWinner === 'P' ? 'won' : 'lost'), S.ctx.mode, S.gP + '-' + S.gC + (S.ctx.src ? ' ' + S.ctx.src : ''));
   if (S.ctx && S.ctx.mode === 'challenge') { if (forfeit && CH) { CH.done = false; CH.stars = 0; } return finishChallenge(); }

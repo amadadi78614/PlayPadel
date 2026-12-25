@@ -270,7 +270,7 @@ function shot(who, aim) {
     { // Realistic unforced errors for you too: riskier shots, poor timing, a stretched contact and lower control all add risk.
       const base = { power: .09, smash: .10, kick: .12, vibora: .06, bandeja: .04, lob: .05, drop: .08, chiquita: .06 }[kind] || .03;
       const qf = Q === 'perfect' ? .4 : Q === 'good' ? 1 : Q === 'early' ? 2.2 : 2.5, ctrl = clamp(1.3 - career.attrs.control * .08, .8, 1.3);
-      const stretch = 1 + clamp((p.visualHit && p.visualHit.res || 0) / CONTACT_TOL, 0, 1) * .6, lvl = settings.diff === 'hard' ? 1.15 : settings.diff === 'easy' ? .8 : 1;
+      const stretch = 1 + clamp((p.visualHit && p.visualHit.res || 0) / CONTACT_TOL, 0, 1) * .6, lvl = diffCfg().spread || 1;   /* your shot scatter by difficulty level (was keyed to the old easy/hard names) */
       if (!isSuperKind(kind) && grand() < base * qf * ctrl * stretch * lvl) { S.rally.unforced = true; const e = grand();   // marked only: the opponents can still volley it back, so afterRally counts it if the point is actually lost
         if (e < .3) tz = dir * rand(10.5, 11.8); else if (e < .55) tx = Math.sign(tx || 1) * rand(5.4, 6.2); else netErr = true; } }
     S.humanAims.push(Math.sign(tx) || 0); if (S.humanAims.length > 6) S.humanAims.shift();
@@ -877,6 +877,9 @@ function endPointer(e) {
     if (GS.mode === 'move') stopSteer();
     GS.id = null; GS.mode = null; $('swing').classList.remove('hot');
     if (e.pointerId !== input.swId) return; }
+  if (stick() && assistedSwipe() && e.pointerId === input.joyId && e.type === 'pointerup' && S.phase === 'rally') {   /* swipe play: a quick flick with the left thumb is still a shot (hold and drag = run) */
+    const fdx = e.clientX - input.joy0[0], fdy = e.clientY - input.joy0[1], fms = (e.timeStamp || performance.now()) - (input.joyT0 || 0);
+    if (Math.hypot(fdx, fdy) > 28 && fms < 280) { input.aim = aimFromFlick(fdx, fdy, fms); swingStart(); } }
   if (stick() && e.pointerId === input.joyId && e.type === 'pointerup' && Math.max(input.joyMax || 0, Math.hypot(e.clientX-input.joy0[0], e.clientY-input.joy0[1])) < MANUAL_DRAG && (e.timeStamp || performance.now()) - (input.joyT0 || 0) < 380 && S.phase === 'rally') {   // a quick tap on the left also hits: one-thumb play
     input.aim = { x: 0, power: 0, kind: 'tap' }; swingStart(); }
   if (e.pointerId === input.joyId) { input.joyId = null; input.mx = input.mz = 0; input.steer = false; $('joy').classList.remove('active'); $('joyKnob').style.transform = ''; const j = $('joy'); j.style.left = ''; j.style.top = ''; j.style.bottom = ''; }

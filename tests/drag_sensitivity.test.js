@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
   for (const [w, h, tag] of [[844, 390, 'landscape'], [390, 844, 'portrait']]) {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true }); const p = await ctx.newPage();
     await p.route(u => !/127\.0\.0\.1/.test(u.host), r => r.abort());
-    await p.addInitScript(() => { localStorage.clear(); localStorage.setItem('padel3d.players', 'classic'); });
+    await p.addInitScript(() => { localStorage.clear(); localStorage.setItem('padel3d.auto_reset_v10', '1'); localStorage.setItem('padel3d.auto', '0');   /* joystick + tap controls (swipe play is the default since e2528e1) */ localStorage.setItem('padel3d.players', 'classic'); });
     await p.goto((process.env.BASE || 'http://127.0.0.1:8765') + '/index.html'); await p.waitForFunction(() => window.__padel); const cdp = await ctx.newCDPSession(p);
     for (const side of ['left', 'right']) for (const px of [8, 12, 20, 34]) {
       let r = null;

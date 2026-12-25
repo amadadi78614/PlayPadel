@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
   for (const [w, h, tag] of [[844, 390, 'landscape'], [390, 844, 'portrait']]) {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.route(u => !/127\.0\.0\.1/.test(u.host), r => r.abort());
-    await p.addInitScript(() => { localStorage.clear(); localStorage.setItem('padel3d.players', 'classic'); });
+    await p.addInitScript(() => { localStorage.clear(); localStorage.setItem('padel3d.auto_reset_v10', '1'); localStorage.setItem('padel3d.auto', '0');   /* joystick + tap controls (swipe play is the default since e2528e1) */ localStorage.setItem('padel3d.players', 'classic'); });
     await p.goto((process.env.BASE || 'http://127.0.0.1:8765') + '/index.html'); await p.waitForFunction(() => window.__padel);
     const st = await p.evaluate(async () => { const P = __padel, S = P.S; P.settings.first = 'you'; P.startMatch({ mode: 'quick', partner: P.career.partner, games: 3, opp: P.makeOpp([.5, .6]), label: '', seed: 11 });
       await new Promise(r => setTimeout(r, 1500)); return { auto: !!S.lvl.auto, server: S.server, phase: S.phase, cam: P.settings.cam, fov: P.camera.fov, camZ: +P.camera.position.z.toFixed(1), camY: +P.camera.position.y.toFixed(1) }; });

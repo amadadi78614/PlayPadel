@@ -9,7 +9,7 @@ const BASE = process.argv[2] || 'http://127.0.0.1:8765/index.html';
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
   const ctx = await b.newContext({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }); await ctx.route(u => !/127\.0\.0\.1/.test(u.host), r => r.abort());
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-  await p.addInitScript(() => { try { localStorage.clear(); localStorage.setItem('padel3d.players', 'classic'); localStorage.setItem('padel3d.start', 'serve'); localStorage.setItem('padel3d.quality', 'low'); } catch (e) {} });
+  await p.addInitScript(() => { try { localStorage.clear(); localStorage.setItem('padel3d.auto_reset_v10', '1'); localStorage.setItem('padel3d.auto', '0');   /* joystick + tap controls (swipe play is the default since e2528e1) */ localStorage.setItem('padel3d.players', 'classic'); localStorage.setItem('padel3d.start', 'serve'); localStorage.setItem('padel3d.quality', 'low'); } catch (e) {} });
   await p.goto(BASE); await p.waitForFunction(() => window.__padel, null, { timeout: 30000 });
   const cdp = await ctx.newCDPSession(p); let pass = true;
   const touch = async (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 600, y: 200 }] });

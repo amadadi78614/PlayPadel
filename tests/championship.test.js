@@ -7,7 +7,7 @@ const BASE = process.argv[2] || 'http://127.0.0.1:8765/index.html';
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
   const ctx = await b.newContext({ viewport: { width: 844, height: 390 } }); await ctx.route(u => !/127\.0\.0\.1/.test(u.host), r => r.abort());
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-  await p.addInitScript(() => { try { localStorage.clear(); } catch (e) {} });
+  await p.addInitScript(() => { try { localStorage.clear(); localStorage.setItem('padel3d.players', 'classic'); } catch (e) {} });   // classic players: startMatch runs at once (real rigs load first)
   await p.goto(BASE); await p.waitForFunction(() => window.__padel, null, { timeout: 30000 });
   const runs = [['club', 'win'], ['club', 'lose1'], ['regional', 'win'], ['regional', 'lose2'], ['national', 'win'], ['national', 'lose1'], ['world', 'win'], ['world', 'lose3'], ['club', 'retire2'], ['world', 'win']];
   const res = await p.evaluate(async (runs) => {

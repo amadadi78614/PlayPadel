@@ -65,10 +65,10 @@ const ROLE = { attacker: 'Attacker', defender: 'Defender', allround: 'All-rounde
 // quick match, Play now, championship and challenges. shift moves opponent ratings, err/react/speed scale the AI, and
 // help scales your footwork help and tap auto-aim (World Class: you place every shot yourself).
 const DIFF = {
-  beginner:     { label: 'Beginner',     shift: -.14, err: 1.45, react: 1.30, speed: .92, help: 1.0, games: 3 },
-  intermediate: { label: 'Intermediate', shift: 0,    err: 1.0,  react: 1.0,  speed: 1.0, help: 1.0, games: 3 },
-  professional: { label: 'Professional', shift: .14,  err: .70,  react: .82,  speed: 1.05, help: .6, games: 4 },
-  worldclass:   { label: 'World Class',  shift: .26,  err: .45,  react: .65,  speed: 1.10, help: 0,  games: 6 } };
+  beginner:     { label: 'Beginner',     shift: -.14, err: 1.45, react: 1.30, speed: .92, help: 1.0, spread: .65, games: 3 },
+  intermediate: { label: 'Intermediate', shift: 0,    err: 1.0,  react: 1.0,  speed: 1.0, help: 1.0, spread: .8,  games: 3 },
+  professional: { label: 'Professional', shift: .14,  err: .70,  react: .82,  speed: 1.05, help: .6, spread: 1.0, games: 4 },
+  worldclass:   { label: 'World Class',  shift: .26,  err: .45,  react: .65,  speed: 1.10, help: 0,  spread: 1.15, games: 6 } };   // spread: your own shot scatter
 const diffCfg = () => DIFF[settings.diff] || DIFF.intermediate;
 const TIERS = [
   { id: 'club',     name: 'Lowveld Club Open',      size: 4, minLevel: 1,  needs: null,       band: [.12, .38], prize: 150,  xp: 1.0, stars: 1 },

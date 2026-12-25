@@ -26,7 +26,11 @@ let checks=0;
 for(const [w,h,touch] of viewports){
  const a=open(before,w,h,touch),b=open(after,w,h,touch),{c,P,Q}=b,oldDepth=depth(a.P,w,h),newDepth=depth(P,w,h);
  // Owner (22 Dec): no high serve camera in landscape; the play camera stays for the serve, so service framing is unchanged in both orientations.
- assert(Math.abs(newDepth-oldDepth)<1e-5,(w>h?'landscape':'portrait')+' service framing must remain the play camera');
+ // Portrait got a new play camera on 25 Dec (owner-approved 'Play now' release, portraitCam b), so in portrait the
+ // check is that the serve uses that same play camera (no separate serve camera), not that it matches the old build.
+ if(w>h) assert(Math.abs(newDepth-oldDepth)<1e-5,'landscape service framing must remain the play camera');
+ else { const sv=depth(P,w,h); P.S.phase='rally'; Q.setCamera(true); const play=depth(P,w,h); P.S.phase='serveWait'; Q.setCamera(true);
+  assert(Math.abs(sv-play)<1e-5,'portrait service framing must remain the play camera'); }
  assert.equal(P.gfx.court.material.type,'MeshBasicMaterial');
  assert.equal(P.gfx.court.material.toneMapped,false);assert.equal(P.gfx.court.material.fog,false);
  assert.equal(P.gfx.court.material.map.encoding,THREE.sRGBEncoding);

@@ -46,7 +46,8 @@ function configureAI(ctx) {
   const pa = PART[ctx.partner], st = pa.st;
   players.Partner.ai = { speed: 4.1 + st.speed * .2, err: clamp(.17 - st.control * .012, .04, .2), reach: .9 + st.reach * .03, power: .9 + st.power * .03, style: pa.style, react: clamp(.24 - st.speed * .015, .08, .22) };
   for (const [i, k] of [[0, 'CPU Left'], [1, 'CPU Right']]) { const r = ctx.opp.ratings[i];
-    players[k].ai = { speed: 3.9 + r * 2.1, err: clamp(.21 - r * .14, .05, .22), reach: .92 + r * .18, power: .9 + r * .25, style: ctx.opp.styles[i], react: clamp(.3 - r * .2, .1, .3) }; }
+    const D = diffCfg(), rr = clamp(r + D.shift, .05, .99);   // difficulty level moves the opponents up or down
+    players[k].ai = { speed: (3.9 + rr * 2.1) * D.speed, err: clamp((.21 - rr * .14) * D.err, .025, .3), reach: .92 + rr * .18, power: .9 + rr * .25, style: ctx.opp.styles[i], react: clamp((.3 - rr * .2) * D.react, .07, .4) }; }
   S.humanAims = [];
 }
 
@@ -212,7 +213,7 @@ function shot(who, aim) {
   let tx;
   const gapL = Math.min(...opp.map(q => Math.abs(q.x + 3))), gapR = Math.min(...opp.map(q => Math.abs(q.x - 3)));
   if (p.human) { const sc = Q === 'perfect' ? .15 : Q === 'good' ? .6 : 1;
-    if (aim.kind === 'pro') tx = Math.abs(aim.x) > .25 ? aim.x * 4.3 : settings.assist === '1' ? (gapL > gapR ? -1 : 1) * rand(1.6, 3.4) : rand(-1.2, 1.2);   // left stick aims
+    if (aim.kind === 'pro') tx = Math.abs(aim.x) > .25 ? aim.x * 4.3 : settings.assist === '1' && grand() < diffCfg().help ? (gapL > gapR ? -1 : 1) * rand(1.6, 3.4) : rand(-1.6, 1.6);   // tap: open side (less often on harder levels)   // left stick aims
     else if (stick() && aim.kind === 'flick') tx = aim.x * 4.3;                         // you aim with the flick
     else if (stick() && aim.kind === 'tap') tx = settings.assist === '1' ? (gapL > gapR ? -1 : 1) * rand(1.6, 3.2) : rand(-1.2, 1.2);
     else tx = settings.assist === '1' && Math.abs(aim.x) < .2 ? (gapL > gapR ? -1 : 1) * rand(1.8, 3.6) : aim.x * 4.2;   // aim assist picks the open side
@@ -1253,8 +1254,8 @@ const SMASH_Z = 5.8;   // a full smash only from in front of the service line; f
 // teleport: he still has to get there in time, and pulling the stick away from the ball cancels it.
 const WALK_BETWEEN = 3.0, STEP_RANGE = 1.9, STEP_WINDOW = .75;
 function lastStep(p, speed, dt) {
-  const c = S.hc; if (settings.assist !== '1' || !c || c.ttc > (c.type === 'over' ? 1.15 : STEP_WINDOW) || !legal('P') || (isServeReturn() && receiverName() !== 'Player')) return;
-  const range = c.type === 'over' ? 3.2 : STEP_RANGE;                               // a lob over you: he turns and runs back under it
+  const c = S.hc; if (settings.assist !== '1' || diffCfg().help <= 0 || !c || c.ttc > (c.type === 'over' ? 1.15 : STEP_WINDOW) || !legal('P') || (isServeReturn() && receiverName() !== 'Player')) return;
+  const range = (c.type === 'over' ? 3.2 : STEP_RANGE) * diffCfg().help;                               // a lob over you: he turns and runs back under it
   const dx = c.tx - p.x, dz = c.tz - p.z, d = Math.hypot(dx, dz); if (d < .08 || d > range) return;
   if ((input.mx || input.mz) && (input.mx * dx + input.mz * dz) < 0) return;          // you are running somewhere else: your call
   const v = Math.min(speed, d / Math.max(.1, c.ttc - .06)), a = Math.min(1, dt * 18);

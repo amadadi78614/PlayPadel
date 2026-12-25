@@ -494,7 +494,7 @@ body.srv-me #proPad { opacity:.8; }
       </div>
       <div style="display:grid;gap:4px;justify-items:end"><span class="coins" id="homeCoins">0</span><span class="save" id="saveState">Saved on this device</span></div>
     </div>
-    <button class="playnow" id="goPlayNow"><b>▶ Play now</b><span>Quick match · 3 games</span></button>
+    <button class="playnow" id="goPlayNow"><b>▶ Play now</b><span id="playNowSub">Quick match · Intermediate</span></button>
     <div class="tiles">
       <button class="tile primary" id="goChamps"><b>Championships</b><span id="champHint">Win titles from the Lowveld Club Open to the World Finals.</span></button>
       <button class="tile" id="goQuick"><b>Quick match</b><span>Pick a partner and a level, play one set.</span></button>
@@ -592,6 +592,7 @@ body.srv-me #proPad { opacity:.8; }
       <span class="lab">Bounce marker</span><div class="seg" id="optRing" data-key="ring"><button data-v="1">On</button><button data-v="0">Off</button></div>
       <span class="lab">Umpire voice</span><div class="seg" id="optVoice" data-key="voice"><button data-v="1">On</button><button data-v="0">Off</button></div>
       <span class="lab">Camera</span><div class="seg" id="optCam" data-key="cam"><button data-v="behind">Behind player</button><button data-v="tv">Broadcast</button><button data-v="high">High</button></div>
+      <span class="lab">Difficulty</span><div class="seg" id="optDiff2" data-key="diff"><button data-v="beginner">Beginner</button><button data-v="intermediate">Intermediate</button><button data-v="professional">Pro</button><button data-v="worldclass">World Class</button></div>
       <span class="lab">At 40-40</span><div class="seg" id="optDeuce" data-key="deuce"><button data-v="adv">Advantage</button><button data-v="golden">Golden point</button></div>
       <span class="lab">Players</span><div class="seg" id="optPlayers" data-key="players"><button data-v="real">Realistic</button><button data-v="classic">Classic</button></div>
       <span class="lab">Graphics</span><div class="seg" id="optQuality" data-key="quality"><button data-v="auto">Auto</button><button data-v="high">High</button><button data-v="medium">Medium</button><button data-v="low">Low</button></div>
@@ -657,7 +658,7 @@ body.srv-me #proPad { opacity:.8; }
     <div class="opts">
       <span class="lab">Partner</span><div class="seg" id="qPartner"></div>
       <label for="optMatch">Length</label><div class="seg" id="optMatch" data-key="games"><button data-v="3">3 games</button><button data-v="6">Full set · 6</button></div>
-      <label for="optDiff">Opponents</label><div class="seg" id="optDiff" data-key="diff"><button data-v="easy">Club</button><button data-v="normal">Regional</button><button data-v="hard">Pro</button></div>
+      <label for="optDiff">Difficulty</label><div class="seg" id="optDiff" data-key="diff"><button data-v="beginner">Beginner</button><button data-v="intermediate">Intermediate</button><button data-v="professional">Professional</button><button data-v="worldclass">World Class</button></div>
     </div>
     <ul class="rules">
       <li><b>Serve:</b> tap or click your landing spot in the highlighted diagonal box. Drag within the box to refine your aim, then release to serve. Select Standard or Australian with the Formation button.</li>
@@ -751,7 +752,7 @@ const sideOf = z => (z > 0 ? 'P' : 'C');
 const other = t => (t === 'P' ? 'C' : 'P');
 const store = { get(k, d) { try { const v = localStorage.getItem('padel3d.' + k); return v == null ? d : v; } catch (e) { return d; } },
                 set(k, v) { try { localStorage.setItem('padel3d.' + k, v); } catch (e) {} } };
-const settings = { games: +store.get('games', 3), diff: store.get('diff', 'easy'), cam: store.get('cam_v2', 'behind'), sound: store.get('sound', '1') === '1',
+const settings = { games: +store.get('games', 3), diff: ({ easy: 'beginner', normal: 'intermediate', hard: 'professional' })[store.get('diff', 'intermediate')] || store.get('diff', 'intermediate'), cam: store.get('cam_v2', 'behind'), sound: store.get('sound', '1') === '1',
   side: store.get('side', 'left'), formation: store.get('formation', 'standard'), first: store.get('first', 'you'), start: 'serve', auto: (store.get('auto_reset_v10', '') ? store.get('auto', '1') : (store.set('auto', '1'), store.set('auto_reset_v10', '1'), '1')),   /* owner 22 Dec: Stick Tennis style by default (the game runs you to the ball, you swipe the shots); switch off in Settings for joystick play */ haptics: store.get('haptics', '1'), ring: store.get('ring', '1'),
   controls: store.get('controls_v3', 'stick'), roster: store.get('roster', 'lowveld'), court: store.get('court', 'blue'), assist: store.get('assist', '1'), voice: store.get('voice', '1'), quality: store.get('quality', 'auto'), players: store.get('players', 'real'), deuce: (store.get('deuce_reset_v10', '') ? store.get('deuce', 'golden') : (store.set('deuce', 'golden'), store.set('deuce_reset_v10', '1'), 'golden'))   /* owner: golden point by default (Settings > At 40-40 can still pick Advantage) */ };
 
@@ -789,6 +790,15 @@ const PART = Object.fromEntries(PARTNERS.map(p => [p.id, p]));
 const ROLE = { attacker: 'Attacker', defender: 'Defender', allround: 'All-rounder' };
 
 // ------------------------------------------------------------------ championships (fictional events)
+// Difficulty levels (owner 25 Dec: EA-style Beginner / Intermediate / Professional / World Class). Applied to every match:
+// quick match, Play now, championship and challenges. shift moves opponent ratings, err/react/speed scale the AI, and
+// help scales your footwork help and tap auto-aim (World Class: you place every shot yourself).
+const DIFF = {
+  beginner:     { label: 'Beginner',     shift: -.14, err: 1.45, react: 1.30, speed: .92, help: 1.0, games: 3 },
+  intermediate: { label: 'Intermediate', shift: 0,    err: 1.0,  react: 1.0,  speed: 1.0, help: 1.0, games: 3 },
+  professional: { label: 'Professional', shift: .14,  err: .70,  react: .82,  speed: 1.05, help: .6, games: 4 },
+  worldclass:   { label: 'World Class',  shift: .26,  err: .45,  react: .65,  speed: 1.10, help: 0,  games: 6 } };
+const diffCfg = () => DIFF[settings.diff] || DIFF.intermediate;
 const TIERS = [
   { id: 'club',     name: 'Lowveld Club Open',      size: 4, minLevel: 1,  needs: null,       band: [.12, .38], prize: 150,  xp: 1.0, stars: 1 },
   { id: 'regional', name: 'Mpumalanga Masters',     size: 8, minLevel: 4,  needs: 'club',     band: [.30, .58], prize: 350,  xp: 1.4, stars: 2 },
@@ -3160,7 +3170,8 @@ function configureAI(ctx) {
   const pa = PART[ctx.partner], st = pa.st;
   players.Partner.ai = { speed: 4.1 + st.speed * .2, err: clamp(.17 - st.control * .012, .04, .2), reach: .9 + st.reach * .03, power: .9 + st.power * .03, style: pa.style, react: clamp(.24 - st.speed * .015, .08, .22) };
   for (const [i, k] of [[0, 'CPU Left'], [1, 'CPU Right']]) { const r = ctx.opp.ratings[i];
-    players[k].ai = { speed: 3.9 + r * 2.1, err: clamp(.21 - r * .14, .05, .22), reach: .92 + r * .18, power: .9 + r * .25, style: ctx.opp.styles[i], react: clamp(.3 - r * .2, .1, .3) }; }
+    const D = diffCfg(), rr = clamp(r + D.shift, .05, .99);   // difficulty level moves the opponents up or down
+    players[k].ai = { speed: (3.9 + rr * 2.1) * D.speed, err: clamp((.21 - rr * .14) * D.err, .025, .3), reach: .92 + rr * .18, power: .9 + rr * .25, style: ctx.opp.styles[i], react: clamp((.3 - rr * .2) * D.react, .07, .4) }; }
   S.humanAims = [];
 }
 
@@ -3326,7 +3337,7 @@ function shot(who, aim) {
   let tx;
   const gapL = Math.min(...opp.map(q => Math.abs(q.x + 3))), gapR = Math.min(...opp.map(q => Math.abs(q.x - 3)));
   if (p.human) { const sc = Q === 'perfect' ? .15 : Q === 'good' ? .6 : 1;
-    if (aim.kind === 'pro') tx = Math.abs(aim.x) > .25 ? aim.x * 4.3 : settings.assist === '1' ? (gapL > gapR ? -1 : 1) * rand(1.6, 3.4) : rand(-1.2, 1.2);   // left stick aims
+    if (aim.kind === 'pro') tx = Math.abs(aim.x) > .25 ? aim.x * 4.3 : settings.assist === '1' && grand() < diffCfg().help ? (gapL > gapR ? -1 : 1) * rand(1.6, 3.4) : rand(-1.6, 1.6);   // tap: open side (less often on harder levels)   // left stick aims
     else if (stick() && aim.kind === 'flick') tx = aim.x * 4.3;                         // you aim with the flick
     else if (stick() && aim.kind === 'tap') tx = settings.assist === '1' ? (gapL > gapR ? -1 : 1) * rand(1.6, 3.2) : rand(-1.2, 1.2);
     else tx = settings.assist === '1' && Math.abs(aim.x) < .2 ? (gapL > gapR ? -1 : 1) * rand(1.8, 3.6) : aim.x * 4.2;   // aim assist picks the open side
@@ -4367,8 +4378,8 @@ const SMASH_Z = 5.8;   // a full smash only from in front of the service line; f
 // teleport: he still has to get there in time, and pulling the stick away from the ball cancels it.
 const WALK_BETWEEN = 3.0, STEP_RANGE = 1.9, STEP_WINDOW = .75;
 function lastStep(p, speed, dt) {
-  const c = S.hc; if (settings.assist !== '1' || !c || c.ttc > (c.type === 'over' ? 1.15 : STEP_WINDOW) || !legal('P') || (isServeReturn() && receiverName() !== 'Player')) return;
-  const range = c.type === 'over' ? 3.2 : STEP_RANGE;                               // a lob over you: he turns and runs back under it
+  const c = S.hc; if (settings.assist !== '1' || diffCfg().help <= 0 || !c || c.ttc > (c.type === 'over' ? 1.15 : STEP_WINDOW) || !legal('P') || (isServeReturn() && receiverName() !== 'Player')) return;
+  const range = (c.type === 'over' ? 3.2 : STEP_RANGE) * diffCfg().help;                               // a lob over you: he turns and runs back under it
   const dx = c.tx - p.x, dz = c.tz - p.z, d = Math.hypot(dx, dz); if (d < .08 || d > range) return;
   if ((input.mx || input.mz) && (input.mx * dx + input.mz * dz) < 0) return;          // you are running somewhere else: your call
   const v = Math.min(speed, d / Math.max(.1, c.ttc - .06)), a = Math.min(1, dt * 18);
@@ -5118,7 +5129,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '16504e2', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = 'b69ed70', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -5403,7 +5414,7 @@ function renderHome() {
   $('leadHint').textContent = `${careerPoints(career)} ranking points · ${career.week.key === weekKey() ? career.week.xp : 0} XP this week`;
   renderSaveState();
 }
-function goHome() { showScreen('home'); renderHome(); rebuildMenuScene(); }
+function goHome() { showScreen('home'); renderHome(); rebuildMenuScene(); const pn = $('playNowSub'); if (pn) pn.textContent = 'Quick match · ' + diffCfg().label; }
 function tierState(t) {
   const lv = career.level >= t.minLevel, prev = !t.needs || career.titles[t.needs];
   return { open: lv || (t.needs && career.titles[t.needs]) || !t.needs, why: !t.needs ? '' : `Reach level ${t.minLevel} or win the ${TIER[t.needs].name}` , lv, prev };
@@ -5544,7 +5555,7 @@ function drawPreview(dt) {
 }
 
 // quick match + toss
-const diffBand = () => ({ easy: [.15, .35], normal: [.42, .62], hard: [.72, .92] })[settings.diff] || [.4, .6];
+const diffBand = () => [.35, .55];   // quick-match opponents; the difficulty level (DIFF) shifts them when the match starts
 function showQuick() {
   $('qPartner').innerHTML = career.owned.map(id => `<button data-v="${id}" aria-pressed="${career.partner === id}">${PART[id].short}</button>`).join('');
   showScreen('quick');
@@ -5573,15 +5584,16 @@ setTimeout(() => loadRealPlayers(realArrived), 0);
 for (const seg of document.querySelectorAll('.seg[data-key]')) {
   const key = seg.dataset.key;
   const sync = () => seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(String(settings[key]) === b.dataset.v)));
+  seg._sync = sync;
   seg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.getAttribute('aria-disabled') === 'true') return;
-    settings[key] = key === 'games' ? +b.dataset.v : b.dataset.v; if (key !== 'start') store.set(key === 'controls' ? 'controls_v3' : key === 'cam' ? 'cam_v2' : key, b.dataset.v); sync(); if (key === 'side') applySides(); if (key === 'players') { loadRealPlayers(realArrived); rebuildMenuScene(); } if (key === 'quality') applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality); if (key === 'voice' && settings.voice === '1') speak('Fifteen love'); renderSettingsHint(); if (key === 'controls') applyControlsClass(); if (key === 'roster') applyRoster(); if (key === 'court') setCourtColour(settings.court); });
+    settings[key] = key === 'games' ? +b.dataset.v : b.dataset.v; if (key !== 'start') store.set(key === 'controls' ? 'controls_v3' : key === 'cam' ? 'cam_v2' : key, b.dataset.v); document.querySelectorAll('.seg[data-key="' + key + '"]').forEach(s2 => s2._sync ? s2._sync() : 0); if (key === 'diff' && $('playNowSub')) $('playNowSub').textContent = 'Quick match · ' + diffCfg().label; if (key === 'side') applySides(); if (key === 'players') { loadRealPlayers(realArrived); rebuildMenuScene(); } if (key === 'quality') applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality); if (key === 'voice' && settings.voice === '1') speak('Fifteen love'); renderSettingsHint(); if (key === 'controls') applyControlsClass(); if (key === 'roster') applyRoster(); if (key === 'court') setCourtColour(settings.court); });
   sync();
 }
 document.querySelectorAll('[data-go="home"]').forEach(b => b.addEventListener('click', goHome));
 $('goChamps').addEventListener('click', () => { audio(); showChamps(); });
 $('goQuick').addEventListener('click', () => { audio(); showQuick(); });
 // Play now: one tap from the home screen into a short quick match (3 games) with your partner, no setup screens.
-$('goPlayNow').addEventListener('click', () => { audio(); settings.start = Math.random() < .5 ? 'serve' : 'receive'; startMatch({ mode: 'quick', partner: career.partner, games: 3, opp: makeOpp(diffBand()), label: 'Quick match', src: 'playnow' }); });
+$('goPlayNow').addEventListener('click', () => { audio(); settings.start = Math.random() < .5 ? 'serve' : 'receive'; startMatch({ mode: 'quick', partner: career.partner, games: diffCfg().games, opp: makeOpp(diffBand()), label: 'Quick match · ' + diffCfg().label, src: 'playnow' }); });
 $('goPlayer').addEventListener('click', () => { audio(); showPlayer(); });
 $('goPartners').addEventListener('click', () => { audio(); partnersReturn = 'home'; showPartners(); });
 $('goTraining').addEventListener('click', () => { audio(); showTraining(); });

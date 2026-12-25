@@ -106,7 +106,7 @@ function renderHome() {
   $('leadHint').textContent = `${careerPoints(career)} ranking points · ${career.week.key === weekKey() ? career.week.xp : 0} XP this week`;
   renderSaveState();
 }
-function goHome() { showScreen('home'); renderHome(); rebuildMenuScene(); }
+function goHome() { showScreen('home'); renderHome(); rebuildMenuScene(); const pn = $('playNowSub'); if (pn) pn.textContent = 'Quick match · ' + diffCfg().label; }
 function tierState(t) {
   const lv = career.level >= t.minLevel, prev = !t.needs || career.titles[t.needs];
   return { open: lv || (t.needs && career.titles[t.needs]) || !t.needs, why: !t.needs ? '' : `Reach level ${t.minLevel} or win the ${TIER[t.needs].name}` , lv, prev };
@@ -247,7 +247,7 @@ function drawPreview(dt) {
 }
 
 // quick match + toss
-const diffBand = () => ({ easy: [.15, .35], normal: [.42, .62], hard: [.72, .92] })[settings.diff] || [.4, .6];
+const diffBand = () => [.35, .55];   // quick-match opponents; the difficulty level (DIFF) shifts them when the match starts
 function showQuick() {
   $('qPartner').innerHTML = career.owned.map(id => `<button data-v="${id}" aria-pressed="${career.partner === id}">${PART[id].short}</button>`).join('');
   showScreen('quick');
@@ -276,15 +276,16 @@ setTimeout(() => loadRealPlayers(realArrived), 0);
 for (const seg of document.querySelectorAll('.seg[data-key]')) {
   const key = seg.dataset.key;
   const sync = () => seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(String(settings[key]) === b.dataset.v)));
+  seg._sync = sync;
   seg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.getAttribute('aria-disabled') === 'true') return;
-    settings[key] = key === 'games' ? +b.dataset.v : b.dataset.v; if (key !== 'start') store.set(key === 'controls' ? 'controls_v3' : key === 'cam' ? 'cam_v2' : key, b.dataset.v); sync(); if (key === 'side') applySides(); if (key === 'players') { loadRealPlayers(realArrived); rebuildMenuScene(); } if (key === 'quality') applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality); if (key === 'voice' && settings.voice === '1') speak('Fifteen love'); renderSettingsHint(); if (key === 'controls') applyControlsClass(); if (key === 'roster') applyRoster(); if (key === 'court') setCourtColour(settings.court); });
+    settings[key] = key === 'games' ? +b.dataset.v : b.dataset.v; if (key !== 'start') store.set(key === 'controls' ? 'controls_v3' : key === 'cam' ? 'cam_v2' : key, b.dataset.v); document.querySelectorAll('.seg[data-key="' + key + '"]').forEach(s2 => s2._sync ? s2._sync() : 0); if (key === 'diff' && $('playNowSub')) $('playNowSub').textContent = 'Quick match · ' + diffCfg().label; if (key === 'side') applySides(); if (key === 'players') { loadRealPlayers(realArrived); rebuildMenuScene(); } if (key === 'quality') applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality); if (key === 'voice' && settings.voice === '1') speak('Fifteen love'); renderSettingsHint(); if (key === 'controls') applyControlsClass(); if (key === 'roster') applyRoster(); if (key === 'court') setCourtColour(settings.court); });
   sync();
 }
 document.querySelectorAll('[data-go="home"]').forEach(b => b.addEventListener('click', goHome));
 $('goChamps').addEventListener('click', () => { audio(); showChamps(); });
 $('goQuick').addEventListener('click', () => { audio(); showQuick(); });
 // Play now: one tap from the home screen into a short quick match (3 games) with your partner, no setup screens.
-$('goPlayNow').addEventListener('click', () => { audio(); settings.start = Math.random() < .5 ? 'serve' : 'receive'; startMatch({ mode: 'quick', partner: career.partner, games: 3, opp: makeOpp(diffBand()), label: 'Quick match', src: 'playnow' }); });
+$('goPlayNow').addEventListener('click', () => { audio(); settings.start = Math.random() < .5 ? 'serve' : 'receive'; startMatch({ mode: 'quick', partner: career.partner, games: diffCfg().games, opp: makeOpp(diffBand()), label: 'Quick match · ' + diffCfg().label, src: 'playnow' }); });
 $('goPlayer').addEventListener('click', () => { audio(); showPlayer(); });
 $('goPartners').addEventListener('click', () => { audio(); partnersReturn = 'home'; showPartners(); });
 $('goTraining').addEventListener('click', () => { audio(); showTraining(); });

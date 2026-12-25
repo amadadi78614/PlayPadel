@@ -63,7 +63,7 @@
       </div>
       <div style="display:grid;gap:4px;justify-items:end"><span class="coins" id="homeCoins">0</span><span class="save" id="saveState">Saved on this device</span></div>
     </div>
-    <button class="playnow" id="goPlayNow"><b>▶ Play now</b><span>Quick match · 3 games</span></button>
+    <button class="playnow" id="goPlayNow"><b>▶ Play now</b><span id="playNowSub">Quick match · Intermediate</span></button>
     <div class="tiles">
       <button class="tile primary" id="goChamps"><b>Championships</b><span id="champHint">Win titles from the Lowveld Club Open to the World Finals.</span></button>
       <button class="tile" id="goQuick"><b>Quick match</b><span>Pick a partner and a level, play one set.</span></button>
@@ -161,6 +161,7 @@
       <span class="lab">Bounce marker</span><div class="seg" id="optRing" data-key="ring"><button data-v="1">On</button><button data-v="0">Off</button></div>
       <span class="lab">Umpire voice</span><div class="seg" id="optVoice" data-key="voice"><button data-v="1">On</button><button data-v="0">Off</button></div>
       <span class="lab">Camera</span><div class="seg" id="optCam" data-key="cam"><button data-v="behind">Behind player</button><button data-v="tv">Broadcast</button><button data-v="high">High</button></div>
+      <span class="lab">Difficulty</span><div class="seg" id="optDiff2" data-key="diff"><button data-v="beginner">Beginner</button><button data-v="intermediate">Intermediate</button><button data-v="professional">Pro</button><button data-v="worldclass">World Class</button></div>
       <span class="lab">At 40-40</span><div class="seg" id="optDeuce" data-key="deuce"><button data-v="adv">Advantage</button><button data-v="golden">Golden point</button></div>
       <span class="lab">Players</span><div class="seg" id="optPlayers" data-key="players"><button data-v="real">Realistic</button><button data-v="classic">Classic</button></div>
       <span class="lab">Graphics</span><div class="seg" id="optQuality" data-key="quality"><button data-v="auto">Auto</button><button data-v="high">High</button><button data-v="medium">Medium</button><button data-v="low">Low</button></div>
@@ -226,7 +227,7 @@
     <div class="opts">
       <span class="lab">Partner</span><div class="seg" id="qPartner"></div>
       <label for="optMatch">Length</label><div class="seg" id="optMatch" data-key="games"><button data-v="3">3 games</button><button data-v="6">Full set · 6</button></div>
-      <label for="optDiff">Opponents</label><div class="seg" id="optDiff" data-key="diff"><button data-v="easy">Club</button><button data-v="normal">Regional</button><button data-v="hard">Pro</button></div>
+      <label for="optDiff">Difficulty</label><div class="seg" id="optDiff" data-key="diff"><button data-v="beginner">Beginner</button><button data-v="intermediate">Intermediate</button><button data-v="professional">Professional</button><button data-v="worldclass">World Class</button></div>
     </div>
     <ul class="rules">
       <li><b>Serve:</b> tap or click your landing spot in the highlighted diagonal box. Drag within the box to refine your aim, then release to serve. Select Standard or Australian with the Formation button.</li>

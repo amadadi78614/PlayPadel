@@ -23,7 +23,7 @@ const sideOf = z => (z > 0 ? 'P' : 'C');
 const other = t => (t === 'P' ? 'C' : 'P');
 const store = { get(k, d) { try { const v = localStorage.getItem('padel3d.' + k); return v == null ? d : v; } catch (e) { return d; } },
                 set(k, v) { try { localStorage.setItem('padel3d.' + k, v); } catch (e) {} } };
-const settings = { games: +store.get('games', 3), diff: store.get('diff', 'easy'), cam: store.get('cam_v2', 'behind'), sound: store.get('sound', '1') === '1',
+const settings = { games: +store.get('games', 3), diff: ({ easy: 'beginner', normal: 'intermediate', hard: 'professional' })[store.get('diff', 'intermediate')] || store.get('diff', 'intermediate'), cam: store.get('cam_v2', 'behind'), sound: store.get('sound', '1') === '1',
   side: store.get('side', 'left'), formation: store.get('formation', 'standard'), first: store.get('first', 'you'), start: 'serve', auto: (store.get('auto_reset_v10', '') ? store.get('auto', '1') : (store.set('auto', '1'), store.set('auto_reset_v10', '1'), '1')),   /* owner 22 Dec: Stick Tennis style by default (the game runs you to the ball, you swipe the shots); switch off in Settings for joystick play */ haptics: store.get('haptics', '1'), ring: store.get('ring', '1'),
   controls: store.get('controls_v3', 'stick'), roster: store.get('roster', 'lowveld'), court: store.get('court', 'blue'), assist: store.get('assist', '1'), voice: store.get('voice', '1'), quality: store.get('quality', 'auto'), players: store.get('players', 'real'), deuce: (store.get('deuce_reset_v10', '') ? store.get('deuce', 'golden') : (store.set('deuce', 'golden'), store.set('deuce_reset_v10', '1'), 'golden'))   /* owner: golden point by default (Settings > At 40-40 can still pick Advantage) */ };
 
@@ -61,6 +61,15 @@ const PART = Object.fromEntries(PARTNERS.map(p => [p.id, p]));
 const ROLE = { attacker: 'Attacker', defender: 'Defender', allround: 'All-rounder' };
 
 // ------------------------------------------------------------------ championships (fictional events)
+// Difficulty levels (owner 25 Dec: EA-style Beginner / Intermediate / Professional / World Class). Applied to every match:
+// quick match, Play now, championship and challenges. shift moves opponent ratings, err/react/speed scale the AI, and
+// help scales your footwork help and tap auto-aim (World Class: you place every shot yourself).
+const DIFF = {
+  beginner:     { label: 'Beginner',     shift: -.14, err: 1.45, react: 1.30, speed: .92, help: 1.0, games: 3 },
+  intermediate: { label: 'Intermediate', shift: 0,    err: 1.0,  react: 1.0,  speed: 1.0, help: 1.0, games: 3 },
+  professional: { label: 'Professional', shift: .14,  err: .70,  react: .82,  speed: 1.05, help: .6, games: 4 },
+  worldclass:   { label: 'World Class',  shift: .26,  err: .45,  react: .65,  speed: 1.10, help: 0,  games: 6 } };
+const diffCfg = () => DIFF[settings.diff] || DIFF.intermediate;
 const TIERS = [
   { id: 'club',     name: 'Lowveld Club Open',      size: 4, minLevel: 1,  needs: null,       band: [.12, .38], prize: 150,  xp: 1.0, stars: 1 },
   { id: 'regional', name: 'Mpumalanga Masters',     size: 8, minLevel: 4,  needs: 'club',     band: [.30, .58], prize: 350,  xp: 1.4, stars: 2 },

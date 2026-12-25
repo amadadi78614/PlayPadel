@@ -903,13 +903,19 @@ addEventListener('contextmenu', e => e.preventDefault());
 // Swipe play shot bar: tap DRIVE / LOB / DROP / POWER (SMASH on a high ball) and the shot is played when the ball
 // arrives; the game has already run you there. Swiping still works and also aims.
 document.querySelectorAll('#shotBar .sb').forEach(b => {
-  b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); audio(); playShotBtn(b.dataset.shot, b); });
-  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, e => { e.stopPropagation(); b.classList.remove('hot'); });
+  // Tap = the game picks the open side. Press and slide left or right before letting go = aim down that side
+  // (down the line or cross-court). The aim is read when the ball is struck, so sliding until contact counts.
+  b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); audio(); try { b.setPointerCapture(e.pointerId); } catch (_) {}
+    b._x0 = e.clientX; b._pid = e.pointerId; playShotBtn(b.dataset.shot, b); b.classList.add('hot'); });
+  b.addEventListener('pointermove', e => { if (b._pid !== e.pointerId || b._x0 == null) return; e.stopPropagation();
+    const dx = e.clientX - b._x0, ax = clamp(dx / 45, -1, 1); b.style.transform = 'translateX(' + clamp(dx, -28, 28) + 'px)';
+    if (input.aim && input.aim.kind === 'pro' && Math.abs(dx) > 12) input.aim.x = ax; });
+  for (const ev of ['pointerup', 'pointercancel']) b.addEventListener(ev, e => { e.stopPropagation(); b._x0 = null; b._pid = null; b.style.transform = ''; b.classList.remove('hot'); });
 });
 // Same shots on laptop and phone: click the buttons or press J (drop) K (lob) L (drive) I (power / smash);
 // A/D or the arrows held while pressing aim left or right.
 function playShotBtn(shot, b) { if (S.phase !== 'rally') return; const k = input.keys, sx = (k.has('arrowright') || k.has('d') ? 1 : 0) - (k.has('arrowleft') || k.has('a') ? 1 : 0);
-  input.aim = { kind: 'pro', shot, x: sx * .9, power: shot === 'smash' ? .9 : .55 }; swingStart(); if (b) { b.classList.add('hot'); setTimeout(() => b.classList.remove('hot'), 160); } }
+  input.aim = { kind: 'pro', shot, x: sx * .9, power: shot === 'smash' ? .9 : .55 }; swingStart(); if (b && b._pid == null) { b.classList.add('hot'); setTimeout(() => b.classList.remove('hot'), 160); } }
 addEventListener('keydown', e => { const shot = { j: 'drop', k: 'lob', l: 'drive', i: 'smash' }[e.key.toLowerCase()]; if (!shot || e.repeat || !inMatch() || /input|textarea|select/i.test((e.target && e.target.tagName) || '')) return;
   playShotBtn(shot, document.querySelector('#shotBar .sb[data-shot="' + shot + '"]')); });
 const SHOT_BTN = { drive: 'drive', power: 'smash', superdrive: 'smash', lob: 'lob', drop: 'drop', chiquita: 'drop', smash: 'smash', supersmash: 'smash', kick: 'smash', bandeja: 'smash', vibora: 'smash' };

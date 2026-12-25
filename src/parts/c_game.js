@@ -1105,6 +1105,7 @@ function startMatch(ctx) {
   if(!ensureMatchRig(()=>startMatch(ctx)))return;
   $('legend').classList.remove('gone');
   S.ctx = ctx; S.games = ctx.games; S.mode = 'match'; drillReset();
+  if (typeof logPlay === 'function') logPlay(ctx.mode);
   S.seed = (ctx.seed != null ? ctx.seed : (Math.random() * 4294967296)) >>> 0; RNG.seed(S.seed);   // replayable: same seed + same inputs = same match
   S.lvl = { time: .88, ring: settings.ring === '1', auto: settings.auto === '1' || pro() };
   Object.assign(S, { pP: 0, pC: 0, gP: 0, gC: 0, tie: false, serverIdx: 0, matchWinner: null, paused: false, stats: newStats(), energy: 0, stamina: 1, superT: 0, hitstop: 0, slowmo: 0, settled: false, pointLog: [], matchId: Date.now().toString(36) + grand().toString(36).slice(2, 6) });

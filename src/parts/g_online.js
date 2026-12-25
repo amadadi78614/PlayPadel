@@ -20,13 +20,15 @@ async function sb(path, body) {
   const r = await fetch(SB_URL + path, { method: body ? 'POST' : 'GET', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   if (!r.ok) throw new Error('HTTP ' + r.status); const t = await r.text(); return t ? JSON.parse(t) : null;
 }
-// Anonymous play counter: one row per match started, live site/app only (test builds never write to production).
-// Sends a random per-device id (to count unique devices), the mode, platform, version and portrait/landscape. No names.
-function logPlay(mode) {
+// Anonymous play counter: one row per match started and per match finished (won / lost / quit), live site/app only
+// (test builds never write to production). Sends a random per-device id (to count unique devices), the mode, platform,
+// version, portrait/landscape and a short detail (score or where the match was started from). No names.
+function playDevice() { let d = store.get('play_dev', ''); if (!/^[0-9a-f-]{36}$/.test(d)) { d = crypto.randomUUID ? crypto.randomUUID() : ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)); store.set('play_dev', d); } return d; }
+function logEvent(event, mode, detail) {
   if (!online.on) return;
-  try { let d = store.get('play_dev', ''); if (!/^[0-9a-f-]{36}$/.test(d)) { d = crypto.randomUUID ? crypto.randomUUID() : ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)); store.set('play_dev', d); }
-    sb('/rest/v1/rpc/game_play_log', { p_device: d, p_mode: String(mode || 'match'), p_platform: PLATFORM, p_version: APP_VERSION, p_screen: innerWidth > innerHeight ? 'landscape' : 'portrait' }).catch(() => {}); } catch (e) {}
+  try { sb('/rest/v1/rpc/game_play_event', { p_device: playDevice(), p_event: event, p_mode: String(mode || 'match'), p_platform: PLATFORM, p_version: APP_VERSION, p_screen: innerWidth > innerHeight ? 'landscape' : 'portrait', p_detail: String(detail || '').slice(0, 60) }).catch(() => {}); } catch (e) {}
 }
+function logPlay(mode, detail) { logEvent('start', mode, detail); }
 function newSecret() { const b = new Uint8Array(24); crypto.getRandomValues(b); return [...b].map(x => x.toString(16).padStart(2, '0')).join(''); }
 function saveOnlineKeys() { store.set('online2', JSON.stringify({ id: online.id, secret: online.secret, code: online.code })); }
 async function onlineInit() {
@@ -101,7 +103,7 @@ $('fbSend').addEventListener('click', async () => {
 // player pass them on themselves (WhatsApp, SMS...) when they choose to.
 let rateDone = false;
 function rateList() { try { return JSON.parse(store.get('ratings', '[]')) || []; } catch (e) { return []; } }
-function resetRate() { rateDone = false; $('resRateLbl').textContent = 'Rate this game'; $('resStars').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false')); $('resShare').hidden = online.on || !rateList().length; }
+function resetRate() { rateDone = false; if ($('resComment')) { $('resComment').hidden = true; $('resCommentText').value = ''; $('resCommentSend').disabled = false; } $('resRateLbl').textContent = 'Rate this game'; $('resStars').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false')); $('resShare').hidden = online.on || !rateList().length; }
 $('resStars').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const v = +b.dataset.v;
   $('resStars').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.v <= v)));
@@ -109,8 +111,13 @@ $('resStars').addEventListener('click', async e => {
   const list = rateList(), entry = { at: (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'))(new Date()), stars: v, game, ver: APP_VERSION };
   if (rateDone) list.pop(); list.push(entry); while (list.length > 60) list.shift(); store.set('ratings', JSON.stringify(list));
   $('resRateLbl').textContent = 'Thanks! ' + '★'.repeat(v); $('resShare').hidden = online.on;
-  if (online.on && online.id && !rateDone) { try { await sb('/rest/v1/rpc/game_feedback_send', { p_id: online.id, p_secret: online.secret, p_rating: v, p_message: 'Post-game rating · ' + game, p_platform: PLATFORM, p_version: APP_VERSION, p_device: (navigator.userAgent || '').slice(0, 200) }); } catch (err) {} }
-  rateDone = true;
+  if (online.on && !rateDone) { try { await sb('/rest/v1/rpc/game_feedback_send', { p_id: online.id, p_secret: online.secret, p_rating: v, p_message: 'Post-game rating · ' + game, p_platform: PLATFORM, p_version: APP_VERSION, p_device: (navigator.userAgent || '').slice(0, 200) }); } catch (err) {} }
+  rateDone = true; const fb = $('resComment'); if (fb) fb.hidden = false;
+});
+$('resCommentSend') && $('resCommentSend').addEventListener('click', async () => {
+  const t = $('resCommentText').value.trim(); if (!t) return; $('resCommentSend').disabled = true;
+  if (online.on) { try { await sb('/rest/v1/rpc/game_feedback_send', { p_id: online.id, p_secret: online.secret, p_rating: null, p_message: 'Comment · ' + t.slice(0, 500), p_platform: PLATFORM, p_version: APP_VERSION, p_device: (navigator.userAgent || '').slice(0, 200) }); } catch (err) {} }
+  $('resComment').hidden = true; $('resRateLbl').textContent = 'Thanks, we read every comment.';
 });
 $('resShare').addEventListener('click', async () => {
   const list = rateList(), avg = list.reduce((a, r) => a + r.stars, 0) / Math.max(1, list.length);

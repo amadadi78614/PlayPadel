@@ -375,6 +375,18 @@ body:not(.rallying) #shotBar { opacity: .45; }
 @media (orientation: portrait) { #shotBar { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); } }
 #home .credit { margin: 10px 0 0; font-size: 12px; opacity: .7; text-align: center; }
 #home .credit a { color: inherit; text-decoration: underline; }
+/* Play now (one tap into a 3-game quick match) */
+#home .playnow { display: grid; gap: 2px; width: 100%; margin: 10px 0 12px; padding: 14px 16px; border: 2px solid #ffd77a; border-radius: 16px; background: linear-gradient(180deg, #2e74ff, #0b56f8 55%, #0a3fb8); color: #fff; text-align: center; box-shadow: 0 6px 18px #0b56f866, inset 0 1px 0 #ffffff66; cursor: pointer; }
+#home .playnow b { font: 800 22px/1.1 system-ui, sans-serif; letter-spacing: .02em; }
+#home .playnow span { font-size: 12px; opacity: .85; }
+#home .playnow:active { transform: scale(.98); }
+/* Post-match rating: prominent, with an optional comment */
+#result .rateRow { margin: 10px 0; padding: 10px; border-radius: 12px; background: #ffffff10; }
+#result .rateRow .stars button { font-size: 26px; }
+#result .rateComment { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 0 0 10px; }
+#result .rateComment[hidden] { display: none; }
+#result .rateComment textarea { width: 100%; border-radius: 10px; border: 1px solid #ffffff33; background: #0a1120; color: #fff; padding: 8px; font: 14px system-ui, sans-serif; resize: none; }
+body.swipeplay #shotTag { bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }   /* sits above the shot buttons */
 </style>
 
 <style>
@@ -482,6 +494,7 @@ body.srv-me #proPad { opacity:.8; }
       </div>
       <div style="display:grid;gap:4px;justify-items:end"><span class="coins" id="homeCoins">0</span><span class="save" id="saveState">Saved on this device</span></div>
     </div>
+    <button class="playnow" id="goPlayNow"><b>▶ Play now</b><span>Quick match · 3 games</span></button>
     <div class="tiles">
       <button class="tile primary" id="goChamps"><b>Championships</b><span id="champHint">Win titles from the Lowveld Club Open to the World Finals.</span></button>
       <button class="tile" id="goQuick"><b>Quick match</b><span>Pick a partner and a level, play one set.</span></button>
@@ -700,10 +713,11 @@ body.srv-me #proPad { opacity:.8; }
     <h2 class="brand" id="resTitle" style="font-size:clamp(40px,8vw,64px)">Won</h2>
     <p class="sub" id="resSub"></p>
     <div id="resLevel" class="levelup" hidden></div>
-    <div class="stats" id="resStats"></div>
     <div class="rateRow"><span class="sub" id="resRateLbl">Rate this game</span>
       <div class="seg stars" id="resStars" aria-label="Rate this game"><button data-v="1" aria-label="1 star">★</button><button data-v="2" aria-label="2 stars">★</button><button data-v="3" aria-label="3 stars">★</button><button data-v="4" aria-label="4 stars">★</button><button data-v="5" aria-label="5 stars">★</button></div>
       <button class="btn ghost small" id="resShare" hidden>Share my ratings</button></div>
+    <div class="rateComment" id="resComment" hidden><textarea id="resCommentText" maxlength="500" rows="2" placeholder="Anything we should fix or add? (optional)"></textarea><button class="btn small" id="resCommentSend">Send</button></div>
+    <div class="stats" id="resStats"></div>
     <div class="row2"><button class="btn" id="btnResNext">Continue</button><button class="btn ghost" id="btnResHome">Home</button></div>
   </div>
 </div>
@@ -4205,7 +4219,7 @@ function startMatch(ctx) {
   if(!ensureMatchRig(()=>startMatch(ctx)))return;
   $('legend').classList.remove('gone');
   S.ctx = ctx; S.games = ctx.games; S.mode = 'match'; drillReset();
-  if (typeof logPlay === 'function') logPlay(ctx.mode);
+  if (typeof logPlay === 'function') logPlay(ctx.mode, ctx.src || '');
   S.seed = (ctx.seed != null ? ctx.seed : (Math.random() * 4294967296)) >>> 0; RNG.seed(S.seed);   // replayable: same seed + same inputs = same match
   S.lvl = { time: .88, ring: settings.ring === '1', auto: settings.auto === '1' || pro() };
   Object.assign(S, { pP: 0, pC: 0, gP: 0, gC: 0, tie: false, serverIdx: 0, matchWinner: null, paused: false, stats: newStats(), energy: 0, stamina: 1, superT: 0, hitstop: 0, slowmo: 0, settled: false, pointLog: [], matchId: Date.now().toString(36) + grand().toString(36).slice(2, 6) });
@@ -4571,8 +4585,13 @@ const CAMC = { l: LCAM_PICK.l, lw: LCAM_PICK.lw, p: { y: 11.2, z: 16.4, fz: .08,
 // with the court sitting low enough to leave the top for the scoreboard: a long lens from high behind. Tall S22-class
 // screens (0.47, full screen) and 0.6 screens (with browser bars) were solved separately; in between it blends.
 const PCAM = { y: 0, z: 0, fz: .08, lz: 0, fx: .06, bx: .03, fov: 0 };
+// Upright phones (most players: 7 of 8 matches on 25 Dec were played in portrait). 'b' (default): closer, so the
+// players are bigger, and it follows your player sideways so the side of the court you are on stays in view.
+// ?pcam=a gives the previous whole-court view.
+const PCAM_PICK = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('pcam')) || 'b';
 function portraitCam(a) { const t = clamp((a - .466) / (.604 - .466), -.5, 1), m = (u, v) => u + (v - u) * t;
-  PCAM.y = m(23.85, 22.5); PCAM.z = m(37.16, 39.97); PCAM.lz = m(-1, 1); PCAM.fov = m(36, 27); return PCAM; }
+  if (PCAM_PICK === 'a') { PCAM.y = m(23.85, 22.5); PCAM.z = m(37.16, 39.97); PCAM.lz = m(-1, 1); PCAM.fov = m(36, 27); PCAM.fx = .06; PCAM.bx = .03; PCAM.fz = .08; return PCAM; }
+  PCAM.y = m(19.6, 19.0); PCAM.z = m(30.5, 33.5); PCAM.lz = m(.6, 2.0); PCAM.fov = m(36, 28); PCAM.fx = .42; PCAM.bx = .10; PCAM.fz = .10; return PCAM; }
 // A service-only, fixed elevated view on landscape screens. The approved
 // rally/portrait framing remains untouched, and the court-ray uses this same camera.
 let serveViewWas=false;
@@ -5093,7 +5112,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = 'cbb4410', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '62ca7a9', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -5113,13 +5132,15 @@ async function sb(path, body) {
   const r = await fetch(SB_URL + path, { method: body ? 'POST' : 'GET', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   if (!r.ok) throw new Error('HTTP ' + r.status); const t = await r.text(); return t ? JSON.parse(t) : null;
 }
-// Anonymous play counter: one row per match started, live site/app only (test builds never write to production).
-// Sends a random per-device id (to count unique devices), the mode, platform, version and portrait/landscape. No names.
-function logPlay(mode) {
+// Anonymous play counter: one row per match started and per match finished (won / lost / quit), live site/app only
+// (test builds never write to production). Sends a random per-device id (to count unique devices), the mode, platform,
+// version, portrait/landscape and a short detail (score or where the match was started from). No names.
+function playDevice() { let d = store.get('play_dev', ''); if (!/^[0-9a-f-]{36}$/.test(d)) { d = crypto.randomUUID ? crypto.randomUUID() : ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)); store.set('play_dev', d); } return d; }
+function logEvent(event, mode, detail) {
   if (!online.on) return;
-  try { let d = store.get('play_dev', ''); if (!/^[0-9a-f-]{36}$/.test(d)) { d = crypto.randomUUID ? crypto.randomUUID() : ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)); store.set('play_dev', d); }
-    sb('/rest/v1/rpc/game_play_log', { p_device: d, p_mode: String(mode || 'match'), p_platform: PLATFORM, p_version: APP_VERSION, p_screen: innerWidth > innerHeight ? 'landscape' : 'portrait' }).catch(() => {}); } catch (e) {}
+  try { sb('/rest/v1/rpc/game_play_event', { p_device: playDevice(), p_event: event, p_mode: String(mode || 'match'), p_platform: PLATFORM, p_version: APP_VERSION, p_screen: innerWidth > innerHeight ? 'landscape' : 'portrait', p_detail: String(detail || '').slice(0, 60) }).catch(() => {}); } catch (e) {}
 }
+function logPlay(mode, detail) { logEvent('start', mode, detail); }
 function newSecret() { const b = new Uint8Array(24); crypto.getRandomValues(b); return [...b].map(x => x.toString(16).padStart(2, '0')).join(''); }
 function saveOnlineKeys() { store.set('online2', JSON.stringify({ id: online.id, secret: online.secret, code: online.code })); }
 async function onlineInit() {
@@ -5194,7 +5215,7 @@ $('fbSend').addEventListener('click', async () => {
 // player pass them on themselves (WhatsApp, SMS...) when they choose to.
 let rateDone = false;
 function rateList() { try { return JSON.parse(store.get('ratings', '[]')) || []; } catch (e) { return []; } }
-function resetRate() { rateDone = false; $('resRateLbl').textContent = 'Rate this game'; $('resStars').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false')); $('resShare').hidden = online.on || !rateList().length; }
+function resetRate() { rateDone = false; if ($('resComment')) { $('resComment').hidden = true; $('resCommentText').value = ''; $('resCommentSend').disabled = false; } $('resRateLbl').textContent = 'Rate this game'; $('resStars').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false')); $('resShare').hidden = online.on || !rateList().length; }
 $('resStars').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const v = +b.dataset.v;
   $('resStars').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.v <= v)));
@@ -5202,8 +5223,13 @@ $('resStars').addEventListener('click', async e => {
   const list = rateList(), entry = { at: (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'))(new Date()), stars: v, game, ver: APP_VERSION };
   if (rateDone) list.pop(); list.push(entry); while (list.length > 60) list.shift(); store.set('ratings', JSON.stringify(list));
   $('resRateLbl').textContent = 'Thanks! ' + '★'.repeat(v); $('resShare').hidden = online.on;
-  if (online.on && online.id && !rateDone) { try { await sb('/rest/v1/rpc/game_feedback_send', { p_id: online.id, p_secret: online.secret, p_rating: v, p_message: 'Post-game rating · ' + game, p_platform: PLATFORM, p_version: APP_VERSION, p_device: (navigator.userAgent || '').slice(0, 200) }); } catch (err) {} }
-  rateDone = true;
+  if (online.on && !rateDone) { try { await sb('/rest/v1/rpc/game_feedback_send', { p_id: online.id, p_secret: online.secret, p_rating: v, p_message: 'Post-game rating · ' + game, p_platform: PLATFORM, p_version: APP_VERSION, p_device: (navigator.userAgent || '').slice(0, 200) }); } catch (err) {} }
+  rateDone = true; const fb = $('resComment'); if (fb) fb.hidden = false;
+});
+$('resCommentSend') && $('resCommentSend').addEventListener('click', async () => {
+  const t = $('resCommentText').value.trim(); if (!t) return; $('resCommentSend').disabled = true;
+  if (online.on) { try { await sb('/rest/v1/rpc/game_feedback_send', { p_id: online.id, p_secret: online.secret, p_rating: null, p_message: 'Comment · ' + t.slice(0, 500), p_platform: PLATFORM, p_version: APP_VERSION, p_device: (navigator.userAgent || '').slice(0, 200) }); } catch (err) {} }
+  $('resComment').hidden = true; $('resRateLbl').textContent = 'Thanks, we read every comment.';
 });
 $('resShare').addEventListener('click', async () => {
   const list = rateList(), avg = list.reduce((a, r) => a + r.stars, 0) / Math.max(1, list.length);
@@ -5309,6 +5335,7 @@ function advanceTour(won, score) {
 function finishMatch(forfeit) {
   if (S.settled) return;                                            // a match is settled exactly once (no double rewards)
   S.settled = true;
+  if (typeof logEvent === 'function' && S.ctx) logEvent(forfeit ? 'quit' : (S.matchWinner === 'P' ? 'won' : 'lost'), S.ctx.mode, S.gP + '-' + S.gC + (S.ctx.src ? ' ' + S.ctx.src : ''));
   if (S.ctx && S.ctx.mode === 'challenge') { if (forfeit && CH) { CH.done = false; CH.stars = 0; } return finishChallenge(); }
   $('hud').hidden = true; prompt(''); ring.visible = boxHL.visible = reticle.visible = false;
   if (S.ctx && S.ctx.mode === 'career' && !career.tour) S.ctx = { ...S.ctx, mode: 'quick' };   // championship already over: settle it as a friendly, never crash
@@ -5543,6 +5570,8 @@ for (const seg of document.querySelectorAll('.seg[data-key]')) {
 document.querySelectorAll('[data-go="home"]').forEach(b => b.addEventListener('click', goHome));
 $('goChamps').addEventListener('click', () => { audio(); showChamps(); });
 $('goQuick').addEventListener('click', () => { audio(); showQuick(); });
+// Play now: one tap from the home screen into a short quick match (3 games) with your partner, no setup screens.
+$('goPlayNow').addEventListener('click', () => { audio(); settings.start = Math.random() < .5 ? 'serve' : 'receive'; startMatch({ mode: 'quick', partner: career.partner, games: 3, opp: makeOpp(diffBand()), label: 'Quick match', src: 'playnow' }); });
 $('goPlayer').addEventListener('click', () => { audio(); showPlayer(); });
 $('goPartners').addEventListener('click', () => { audio(); partnersReturn = 'home'; showPartners(); });
 $('goTraining').addEventListener('click', () => { audio(); showTraining(); });

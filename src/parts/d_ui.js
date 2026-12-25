@@ -48,6 +48,7 @@ function advanceTour(won, score) {
 function finishMatch(forfeit) {
   if (S.settled) return;                                            // a match is settled exactly once (no double rewards)
   S.settled = true;
+  if (typeof logEvent === 'function' && S.ctx) logEvent(forfeit ? 'quit' : (S.matchWinner === 'P' ? 'won' : 'lost'), S.ctx.mode, S.gP + '-' + S.gC + (S.ctx.src ? ' ' + S.ctx.src : ''));
   if (S.ctx && S.ctx.mode === 'challenge') { if (forfeit && CH) { CH.done = false; CH.stars = 0; } return finishChallenge(); }
   $('hud').hidden = true; prompt(''); ring.visible = boxHL.visible = reticle.visible = false;
   if (S.ctx && S.ctx.mode === 'career' && !career.tour) S.ctx = { ...S.ctx, mode: 'quick' };   // championship already over: settle it as a friendly, never crash
@@ -282,6 +283,8 @@ for (const seg of document.querySelectorAll('.seg[data-key]')) {
 document.querySelectorAll('[data-go="home"]').forEach(b => b.addEventListener('click', goHome));
 $('goChamps').addEventListener('click', () => { audio(); showChamps(); });
 $('goQuick').addEventListener('click', () => { audio(); showQuick(); });
+// Play now: one tap from the home screen into a short quick match (3 games) with your partner, no setup screens.
+$('goPlayNow').addEventListener('click', () => { audio(); settings.start = Math.random() < .5 ? 'serve' : 'receive'; startMatch({ mode: 'quick', partner: career.partner, games: 3, opp: makeOpp(diffBand()), label: 'Quick match', src: 'playnow' }); });
 $('goPlayer').addEventListener('click', () => { audio(); showPlayer(); });
 $('goPartners').addEventListener('click', () => { audio(); partnersReturn = 'home'; showPartners(); });
 $('goTraining').addEventListener('click', () => { audio(); showTraining(); });

@@ -1105,7 +1105,7 @@ function startMatch(ctx) {
   if(!ensureMatchRig(()=>startMatch(ctx)))return;
   $('legend').classList.remove('gone');
   S.ctx = ctx; S.games = ctx.games; S.mode = 'match'; drillReset();
-  if (typeof logPlay === 'function') logPlay(ctx.mode);
+  if (typeof logPlay === 'function') logPlay(ctx.mode, ctx.src || '');
   S.seed = (ctx.seed != null ? ctx.seed : (Math.random() * 4294967296)) >>> 0; RNG.seed(S.seed);   // replayable: same seed + same inputs = same match
   S.lvl = { time: .88, ring: settings.ring === '1', auto: settings.auto === '1' || pro() };
   Object.assign(S, { pP: 0, pC: 0, gP: 0, gC: 0, tie: false, serverIdx: 0, matchWinner: null, paused: false, stats: newStats(), energy: 0, stamina: 1, superT: 0, hitstop: 0, slowmo: 0, settled: false, pointLog: [], matchId: Date.now().toString(36) + grand().toString(36).slice(2, 6) });
@@ -1471,8 +1471,13 @@ const CAMC = { l: LCAM_PICK.l, lw: LCAM_PICK.lw, p: { y: 11.2, z: 16.4, fz: .08,
 // with the court sitting low enough to leave the top for the scoreboard: a long lens from high behind. Tall S22-class
 // screens (0.47, full screen) and 0.6 screens (with browser bars) were solved separately; in between it blends.
 const PCAM = { y: 0, z: 0, fz: .08, lz: 0, fx: .06, bx: .03, fov: 0 };
+// Upright phones (most players: 7 of 8 matches on 25 Dec were played in portrait). 'b' (default): closer, so the
+// players are bigger, and it follows your player sideways so the side of the court you are on stays in view.
+// ?pcam=a gives the previous whole-court view.
+const PCAM_PICK = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('pcam')) || 'b';
 function portraitCam(a) { const t = clamp((a - .466) / (.604 - .466), -.5, 1), m = (u, v) => u + (v - u) * t;
-  PCAM.y = m(23.85, 22.5); PCAM.z = m(37.16, 39.97); PCAM.lz = m(-1, 1); PCAM.fov = m(36, 27); return PCAM; }
+  if (PCAM_PICK === 'a') { PCAM.y = m(23.85, 22.5); PCAM.z = m(37.16, 39.97); PCAM.lz = m(-1, 1); PCAM.fov = m(36, 27); PCAM.fx = .06; PCAM.bx = .03; PCAM.fz = .08; return PCAM; }
+  PCAM.y = m(19.6, 19.0); PCAM.z = m(30.5, 33.5); PCAM.lz = m(.6, 2.0); PCAM.fov = m(36, 28); PCAM.fx = .42; PCAM.bx = .10; PCAM.fz = .10; return PCAM; }
 // A service-only, fixed elevated view on landscape screens. The approved
 // rally/portrait framing remains untouched, and the court-ray uses this same camera.
 let serveViewWas=false;

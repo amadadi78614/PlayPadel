@@ -15,8 +15,8 @@ head=('<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
  '<meta property="og:type" content="website"><meta property="og:site_name" content="Lowveld Padel"><meta property="og:url" content="https://www.lowveldpadel.co.za/play/">'
  '<meta property="og:title" content="PlayPadel – Free 3D Padel Game Online">'
  '<meta property="og:description" content="Master the glass, choose your doubles partner and win championships. Free in your browser, no download required.">'
- '<meta property="og:image" content="https://www.lowveldpadel.co.za/play/icon-512.png"><meta property="og:image:width" content="512"><meta property="og:image:height" content="512">'
- '<meta name="twitter:card" content="summary"><meta name="twitter:title" content="PlayPadel – Free 3D Padel Game Online"><meta name="twitter:image" content="https://www.lowveldpadel.co.za/play/icon-512.png">'
+ '<meta property="og:image" content="https://www.lowveldpadel.co.za/play/share.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">'
+ '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="PlayPadel – Free 3D Padel Game Online"><meta name="twitter:image" content="https://www.lowveldpadel.co.za/play/share.png">'
  '<script type="application/ld+json">' + json.dumps({"@context": "https://schema.org", "@type": "VideoGame", "name": "PlayPadel",
    "url": "https://www.lowveldpadel.co.za/play/", "description": "Free 3D padel doubles game in the browser: glass rebounds, bandeja, víbora and smashes, an AI doubles partner, championships, challenges and training.",
    "genre": ["Sports", "Padel"], "gamePlatform": ["Web browser", "Android"], "applicationCategory": "Game", "operatingSystem": "Any modern browser with WebGL; Android",
@@ -57,7 +57,7 @@ json.dump({"headers":[{"source":"/(.*)","headers":[{"key":"X-Content-Type-Option
 import shutil
 PLAY='/home/claude/nomz_lpcapture/public/play'
 if os.path.isdir(PLAY):
-    for n in ['index.html','sw.js','manifest.json','icon-192.png','icon-512.png','three.min.js','backdrop-lowveld.jpg']: shutil.copy(os.path.join(OUT,n), os.path.join(PLAY,n))
+    for n in ['index.html','sw.js','manifest.json','icon-192.png','icon-512.png','share.png','three.min.js','backdrop-lowveld.jpg']: shutil.copy(os.path.join(OUT,n), os.path.join(PLAY,n))
 # Keep the packaged Android WebView shell in sync with the web build.
 APP=os.path.join(HERE,'..','app','www')
 if os.path.isdir(APP):

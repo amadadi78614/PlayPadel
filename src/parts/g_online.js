@@ -7,7 +7,10 @@ const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Cap
 // Test builds (any host other than the live site or the app) never talk to the production leaderboard or cloud save:
 // scores from testing stay on the device, and a TEST BUILD badge says so.
 const LIVE_HOST = /(^|\.)lowveldpadel\.co\.za$/i.test(location.hostname) || PLATFORM !== 'web';
-const TEST_BUILD = !EMBEDDED && !LIVE_HOST;
+// Game-portal build (CrazyGames, itch.io...): set by src/make_portal.py. Fully offline: no leaderboard, cloud save,
+// feedback or play counter calls, no outbound links, no TEST BUILD badge.
+const PORTAL = (typeof window !== 'undefined' && window.PADEL_PORTAL) || '';
+const TEST_BUILD = !EMBEDDED && !LIVE_HOST && !PORTAL;
 if (TEST_BUILD) addEventListener('DOMContentLoaded', () => { const b = document.createElement('div'); b.textContent = 'TEST BUILD · scores stay on this device';
   b.style.cssText = 'position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:9999;font:600 9px system-ui,sans-serif;letter-spacing:.06em;color:#0a1120;background:#ffd166;padding:1px 6px;border-radius:8px;opacity:.6;pointer-events:none;transition:opacity 1s'; document.body.appendChild(b); setTimeout(() => b.style.opacity = '.22', 6000); });
 const online = { on: !EMBEDDED && LIVE_HOST, id: null, secret: null, code: null, sig: '', saveSig: '', busy: false };
@@ -103,14 +106,14 @@ $('fbSend').addEventListener('click', async () => {
 // player pass them on themselves (WhatsApp, SMS...) when they choose to.
 let rateDone = false;
 function rateList() { try { return JSON.parse(store.get('ratings', '[]')) || []; } catch (e) { return []; } }
-function resetRate() { rateDone = false; if ($('resComment')) { $('resComment').hidden = true; $('resCommentText').value = ''; $('resCommentSend').disabled = false; } $('resRateLbl').textContent = 'Rate this game'; $('resStars').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false')); $('resShare').hidden = online.on || !rateList().length; }
+function resetRate() { rateDone = false; if ($('resComment')) { $('resComment').hidden = true; $('resCommentText').value = ''; $('resCommentSend').disabled = false; } $('resRateLbl').textContent = 'Rate this game'; $('resStars').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false')); $('resShare').hidden = online.on || !!PORTAL || !rateList().length; }
 $('resStars').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const v = +b.dataset.v;
   $('resStars').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.v <= v)));
   const game = [$('resEyebrow').textContent, $('resTitle').textContent, $('resSub').textContent].filter(Boolean).join(' · ').slice(0, 300);
   const list = rateList(), entry = { at: (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'))(new Date()), stars: v, game, ver: APP_VERSION };
   if (rateDone) list.pop(); list.push(entry); while (list.length > 60) list.shift(); store.set('ratings', JSON.stringify(list));
-  $('resRateLbl').textContent = 'Thanks! ' + '★'.repeat(v); $('resShare').hidden = online.on;
+  $('resRateLbl').textContent = 'Thanks! ' + '★'.repeat(v); $('resShare').hidden = online.on || !!PORTAL;
   if (online.on && !rateDone) { try { await sb('/rest/v1/rpc/game_feedback_send', { p_id: online.id, p_secret: online.secret, p_rating: v, p_message: 'Post-game rating · ' + game, p_platform: PLATFORM, p_version: APP_VERSION, p_device: (navigator.userAgent || '').slice(0, 200) }); } catch (err) {} }
   rateDone = true; const fb = $('resComment'); if (fb) fb.hidden = false;
 });
@@ -127,6 +130,7 @@ $('resShare').addEventListener('click', async () => {
 });
 function renderOnlineBits() {
   document.querySelectorAll('.online-only').forEach(el => { el.hidden = !online.on; });
+  if (PORTAL) document.querySelectorAll('#home .credit a').forEach(a => a.replaceWith(document.createTextNode(a.textContent)));   // portals: no outbound links
   const el = $('saveState'); if (el && online.on) el.textContent = online.id ? (online.synced === false ? 'Saved on this phone · cloud sync pending' : 'Saved to the cloud · ranked online') : 'Saved on this phone';
   const cd = $('restoreCodeShow'); if (cd) { cd.textContent = online.code ? online.code.slice(0, 4) + '-' + online.code.slice(4) : 'Connect to the internet to get your code'; cd.classList.toggle('empty', !online.code); }
   $('verTag').textContent = 'v' + APP_VERSION + (online.on ? ' · ' + PLATFORM : '');
@@ -136,7 +140,7 @@ function renderOnlineBits() {
 (() => {
   if (EMBEDDED) return;
   const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!PORTAL && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (standalone || PLATFORM !== 'web') return;
   let deferred = null; const btn = $('btnInstall'), hint = $('installHint');
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; btn.hidden = false; });

@@ -3,3 +3,4 @@ tests/p0_results.json
 tests/*_results.json
 tests/mem_*.json
 tests/shots/
+dist/

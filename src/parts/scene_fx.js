@@ -17,19 +17,22 @@ const glowTex = canvasTex(128, 128, (g, w, h) => { const r = g.createRadialGradi
 // legal runoff. Use a small material palette so mergeStatic batches architecture.
 const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1, frame: 0 };
 if (VENUE === 'arena') {
-  const rows=6,cols=42,dummy=new THREE.Object3D(), aisle=c=>c%14===6||c%14===7;
+  // Stadium (owner 27 Dec, after Padel Legends): stands on both sides and behind the far glass, LED boards round the
+  // court, floodlight rigs and a bright, full crowd. The painted Lowveld sunset stays as the sky above the stands.
+  const rows=9,cols=42,dummy=new THREE.Object3D(), aisle=c=>c%14===6||c%14===7;
   const occupied=[];const rgen=mulberry32(0x4152454e);
   const startX=RUNOFF_X+.62,pitch=.72, rise=.43, first=.47, stepWidth=.74;
-  const concrete=new THREE.MeshStandardMaterial({color:srgb(0x364352),roughness:.92});
-  const fascia=new THREE.MeshStandardMaterial({color:srgb(0x132135),roughness:.72});
-  const rails=new THREE.MeshStandardMaterial({color:srgb(0x637488),metalness:.4,roughness:.48});
-  const trim=new THREE.MeshBasicMaterial({color:srgb(0x879caf),toneMapped:false});
+  const concrete=new THREE.MeshStandardMaterial({color:srgb(0x3d4a5c),roughness:.92});
+  const fascia=new THREE.MeshStandardMaterial({color:srgb(0x101c2e),roughness:.72});
+  const rails=new THREE.MeshStandardMaterial({color:srgb(0x8a98aa),metalness:.4,roughness:.48});
+  const trim=new THREE.MeshBasicMaterial({color:srgb(0x9fb4c6),toneMapped:false});
   const accent=new THREE.MeshBasicMaterial({color:srgb(0xd8f23a),toneMapped:false});
   const seatMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.72});
   function box(name,w,h,d,x,y,z,mat){
     const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.name=name;m.position.set(x,y,z);m.receiveShadow=true;scene.add(m);return m;
   }
-  // Continuous, fully supported risers; row depth is independent of the crowd.
+  const topY=first+(rows-1)*rise;
+  // side stands
   for(const sx of [-1,1]){
     box('arena-plinth',rows*pitch+.4,.24,27,sx*(startX+(rows-1)*pitch/2),.08,0,fascia);
     for(let r=0;r<rows;r++){
@@ -42,85 +45,77 @@ if (VENUE === 'arena') {
             box('arena-aisle-edge',.065,.025,1.12,x-sx*.34,y+.067,z+.3,accent);}
           continue;
         }
-        occupied.push({sx,x,y,z,person:rgen()>.09});
+        occupied.push({nx:-sx,nz:0,x,y,z,person:rgen()>.07});
       }
     }
     const rear=startX+(rows-.5)*pitch;
-    box('arena-back-wall',.22,first+(rows-1)*rise+.85,26,sx*rear,(first+(rows-1)*rise+.85)/2,0,fascia);
-    box('arena-back-cap',.32,.1,26,sx*rear,first+(rows-1)*rise+.86,0,rails);
-    // Front barrier is outside 4 m of free runoff, with a real horizontal top rail.
+    box('arena-back-wall',.22,topY+.85,26,sx*rear,(topY+.85)/2,0,fascia);
+    box('arena-back-cap',.32,.1,26,sx*rear,topY+.86,0,rails);
     box('arena-front-fascia',.16,.68,26,sx*(RUNOFF_X+.18),.34,0,fascia);
     box('arena-front-handrail',.09,.07,26,sx*(RUNOFF_X+.18),1.02,0,rails);
     for(let z=-12.6;z<=12.6;z+=1.8)box('arena-railing-post',.055,.4,.055,sx*(RUNOFF_X+.18),.84,z,rails);
-    for(const z of [-13,13]){
-      box('arena-end-retaining-wall',rows*pitch+.45,first+(rows-1)*rise+.25,.2,sx*(startX+(rows-1)*pitch/2),(first+(rows-1)*rise+.25)/2,z,fascia);
-    }
+    box('arena-near-end-wall',rows*pitch+.45,topY+.25,.2,sx*(startX+(rows-1)*pitch/2),(topY+.25)/2,13,fascia);
+    // roof canopy over the stand, carried on columns at the back
+    box('arena-roof',rows*pitch+1.4,.16,27.5,sx*(startX+(rows-1)*pitch/2+.3),topY+3.1,0,fascia);
+    box('arena-roof-edge',.14,.3,27.5,sx*(startX-.4),topY+3.0,0,rails);
+    for(let z=-12.5;z<=12.5;z+=6.25)box('arena-roof-column',.22,topY+3.1,.22,sx*(rear+.1),(topY+3.1)/2,z,fascia);
   }
-  // End concourse and original championship identity, behind (not inside) glass.
-  box('arena-end-concourse',28,.18,3.1,0,.02,-14.1,concrete);
-  box('arena-end-wall',28,2.8,.30,0,1.4,-15.65,fascia);
-  box('arena-end-coping',28,.09,.42,0,2.83,-15.65,rails);
-  for(let x=-12;x<=12;x+=3)box('arena-end-pilaster',.1,2.8,.06,x,1.4,-15.46,rails);
-  const banner=canvasTex(2048,512,(g,w,h)=>{
-    g.fillStyle='#101e32';g.fillRect(0,0,w,h);g.fillStyle='#d8f23a';g.fillRect(0,h-12,w,12);
-    g.textAlign='center';g.textBaseline='middle';g.fillStyle='#eaf2fd';g.font='800 138px Arial, sans-serif';g.fillText('PLAYPADEL',w/2,h*.39);
-    g.fillStyle='#d8f23a';g.font='700 72px Arial, sans-serif';g.fillText('CHAMPIONSHIP COURT',w/2,h*.75);
+  // far-end stand behind the far glass: same tiers, running across the court
+  const endZ=-15.6, endCols=44;
+  box('arena-end-concourse',30,.18,3.1,0,.02,-14.1,concrete);
+  for(let r=0;r<rows;r++){
+    const z=endZ-.4-r*pitch,y=first+r*rise;
+    box('arena-end-tier',27.2,y,stepWidth,0,y/2,z,concrete);
+    box('arena-end-nosings',27.2,.045,.05,0,y+.015,z+(stepWidth/2-.025),trim);
+    for(let c=0;c<endCols;c++){ if(c===14||c===29) continue; const x=-12.9+c*.6;
+      occupied.push({nx:0,nz:1,x,y,z,person:rgen()>.07}); }
+  }
+  const endRear=endZ-.4-(rows-.5)*pitch;
+  box('arena-end-back-wall',27.6,topY+.85,.22,0,(topY+.85)/2,endRear,fascia);
+  box('arena-end-roof',28.4,.16,rows*pitch+1.4,0,topY+3.1,endZ-.1-(rows-1)*pitch/2,fascia);
+  box('arena-end-roof-edge',28.4,.3,.14,0,topY+3.0,endZ+.2,rails);
+  for(let x=-13;x<=13;x+=6.5)box('arena-end-roof-column',.22,topY+3.1,.22,x,(topY+3.1)/2,endRear-.1,fascia);
+  // the stand's front wall carries the tournament banner
+  box('arena-end-wall',28,1.25,.30,0,.62,endZ+.15,fascia);
+  const banner=canvasTex(2048,256,(g,w,h)=>{
+    const gr=g.createLinearGradient(0,0,w,0);gr.addColorStop(0,'#071a2c');gr.addColorStop(.5,'#0d2c48');gr.addColorStop(1,'#071a2c');g.fillStyle=gr;g.fillRect(0,0,w,h);
+    g.fillStyle='#d8f23a';g.fillRect(0,0,w,8);g.fillRect(0,h-8,w,8);
+    g.textAlign='center';g.textBaseline='middle';g.font='800 120px Arial, sans-serif';
+    g.fillStyle='#eaf2fd';g.fillText('PLAY',w*.5-150,h/2+4);g.fillStyle='#d8f23a';g.fillText('PADEL',w*.5+170,h/2+4);
+    g.font='700 64px Arial, sans-serif';g.fillStyle='#7fe3ff';g.fillText('LOWVELD PADEL',w*.16,h/2+4);g.fillText('NOMZ',w*.86,h/2+4);
   });
-  const sign=new THREE.Mesh(new THREE.PlaneGeometry(9.6,2.4),new THREE.MeshBasicMaterial({map:banner,toneMapped:false}));
-  sign.name='arena-championship-brand';sign.position.set(0,1.48,-15.46);scene.add(sign);
-  // Original Lowveld championship pavilion: a finished, grounded venue beyond the end concourse.
-  // All architecture sits behind the retaining wall, never above the playing court or in a gate/runoff.
-  // The glazed illuminated bays are a baked surface (no extra real lights or transparency passes).
-  const pavilionGlass=canvasTex(512,256,(g,w,h)=>{
-    const grad=g.createLinearGradient(0,0,0,h);
-    grad.addColorStop(0,'#172737');grad.addColorStop(.22,'#765040');grad.addColorStop(.68,'#b78349');grad.addColorStop(1,'#252a36');
-    g.fillStyle=grad;g.fillRect(0,0,w,h);
-    // A deep interior, warm ceiling strips, muted furniture silhouettes, reflections and dark mullions.
-    for(let k=0;k<3;k++){
-      const x=k*w/3;
-      g.fillStyle='#1b2029';g.fillRect(x+9,h*.62,w/3-18,h*.38);
-      const q=g.createRadialGradient(x+w/6,h*.16,2,x+w/6,h*.16,h*.58);
-      q.addColorStop(0,'rgba(255,222,157,.8)');q.addColorStop(1,'rgba(255,187,99,0)');
-      g.fillStyle=q;g.fillRect(x,0,w/3,h);
-      g.fillStyle='#d1ab79';g.fillRect(x+25,22,w/3-50,3);
-      g.fillStyle='#354653';g.fillRect(x+22,147,w/3-44,3);
-      g.fillStyle='#141f2c';g.fillRect(x,0,7,h);
-    }
-    g.fillStyle='rgba(170,205,230,.12)';g.beginPath();g.moveTo(0,0);g.lineTo(w*.28,0);g.lineTo(w*.8,h);g.lineTo(w*.58,h);g.closePath();g.fill();
-    g.fillStyle='#14202b';g.fillRect(0,0,w,7);g.fillRect(0,h-7,w,7);g.fillRect(w-7,0,7,h);
-  });
-  const pavilionMat=new THREE.MeshBasicMaterial({map:pavilionGlass,toneMapped:false});
-  // Deep base masonry, upper glazing, separate roof fascia and vertical fins.
-  box('arena-end-pavilion-base',28,2.8,2.8,0,1.4,-17.25,fascia);
-  box('arena-end-pavilion-rear',28,2.5,.22,0,4.05,-18.53,concrete);
-  box('arena-end-pavilion-canopy',28.5,.22,3.15,0,5.4,-17.12,fascia);
-  box('arena-end-pavilion-sill',28.3,.12,.33,0,2.91,-15.98,rails);
-  const warmStrip=new THREE.MeshBasicMaterial({color:srgb(0xf2bb76),toneMapped:false});
-  box('arena-end-pavilion-light',27.6,.035,.08,0,5.25,-15.78,warmStrip);
-  for(let x=-10.5;x<=10.5;x+=3.5){
-    const m=new THREE.Mesh(new THREE.PlaneGeometry(3.35,2.22),pavilionMat);
-    m.name='arena-end-pavilion-bay';m.position.set(x,4.12,-16.02);scene.add(m);
-  }
-  for(let x=-12.25;x<=12.3;x+=3.5)box('arena-end-pavilion-fin',.14,2.43,.25,x,4.12,-15.91,rails);
-  for(const sx of [-1,1]){
-    box('arena-end-pavilion-end',.31,2.5,2.8,sx*14,4.05,-17.25,fascia);
-    // End columns carry the canopy; no unsupported/floating architecture.
-    box('arena-end-pavilion-column',.38,5.28,.41,sx*13.7,2.64,-15.88,fascia);
-  }
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(26,1.1),new THREE.MeshBasicMaterial({map:banner,toneMapped:false}));
+  sign.name='arena-championship-brand';sign.position.set(0,.64,endZ+.31);scene.add(sign);
+  // LED advertising boards on the front of both side stands, facing the court
+  const ledTex=canvasTex(2048,128,(g,w,h)=>{ g.fillStyle='#041322';g.fillRect(0,0,w,h);
+    const words=[['PLAYPADEL','#d8f23a'],['LOWVELD PADEL','#7fe3ff'],['NOMZ','#ffffff'],['ORAVOND','#ffb35c']];
+    g.textBaseline='middle';g.font='800 72px Arial, sans-serif';let x=40;
+    for(let k=0;k<8;k++){const [t,c]=words[k%4];g.fillStyle=c;g.fillText(t,x,h/2+3);x+=g.measureText(t).width+110;}
+    g.fillStyle='rgba(0,0,0,.25)';for(let y=0;y<h;y+=4)g.fillRect(0,y,w,1); });
+  const ledMat=new THREE.MeshBasicMaterial({map:ledTex,toneMapped:false});
+  for(const sx of [-1,1]){const m=new THREE.Mesh(new THREE.PlaneGeometry(25.6,.62),ledMat);m.name='arena-led-board';
+    m.position.set(sx*(RUNOFF_X+.09),.36,0);m.rotation.y=-sx*Math.PI/2;scene.add(m);}
+  // floodlight rigs under the roof edges: bright heads with a soft glow (sprites only, no extra real lights)
+  const headMat=new THREE.MeshBasicMaterial({color:0xfff6dc,toneMapped:false});
+  const glowMat=new THREE.SpriteMaterial({map:glowTex,color:0xfff2d0,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.85});
+  const lamp=(x,y,z)=>{box('arena-flood-head',.5,.18,.32,x,y,z,headMat);const s=new THREE.Sprite(glowMat);s.position.set(x,y-.05,z);s.scale.set(2.4,2.4,1);s.name='arena-flood-glow';scene.add(s);};
+  for(const sx of [-1,1]) for(let z=-10;z<=10;z+=5) lamp(sx*(startX-.2),topY+2.82,z);
+  for(let x=-10;x<=10;x+=5) lamp(x,topY+2.82,endZ+.05);
   // Molded seat backs and cushions use two instanced draws, no physics/animation.
   const cushions=new THREE.InstancedMesh(new THREE.BoxGeometry(.44,.075,.47),seatMat,occupied.length);
   const backs=new THREE.InstancedMesh(new THREE.BoxGeometry(.105,.43,.47),seatMat,occupied.length);
   const colors=[0x263b56,0x2f4e72,0x172e49,0x455a70];
   occupied.forEach((q,i)=>{
     const color=srgb(colors[(i+Math.floor(i/12))%colors.length]);
-    dummy.position.set(q.x,q.y+.32,q.z);dummy.rotation.set(0,0,0);dummy.updateMatrix();cushions.setMatrixAt(i,dummy.matrix);cushions.setColorAt(i,color);
-    dummy.position.set(q.x+q.sx*.23,q.y+.52,q.z);dummy.rotation.set(0,0,-q.sx*.12);dummy.updateMatrix();backs.setMatrixAt(i,dummy.matrix);backs.setColorAt(i,color);
+    const ry=q.nz?Math.PI/2:0;
+    dummy.position.set(q.x,q.y+.32,q.z);dummy.rotation.set(0,ry,0);dummy.updateMatrix();cushions.setMatrixAt(i,dummy.matrix);cushions.setColorAt(i,color);
+    dummy.position.set(q.x-q.nx*.23,q.y+.52,q.z-q.nz*.23);dummy.rotation.set(q.nz*-.12,ry,q.nx*.12);dummy.updateMatrix();backs.setMatrixAt(i,dummy.matrix);backs.setColorAt(i,color);
   });
   cushions.name='arena-seat-cushions';backs.name='arena-seat-backs';scene.add(cushions,backs);
   const people=occupied.filter(q=>q.person),n=people.length;
   // Fans are flat painted figures (one textured quad each, turned to face the camera) instead of 3D capsules:
   // 1,000 triangles in one draw call instead of 175,000 in two, and they read as people, not bottles.
-  const CW = 64, CH = 96, COLS = 16, shirtsHex = ['#9c7658', '#a44955', '#4c8584', '#b6a27e', '#6e8eac', '#b5c0ce', '#395579', '#716780', '#518a75', '#2e415a'];
+  const CW = 64, CH = 96, COLS = 16, shirtsHex = ['#c9a04f', '#b8475a', '#3e9a92', '#d9d6cc', '#5a80b8', '#c8693a', '#33507f', '#7d6496', '#4a8f68', '#2b3442'];
   const skins = LOOK.skin, hairs = ['#1b1410', '#3b2414', '#6b4423', '#c9a46a', '#2a2a2a', '#8a8f99'];
   const nCells = shirtsHex.length * skins.length * 2, ROWS = Math.ceil(nCells / COLS);
   const atlas = canvasTex(CW * COLS, CH * ROWS, (g) => { g.clearRect(0, 0, CW * COLS, CH * ROWS); let cell = 0;
@@ -147,8 +142,8 @@ if (VENUE === 'arena') {
   const fans = new THREE.InstancedMesh(geo, fm, n); fans.frustumCulled = false; fans.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const half = shirtsHex.length * skins.length; let i = 0;
   for(const q of people){
-    const x=q.x-q.sx*.06,y=q.y+.30,z=q.z,base=((rgen()*shirtsHex.length)|0)*skins.length+((rgen()*skins.length)|0);
-    CROWD.seeds.push({x,y,z,ph:rgen()*6.3,sp:2+rgen()*2.5,fan:rgen()<.25,base,up:0,tint:.70+.23*rgen()});
+    const x=q.x+q.nx*.06,y=q.y+.30,z=q.z+q.nz*.06,base=((rgen()*shirtsHex.length)|0)*skins.length+((rgen()*skins.length)|0);
+    CROWD.seeds.push({x,y,z,ph:rgen()*6.3,sp:2+rgen()*2.5,fan:rgen()<.25,base,up:0,tint:.78+.2*rgen()});
     cellAttr.setX(i,base);fans.setColorAt(i,new THREE.Color().setScalar(CROWD.seeds[i].tint));
     dummy.position.set(x,y,z);dummy.rotation.set(0,Math.atan2(-x,16-z),0);dummy.updateMatrix();fans.setMatrixAt(i,dummy.matrix);i++;
   }
@@ -224,7 +219,7 @@ const SB = (() => { const c = document.createElement('canvas'); c.width = 512; c
   const frame = new THREE.Mesh(new THREE.BoxGeometry(5.05, 1.75, .14), new THREE.MeshStandardMaterial({ color: 0x0c111b, roughness: .6, metalness: .5 }));
   frame.position.set(0, 5.4, -(COURT_Z + 2.48)); scene.add(frame);
   for (const sx of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(.12, 4.6, .12), frame.material); post.position.set(sx * 2.2, 2.3, -(COURT_Z + 2.5)); scene.add(post); }
-  if (VENUE === 'rooftop') { m.visible = false; frame.visible = false; scene.children.slice(-2).forEach(o => { if (o.geometry && o.geometry.type === 'BoxGeometry' && o.material === frame.material) o.visible = false; }); }   // the HUD scoreboard is enough on the rooftop
+  if (VENUE === 'rooftop' || VENUE === 'arena') { m.visible = false; frame.visible = false; scene.children.slice(-2).forEach(o => { if (o.geometry && o.geometry.type === 'BoxGeometry' && o.material === frame.material) o.visible = false; }); }   // the HUD scoreboard is enough on the rooftop
   return { c, tex }; })();
 function scoreboardDraw(a, b, gP, gC, srvTeam, tie) {
   const g = SB.c.getContext('2d'), w = 512, h = 160; g.fillStyle = '#05080e'; g.fillRect(0, 0, w, h);

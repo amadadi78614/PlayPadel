@@ -38,7 +38,7 @@ const ES = {
   'to move with footwork help · without help, drag on the left to run ·': 'para moverte con ayuda · sin ayuda, arrastra a la izquierda para correr ·',
   'HIGH BALL:': 'BOLA ALTA:', 'straight = bandeja · hard = smash · angled = víbora': 'recto = bandeja · fuerte = remate · cruzado = víbora',
   'LEFT THUMB': 'PULGAR IZQUIERDO', 'run + aim ·': 'corre + apunta ·', 'HOLD': 'MANTÉN', 'a shot = power ·': 'un golpe = potencia ·', 'RELEASE': 'SUELTA', 'on the ring': 'en el anillo',
-  'LOWVELD ROOFTOP': 'AZOTEA LOWVELD', 'TEST BUILD · scores stay on this device': 'VERSIÓN DE PRUEBA · los resultados quedan en este dispositivo',
+  'LOWVELD ROOFTOP': 'AZOTEA LOWVELD', 'LOWVELD STADIUM': 'ESTADIO LOWVELD', 'TEST BUILD · scores stay on this device': 'VERSIÓN DE PRUEBA · los resultados quedan en este dispositivo',
   // prompts
   'Swipe up to serve · left thumb moves you': 'Desliza arriba para sacar · el pulgar izquierdo te mueve', 'Swipe up to serve': 'Desliza arriba para sacar',
   'Tap the highlighted box to serve · drag anywhere to move': 'Toca el cuadro marcado para sacar · arrastra para moverte',
@@ -101,6 +101,7 @@ const ES = {
   'Sent. Thank you, the developer will look at it.': 'Enviado. Gracias, el desarrollador lo revisará.', 'Saved on this phone': 'Guardado en este móvil', 'Saved to the cloud · ranked online': 'Guardado en la nube · en la clasificación online',
   'Saved on this phone · cloud sync pending': 'Guardado en este móvil · pendiente de sincronizar', 'Done. Your career is back.': 'Hecho. Has recuperado tu carrera.', 'That code was not found. Check it and try again.': 'No se encontró ese código. Revísalo e inténtalo de nuevo.',
   'Install: tap Share, then "Add to Home Screen".': 'Instalar: toca Compartir y luego "Añadir a pantalla de inicio".', '← Back to match': '← Volver al partido',
+  'Venue': 'Escenario', 'Stadium': 'Estadio', 'Rooftop': 'Azotea',
   // settings help (the bold labels are separate pieces)
   'Simple': 'Simple', 'Serve:': 'Saque:', 'Console:': 'Consola:', 'Timing:': 'Ritmo:', 'Touch:': 'Táctil:', 'Keyboard:': 'Teclado:',
   '(default): with Footwork Help Me, tap or swipe anywhere to hit. With You Run, drag on the left to move. Swipe towards your target for a drive, flick hard for pace, swipe down for a lob, or use a short soft swipe for a drop shot. On a high ball, a straight swipe plays a bandeja, a hard flick smashes, and an angled swipe plays a víbora.': '(por defecto): con Desplazamiento Ayúdame, toca o desliza donde sea para golpear. Con Corres tú, arrastra a la izquierda para moverte. Desliza hacia tu objetivo para un drive, golpe seco para más potencia, desliza abajo para un globo, o corto y suave para una dejada. En bola alta, deslizar recto es bandeja, golpe fuerte es remate y cruzado es víbora.',
@@ -202,3 +203,5 @@ if (LANG === 'es') {
 // Language switch in Settings (reloads so every screen starts in the chosen language)
 try { const box = document.getElementById('optLang'); if (box) { box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === LANG)));
   box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v === LANG) return; try { localStorage.setItem('padel3d.lang', b.dataset.v); } catch (er) {} location.reload(); }); } } catch (e) {}
+try { const vb = document.getElementById('optVenue'); if (vb) { vb.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === VENUE)));
+  vb.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v === VENUE) return; try { localStorage.setItem('padel3d.venue', b.dataset.v); } catch (x) {} location.reload(); }); } } catch (e) {}

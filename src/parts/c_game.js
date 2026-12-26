@@ -284,7 +284,7 @@ function shot(who, aim) {
   else launchTo(tx, tz, T, netErr);
   ball.spin = spin; ball.spinUsed = false;
   if (team === 'C' && tx != null) { const toYou = tx * players.Player.sideSign > 0; S.rally.toYou = (S.rally.toYou || 0) + (toYou ? 1 : 0); S.rally.toMate = (S.rally.toMate || 0) + (toYou ? 0 : 1); }
-  S.lastKind = tagKind; if (p.human) markPlayed(tagKind); shotTag(incomingBounces === 0 && !incomingServe && (tagKind === 'drive' || tagKind === 'power') ? (tagKind === 'power' ? 'pvolley' : 'volley') : tagKind, team, p.human ? Q : null);   // you always see what you played
+  S.lastKind = tagKind; showShotSpeed(); if (p.human) markPlayed(tagKind); shotTag(incomingBounces === 0 && !incomingServe && (tagKind === 'drive' || tagKind === 'power') ? (tagKind === 'power' ? 'pvolley' : 'volley') : tagKind, team, p.human ? Q : null);   // you always see what you played
   if (kind === 'smash' && !isSuper) { S.shake = p.human ? .3 : .15; }
   { const sp = Math.hypot(ball.vx, ball.vy, ball.vz), soft = /drop|chiquita|lob/.test(kind);   /* the strike sounds like the shot: pace sets the weight, touch shots stay soft */
     sfx(kind === 'smash' || kind === 'kick' || (kind === 'power' && sp > 17) ? 'smash' : soft ? 'soft' : 'hit', clamp((soft ? .55 : .7) + (sp - 11) / 16, .45, 1.2) * (p.human ? 1.1 : .9)); }
@@ -1070,7 +1070,7 @@ function doServe() {
   const Tmin = serveTmin(tx, tz), Tplan = Tmin * (1 + (1 - pace) * .55);
   const T = Tplan * (1 + gn() * err * 1.5), tzE = tz + gn() * err * 12, txE = tx + gn() * err * 8;
   ball.vx = (txE - ball.x) / T; ball.vz = (tzE - ball.z) / T; ball.vy = (R - ball.y + .5 * G * T * T) / T;
-  ball.spin = null; ball.spinUsed = true; reticle.visible = false; boxHL.visible=false; S.aimShow=0; S.lastKind = 'serve';
+  ball.spin = null; ball.spinUsed = true; reticle.visible = false; boxHL.visible=false; S.aimShow=0; S.lastKind = 'serve'; showShotSpeed();
   // Presentation snapshot only. The serve physics above is unchanged.
   srv.visualServe = { x: ball.x, y: ball.y, z: ball.z, px: srv.x, pz: srv.z, yaw: team === 'P' ? Math.PI : 0, simT: S.simT };
   if (!(srv.swing > .04)) srv.swing = .32; srv.swingType = 'serve'; sfx('hit'); if (srv.human) buzz(22);
@@ -1120,10 +1120,16 @@ function warmShaders() { try { singlePassTransparents(); const hidden = []; scen
   // one hidden draw into a tiny offscreen target also builds the shadow-pass shaders (compile() does not)
   const rt = warmShaders.rt || (warmShaders.rt = new THREE.WebGLRenderTarget(16, 16)); renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
   hidden.forEach(o => o.visible = false); } catch (e) { renderer.setRenderTarget(null); } }
+// TV scoreboard line: venue or tournament, plus the speed of the last shot (owner 27 Dec, after Padel Legends)
+let VENUE_LINE = 'LOWVELD ROOFTOP';
+function setVenueLine(ctx) { const champ = ctx && ctx.mode !== 'quick' && ctx.mode !== 'challenge' && ctx.label ? String(ctx.label).split(' · ')[0] : '';
+  VENUE_LINE = (champ || (VENUE === 'arena' ? 'Lowveld Stadium' : 'Lowveld Rooftop')).toUpperCase(); const el = $('venueName'); if (el) el.textContent = VENUE_LINE; }
+function showShotSpeed() { const el = $('venueName'); if (!el || !inMatch()) return; const kmh = Math.round(Math.hypot(ball.vx, ball.vy, ball.vz) * 3.6);
+  el.innerHTML = ''; el.append(document.createTextNode(VENUE_LINE + ' '), Object.assign(document.createElement('b'), { className: 'kmh', textContent: kmh + ' km/h' })); }
 function startMatch(ctx) {
   if(!ensureMatchRig(()=>startMatch(ctx)))return;
   $('legend').classList.remove('gone');
-  S.ctx = ctx; S.games = ctx.games; S.mode = 'match'; drillReset();
+  S.ctx = ctx; S.games = ctx.games; S.mode = 'match'; drillReset(); setVenueLine(ctx);
   if (typeof logPlay === 'function') logPlay(ctx.mode, ctx.src || '');
   S.seed = (ctx.seed != null ? ctx.seed : (Math.random() * 4294967296)) >>> 0; RNG.seed(S.seed);   // replayable: same seed + same inputs = same match
   S.lvl = { time: .88, ring: settings.ring === '1', auto: settings.auto === '1' || pro() };
@@ -1496,8 +1502,9 @@ function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0)
 const LCAM = { a: { l: { y: 6.0, z: 23.0, fz: 0, lz: 0, fx: 0, bx: 0, fov: 25 }, lw: { y: 6.2, z: 23.0, fz: 0, lz: 0.2, fx: 0, bx: 0, fov: 24 } },
   b: { l: { y: 8.6, z: 18.4, fz: .08, lz: 2.8, fx: .22, bx: .10, fov: 37 }, lw: { y: 8.4, z: 18.8, fz: .08, lz: 3.0, fx: .22, bx: .10, fov: 34 } },
   c: { l: { y: 5.6, z: 15.6, fz: .2, lz: .4, fx: .45, bx: .12, fov: 50 }, lw: { y: 5.4, z: 15.8, fz: .2, lz: .6, fx: .45, bx: .12, fov: 46 } },
+  e: { l: { y: 6.8, z: 17.4, fz: .12, lz: 1.9, fx: .34, bx: .12, fov: 44 }, lw: { y: 6.6, z: 17.6, fz: .12, lz: 2.1, fx: .34, bx: .12, fov: 41 } },   // e: stadium broadcast (owner 27 Dec, after Padel Legends): lower, the stands and far crowd in view
   d: { l: { y: 11.5, z: 21.5, fz: .08, lz: 1.6, fx: .30, bx: .10, fov: 33 }, lw: { y: 11.0, z: 22.0, fz: .08, lz: 1.8, fx: .30, bx: .10, fov: 30 } } };   // d: the upright view's look, sideways (high behind, whole court, players a good size)
-const LCAM_PICK = LCAM[(typeof location !== 'undefined' && (new URLSearchParams(location.search).get('lcam') || '')).toLowerCase()] || LCAM.b;   // owner picked B on 26 Dec (closer broadcast, court lifted clear of the shot buttons); ?lcam=a for the old view
+const LCAM_PICK = LCAM[(typeof location !== 'undefined' && (new URLSearchParams(location.search).get('lcam') || '')).toLowerCase()] || (typeof VENUE !== 'undefined' && VENUE === 'arena' ? LCAM.e : LCAM.b);   // owner picked B on 26 Dec (closer broadcast, court lifted clear of the shot buttons); ?lcam=a for the old view
 const CAMC = { l: LCAM_PICK.l, lw: LCAM_PICK.lw, p: { y: 11.2, z: 16.4, fz: .08, lz: .6, fx: .06, bx: .03, fov: 62 } };
 // Upright phones (owner, S22 21 Dec: "the court is cut off on both sides"): the whole court must fit, both near corners
 // and your partner, with your player following as before. Solved for the biggest players that still fit the 10 m width,

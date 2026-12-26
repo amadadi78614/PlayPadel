@@ -204,7 +204,8 @@ scene.background = new THREE.Color(0x0d1b3d);
 // Surround colours are authored in sRGB and converted: r149 takes hex colours as linear, which turned the
 // dark arena floor, runoff and stands into a pale slate grey that washed out the whole picture.
 // Venue: the open Lowveld rooftop (default) or the old stadium with crowd stands (?venue=arena).
-const VENUE = (() => { try { return new URLSearchParams(location.search).get('venue') === 'arena' ? 'arena' : 'rooftop'; } catch (e) { return 'rooftop'; } })();
+const VENUE = (() => { try { const q = new URLSearchParams(location.search).get('venue'); if (q === 'arena' || q === 'rooftop') return q;
+  const v = localStorage.getItem('padel3d.venue'); return v === 'rooftop' ? 'rooftop' : 'arena'; } catch (e) { return 'arena'; } })();   // owner 27 Dec: stadium (crowd all round) by default; Settings > Venue keeps the rooftop
 const srgb = hex => new THREE.Color(hex).convertSRGBToLinear();
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: srgb(0x070b12), roughness: 1 }));
 ground.visible = VENUE === 'arena'; // complete arena ground; rooftop retains the painted horizon

@@ -32,7 +32,7 @@ const { chromium } = require('playwright'); const fs = require('fs');
     R.quick.push(r);
     await p.evaluate(() => { const b = document.getElementById('btnResHome'); if (b && !document.getElementById('result').hidden) b.click(); }); }
   // 2) Play now from the home screen
-  R.playnow = await p.evaluate(() => { const P = __padel; P.settings.diff = 'intermediate'; document.getElementById('goPlayNow').click(); P.setAuto(true); const r = __drive(); r.src = P.S.ctx && P.S.ctx.src; r.label = P.S.ctx && P.S.ctx.label; return r; });
+  R.playnow = await p.evaluate(() => { const P = __padel; P.settings.diff = 'intermediate'; document.getElementById('goPlayNow').click(); document.querySelector('#levelList .levelBtn[data-v="' + (__padel.settings.diff || 'intermediate') + '"]').click(); P.setAuto(true); const r = __drive(); r.src = P.S.ctx && P.S.ctx.src; r.label = P.S.ctx && P.S.ctx.label; return r; });
   R.playnow.ok = R.playnow.settled && R.playnow.src === 'playnow';
   await p.evaluate(() => document.getElementById('btnResHome').click());
   // 3) championship: every tournament, every round (tournaments unlocked for the test)

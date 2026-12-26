@@ -69,6 +69,8 @@ function finishMatch(forfeit) {
     } else if (res) extra = 'Through to the ' + ROUND_NAMES[t.size][career.tour.round].toLowerCase() + '.';
   }
   if (won) career.record.w++; else career.record.l++;
+  if (ctx.mode === 'quick') { const k = settings.diff in DIFF ? settings.diff : 'intermediate'; career.recordBy = career.recordBy || {}; const r = career.recordBy[k] = career.recordBy[k] || { w: 0, l: 0 }; if (won) r.w++; else r.l++;
+    extra = (extra ? extra + ' ' : '') + 'Your record at ' + DIFF[k].label + ': ' + r.w + ' won, ' + r.l + ' lost.'; }
   career.coins += coins; const ups = gainXp(xp);
   saveCareer();
   $('resEyebrow').textContent = eyebrow; $('resTitle').innerHTML = won ? headline.replace(/(won|Champions!)/, '<em>$1</em>') : headline;
@@ -107,7 +109,7 @@ function renderHome() {
   $('leadHint').textContent = `${careerPoints(career)} ranking points · ${career.week.key === weekKey() ? career.week.xp : 0} XP this week`;
   renderSaveState();
 }
-function goHome() { showScreen('home'); renderHome(); rebuildMenuScene(); const pn = $('playNowSub'); if (pn) pn.textContent = 'Quick match · ' + diffCfg().label; }
+function goHome() { showScreen('home'); renderHome(); rebuildMenuScene(); const pn = $('playNowSub'); if (pn) pn.textContent = career.record.w + career.record.l ? 'Choose your level · ' + career.record.w + ' won, ' + career.record.l + ' lost' : 'Choose your level and play'; }
 function tierState(t) {
   const lv = career.level >= t.minLevel, prev = !t.needs || career.titles[t.needs];
   return { open: lv || (t.needs && career.titles[t.needs]) || !t.needs, why: !t.needs ? '' : `Reach level ${t.minLevel} or win the ${TIER[t.needs].name}` , lv, prev };
@@ -280,14 +282,30 @@ for (const seg of document.querySelectorAll('.seg[data-key]')) {
   const sync = () => seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(String(settings[key]) === b.dataset.v)));
   seg._sync = sync;
   seg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.getAttribute('aria-disabled') === 'true') return;
-    settings[key] = key === 'games' ? +b.dataset.v : b.dataset.v; if (key !== 'start') store.set(key === 'controls' ? 'controls_v3' : key === 'cam' ? 'cam_v2' : key, b.dataset.v); document.querySelectorAll('.seg[data-key="' + key + '"]').forEach(s2 => s2._sync ? s2._sync() : 0); if (key === 'diff' && $('playNowSub')) $('playNowSub').textContent = 'Quick match · ' + diffCfg().label; if (key === 'side') applySides(); if (key === 'players') { loadRealPlayers(realArrived); rebuildMenuScene(); } if (key === 'quality') applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality); if (key === 'voice' && settings.voice === '1') speak('Fifteen love'); renderSettingsHint(); if (key === 'controls') applyControlsClass(); if (key === 'roster') applyRoster(); if (key === 'court') setCourtColour(settings.court); });
+    settings[key] = key === 'games' ? +b.dataset.v : b.dataset.v; if (key !== 'start') store.set(key === 'controls' ? 'controls_v3' : key === 'cam' ? 'cam_v2' : key, b.dataset.v); document.querySelectorAll('.seg[data-key="' + key + '"]').forEach(s2 => s2._sync ? s2._sync() : 0); if (key === 'side') applySides(); if (key === 'players') { loadRealPlayers(realArrived); rebuildMenuScene(); } if (key === 'quality') applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality); if (key === 'voice' && settings.voice === '1') speak('Fifteen love'); renderSettingsHint(); if (key === 'controls') applyControlsClass(); if (key === 'roster') applyRoster(); if (key === 'court') setCourtColour(settings.court); });
   sync();
 }
 document.querySelectorAll('[data-go="home"]').forEach(b => b.addEventListener('click', goHome));
 $('goChamps').addEventListener('click', () => { audio(); showChamps(); });
 $('goQuick').addEventListener('click', () => { audio(); showQuick(); });
 // Play now: one tap from the home screen into a short quick match (3 games) with your partner, no setup screens.
-$('goPlayNow').addEventListener('click', () => { audio(); settings.start = Math.random() < .5 ? 'serve' : 'receive'; startMatch({ mode: 'quick', partner: career.partner, games: diffCfg().games, opp: makeOpp(diffBand()), label: 'Quick match · ' + diffCfg().label, src: 'playnow' }); });
+// Play now: pick a level first (Beginner suggested for new players), each level shows your won/lost record there
+const LEVEL_BLURB = { beginner: 'New to the game', intermediate: 'Club player', professional: 'Strong opponents', worldclass: 'The very best' };
+const recAt = k => (career.recordBy && career.recordBy[k]) || { w: 0, l: 0 };
+function openLevelPick() {
+  const fresh = !(career.record.w + career.record.l), cur = fresh && !store.get('diffPicked', '') ? 'beginner' : settings.diff;
+  $('levelList').innerHTML = Object.entries(DIFF).map(([k, d]) => { const r = recAt(k);
+    return `<button class="levelBtn${k === cur ? ' sel' : ''}" data-v="${k}"><span><b>${d.label}${fresh && k === 'beginner' ? '<span class="tag">Start here</span>' : ''}</b><small>${LEVEL_BLURB[k] || ''}</small></span><span class="rec">${r.w + r.l ? r.w + ' won · ' + r.l + ' lost' : 'Not played yet'}</span></button>`; }).join('');
+  $('levelPick').hidden = false;
+}
+function playNowAt(k) {
+  settings.diff = k; store.set('diff', k); store.set('diffPicked', '1'); document.querySelectorAll('.seg[data-key="diff"]').forEach(sg => sg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === k))));
+  $('levelPick').hidden = true; settings.start = Math.random() < .5 ? 'serve' : 'receive';
+  startMatch({ mode: 'quick', partner: career.partner, games: diffCfg().games, opp: makeOpp(diffBand()), label: 'Quick match · ' + diffCfg().label, src: 'playnow' });
+}
+$('goPlayNow').addEventListener('click', () => { audio(); openLevelPick(); });
+$('levelList').addEventListener('click', e => { const b = e.target.closest('.levelBtn'); if (b) playNowAt(b.dataset.v); });
+$('levelPickClose').addEventListener('click', () => { $('levelPick').hidden = true; });
 $('goPlayer').addEventListener('click', () => { audio(); showPlayer(); });
 $('goPartners').addEventListener('click', () => { audio(); partnersReturn = 'home'; showPartners(); });
 $('goTraining').addEventListener('click', () => { audio(); showTraining(); });

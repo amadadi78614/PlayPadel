@@ -91,10 +91,10 @@ const ATTRS = [
 function newCareer() {
   return { v: 1, name: 'You', num: 8, look: { skin: '#c68642', hair: 'short', hairColor: '#1b1b1b', shirt: '#ff8a3d', shorts: '#1b2333', racket: '#ff8a3d' },
     level: 1, xp: 0, sp: 2, attrs: { power: 3, control: 3, speed: 3, reach: 3, serve: 3, smash: 3 }, coins: 100,
-    owned: ['sipho', 'carla'], partner: 'sipho', country: '', titles: {}, record: { w: 0, l: 0 }, tour: null, drills: {}, challenges: {}, week: { key: '', xp: 0 }, updatedAt: 0 };
+    owned: ['sipho', 'carla'], partner: 'sipho', country: '', titles: {}, record: { w: 0, l: 0 }, recordBy: {}, tour: null, drills: {}, challenges: {}, week: { key: '', xp: 0 }, updatedAt: 0 };
 }
 function migrate(c) { const base = newCareer(); if (!c || typeof c !== 'object') return base;
-  const out = { ...base, ...c, look: { ...base.look, ...(c.look || {}) }, attrs: { ...base.attrs, ...(c.attrs || {}) }, record: { ...base.record, ...(c.record || {}) }, titles: { ...(c.titles || {}) }, drills: { ...(c.drills || {}) }, challenges: { ...(c.challenges || {}) }, week: { ...base.week, ...(c.week || {}) } };
+  const out = { ...base, ...c, look: { ...base.look, ...(c.look || {}) }, attrs: { ...base.attrs, ...(c.attrs || {}) }, record: { ...base.record, ...(c.record || {}) }, recordBy: { ...(c.recordBy || {}) }, titles: { ...(c.titles || {}) }, drills: { ...(c.drills || {}) }, challenges: { ...(c.challenges || {}) }, week: { ...base.week, ...(c.week || {}) } };
   if (!Array.isArray(out.owned) || !out.owned.length) out.owned = base.owned; if (!PART[out.partner]) out.partner = out.owned[0]; return out; }
 let career = (() => { try { return migrate(JSON.parse(store.get('career', 'null'))); } catch (e) { return newCareer(); } })();
 const xpNeed = l => 120 + 70 * (l - 1);

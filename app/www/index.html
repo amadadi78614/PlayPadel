@@ -469,6 +469,13 @@ body.srv-me #proPad { opacity:.8; }
 .rateAskCard textarea { width: 100%; box-sizing: border-box; border-radius: 12px; padding: 10px; font: inherit; background: #0b1528; color: inherit; border: 1px solid #ffffff2e; resize: none; }
 #rateAskMore { display: grid; gap: 10px; } #rateAskMore[hidden] { display: none; }
 @keyframes rateIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* Play now level picker */
+.levelList { display: grid; gap: 8px; }
+.levelBtn { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid #ffffff26; background: #ffffff0d; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.levelBtn b { font-size: 17px; display: block; } .levelBtn small { opacity: .7; font-size: 12px; }
+.levelBtn .rec { font-size: 13px; opacity: .85; white-space: nowrap; text-align: right; }
+.levelBtn.sel { border-color: #c8f04a; background: #c8f04a1f; }
+.levelBtn .tag { display: inline-block; margin-left: 6px; font-size: 11px; padding: 1px 7px; border-radius: 99px; background: #c8f04a; color: #0b1528; font-weight: 700; vertical-align: 2px; }
 </style>
 
 <div id="stage" aria-label="Padel court"></div>
@@ -535,7 +542,7 @@ body.srv-me #proPad { opacity:.8; }
       </div>
       <div style="display:grid;gap:4px;justify-items:end"><span class="coins" id="homeCoins">0</span><span class="save" id="saveState">Saved on this device</span></div>
     </div>
-    <button class="playnow" id="goPlayNow"><b>▶ Play now</b><span id="playNowSub">Quick match · Intermediate</span></button>
+    <button class="playnow" id="goPlayNow"><b>▶ Play now</b><span id="playNowSub">Choose your level and play</span></button>
     <div class="tiles">
       <button class="tile primary" id="goChamps"><b>Championships</b><span id="champHint">Win titles from the Lowveld Club Open to the World Finals.</span></button>
       <button class="tile" id="goQuick"><b>Quick match</b><span>Pick a partner and a level, play one set.</span></button>
@@ -562,6 +569,14 @@ body.srv-me #proPad { opacity:.8; }
 </div>
 
 <!-- CHAMPIONSHIPS -->
+<div id="levelPick" class="rateAsk" hidden role="dialog" aria-labelledby="levelPickTitle">
+  <div class="card rateAskCard levelCard">
+    <h2 id="levelPickTitle">Choose your level</h2>
+    <p class="sub" id="levelPickSub">You can change it any time.</p>
+    <div class="levelList" id="levelList"></div>
+    <button class="btn ghost small" id="levelPickClose">Back</button>
+  </div>
+</div>
 <div id="rateAsk" class="rateAsk" hidden role="dialog" aria-labelledby="rateAskTitle">
   <div class="card rateAskCard">
     <h2 id="rateAskTitle">Enjoying PlayPadel?</h2>
@@ -871,10 +886,10 @@ const ATTRS = [
 function newCareer() {
   return { v: 1, name: 'You', num: 8, look: { skin: '#c68642', hair: 'short', hairColor: '#1b1b1b', shirt: '#ff8a3d', shorts: '#1b2333', racket: '#ff8a3d' },
     level: 1, xp: 0, sp: 2, attrs: { power: 3, control: 3, speed: 3, reach: 3, serve: 3, smash: 3 }, coins: 100,
-    owned: ['sipho', 'carla'], partner: 'sipho', country: '', titles: {}, record: { w: 0, l: 0 }, tour: null, drills: {}, challenges: {}, week: { key: '', xp: 0 }, updatedAt: 0 };
+    owned: ['sipho', 'carla'], partner: 'sipho', country: '', titles: {}, record: { w: 0, l: 0 }, recordBy: {}, tour: null, drills: {}, challenges: {}, week: { key: '', xp: 0 }, updatedAt: 0 };
 }
 function migrate(c) { const base = newCareer(); if (!c || typeof c !== 'object') return base;
-  const out = { ...base, ...c, look: { ...base.look, ...(c.look || {}) }, attrs: { ...base.attrs, ...(c.attrs || {}) }, record: { ...base.record, ...(c.record || {}) }, titles: { ...(c.titles || {}) }, drills: { ...(c.drills || {}) }, challenges: { ...(c.challenges || {}) }, week: { ...base.week, ...(c.week || {}) } };
+  const out = { ...base, ...c, look: { ...base.look, ...(c.look || {}) }, attrs: { ...base.attrs, ...(c.attrs || {}) }, record: { ...base.record, ...(c.record || {}) }, recordBy: { ...(c.recordBy || {}) }, titles: { ...(c.titles || {}) }, drills: { ...(c.drills || {}) }, challenges: { ...(c.challenges || {}) }, week: { ...base.week, ...(c.week || {}) } };
   if (!Array.isArray(out.owned) || !out.owned.length) out.owned = base.owned; if (!PART[out.partner]) out.partner = out.owned[0]; return out; }
 let career = (() => { try { return migrate(JSON.parse(store.get('career', 'null'))); } catch (e) { return newCareer(); } })();
 const xpNeed = l => 120 + 70 * (l - 1);
@@ -5265,7 +5280,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '6a5901f', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '3c6b517', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -5530,6 +5545,8 @@ function finishMatch(forfeit) {
     } else if (res) extra = 'Through to the ' + ROUND_NAMES[t.size][career.tour.round].toLowerCase() + '.';
   }
   if (won) career.record.w++; else career.record.l++;
+  if (ctx.mode === 'quick') { const k = settings.diff in DIFF ? settings.diff : 'intermediate'; career.recordBy = career.recordBy || {}; const r = career.recordBy[k] = career.recordBy[k] || { w: 0, l: 0 }; if (won) r.w++; else r.l++;
+    extra = (extra ? extra + ' ' : '') + 'Your record at ' + DIFF[k].label + ': ' + r.w + ' won, ' + r.l + ' lost.'; }
   career.coins += coins; const ups = gainXp(xp);
   saveCareer();
   $('resEyebrow').textContent = eyebrow; $('resTitle').innerHTML = won ? headline.replace(/(won|Champions!)/, '<em>$1</em>') : headline;
@@ -5568,7 +5585,7 @@ function renderHome() {
   $('leadHint').textContent = `${careerPoints(career)} ranking points · ${career.week.key === weekKey() ? career.week.xp : 0} XP this week`;
   renderSaveState();
 }
-function goHome() { showScreen('home'); renderHome(); rebuildMenuScene(); const pn = $('playNowSub'); if (pn) pn.textContent = 'Quick match · ' + diffCfg().label; }
+function goHome() { showScreen('home'); renderHome(); rebuildMenuScene(); const pn = $('playNowSub'); if (pn) pn.textContent = career.record.w + career.record.l ? 'Choose your level · ' + career.record.w + ' won, ' + career.record.l + ' lost' : 'Choose your level and play'; }
 function tierState(t) {
   const lv = career.level >= t.minLevel, prev = !t.needs || career.titles[t.needs];
   return { open: lv || (t.needs && career.titles[t.needs]) || !t.needs, why: !t.needs ? '' : `Reach level ${t.minLevel} or win the ${TIER[t.needs].name}` , lv, prev };
@@ -5741,14 +5758,30 @@ for (const seg of document.querySelectorAll('.seg[data-key]')) {
   const sync = () => seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(String(settings[key]) === b.dataset.v)));
   seg._sync = sync;
   seg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.getAttribute('aria-disabled') === 'true') return;
-    settings[key] = key === 'games' ? +b.dataset.v : b.dataset.v; if (key !== 'start') store.set(key === 'controls' ? 'controls_v3' : key === 'cam' ? 'cam_v2' : key, b.dataset.v); document.querySelectorAll('.seg[data-key="' + key + '"]').forEach(s2 => s2._sync ? s2._sync() : 0); if (key === 'diff' && $('playNowSub')) $('playNowSub').textContent = 'Quick match · ' + diffCfg().label; if (key === 'side') applySides(); if (key === 'players') { loadRealPlayers(realArrived); rebuildMenuScene(); } if (key === 'quality') applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality); if (key === 'voice' && settings.voice === '1') speak('Fifteen love'); renderSettingsHint(); if (key === 'controls') applyControlsClass(); if (key === 'roster') applyRoster(); if (key === 'court') setCourtColour(settings.court); });
+    settings[key] = key === 'games' ? +b.dataset.v : b.dataset.v; if (key !== 'start') store.set(key === 'controls' ? 'controls_v3' : key === 'cam' ? 'cam_v2' : key, b.dataset.v); document.querySelectorAll('.seg[data-key="' + key + '"]').forEach(s2 => s2._sync ? s2._sync() : 0); if (key === 'side') applySides(); if (key === 'players') { loadRealPlayers(realArrived); rebuildMenuScene(); } if (key === 'quality') applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality); if (key === 'voice' && settings.voice === '1') speak('Fifteen love'); renderSettingsHint(); if (key === 'controls') applyControlsClass(); if (key === 'roster') applyRoster(); if (key === 'court') setCourtColour(settings.court); });
   sync();
 }
 document.querySelectorAll('[data-go="home"]').forEach(b => b.addEventListener('click', goHome));
 $('goChamps').addEventListener('click', () => { audio(); showChamps(); });
 $('goQuick').addEventListener('click', () => { audio(); showQuick(); });
 // Play now: one tap from the home screen into a short quick match (3 games) with your partner, no setup screens.
-$('goPlayNow').addEventListener('click', () => { audio(); settings.start = Math.random() < .5 ? 'serve' : 'receive'; startMatch({ mode: 'quick', partner: career.partner, games: diffCfg().games, opp: makeOpp(diffBand()), label: 'Quick match · ' + diffCfg().label, src: 'playnow' }); });
+// Play now: pick a level first (Beginner suggested for new players), each level shows your won/lost record there
+const LEVEL_BLURB = { beginner: 'New to the game', intermediate: 'Club player', professional: 'Strong opponents', worldclass: 'The very best' };
+const recAt = k => (career.recordBy && career.recordBy[k]) || { w: 0, l: 0 };
+function openLevelPick() {
+  const fresh = !(career.record.w + career.record.l), cur = fresh && !store.get('diffPicked', '') ? 'beginner' : settings.diff;
+  $('levelList').innerHTML = Object.entries(DIFF).map(([k, d]) => { const r = recAt(k);
+    return `<button class="levelBtn${k === cur ? ' sel' : ''}" data-v="${k}"><span><b>${d.label}${fresh && k === 'beginner' ? '<span class="tag">Start here</span>' : ''}</b><small>${LEVEL_BLURB[k] || ''}</small></span><span class="rec">${r.w + r.l ? r.w + ' won · ' + r.l + ' lost' : 'Not played yet'}</span></button>`; }).join('');
+  $('levelPick').hidden = false;
+}
+function playNowAt(k) {
+  settings.diff = k; store.set('diff', k); store.set('diffPicked', '1'); document.querySelectorAll('.seg[data-key="diff"]').forEach(sg => sg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === k))));
+  $('levelPick').hidden = true; settings.start = Math.random() < .5 ? 'serve' : 'receive';
+  startMatch({ mode: 'quick', partner: career.partner, games: diffCfg().games, opp: makeOpp(diffBand()), label: 'Quick match · ' + diffCfg().label, src: 'playnow' });
+}
+$('goPlayNow').addEventListener('click', () => { audio(); openLevelPick(); });
+$('levelList').addEventListener('click', e => { const b = e.target.closest('.levelBtn'); if (b) playNowAt(b.dataset.v); });
+$('levelPickClose').addEventListener('click', () => { $('levelPick').hidden = true; });
 $('goPlayer').addEventListener('click', () => { audio(); showPlayer(); });
 $('goPartners').addEventListener('click', () => { audio(); partnersReturn = 'home'; showPartners(); });
 $('goTraining').addEventListener('click', () => { audio(); showTraining(); });

@@ -63,7 +63,7 @@
       </div>
       <div style="display:grid;gap:4px;justify-items:end"><span class="coins" id="homeCoins">0</span><span class="save" id="saveState">Saved on this device</span></div>
     </div>
-    <button class="playnow" id="goPlayNow"><b>▶ Play now</b><span id="playNowSub">Quick match · Intermediate</span></button>
+    <button class="playnow" id="goPlayNow"><b>▶ Play now</b><span id="playNowSub">Choose your level and play</span></button>
     <div class="tiles">
       <button class="tile primary" id="goChamps"><b>Championships</b><span id="champHint">Win titles from the Lowveld Club Open to the World Finals.</span></button>
       <button class="tile" id="goQuick"><b>Quick match</b><span>Pick a partner and a level, play one set.</span></button>
@@ -90,6 +90,14 @@
 </div>
 
 <!-- CHAMPIONSHIPS -->
+<div id="levelPick" class="rateAsk" hidden role="dialog" aria-labelledby="levelPickTitle">
+  <div class="card rateAskCard levelCard">
+    <h2 id="levelPickTitle">Choose your level</h2>
+    <p class="sub" id="levelPickSub">You can change it any time.</p>
+    <div class="levelList" id="levelList"></div>
+    <button class="btn ghost small" id="levelPickClose">Back</button>
+  </div>
+</div>
 <div id="rateAsk" class="rateAsk" hidden role="dialog" aria-labelledby="rateAskTitle">
   <div class="card rateAskCard">
     <h2 id="rateAskTitle">Enjoying PlayPadel?</h2>

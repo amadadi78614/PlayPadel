@@ -18,7 +18,7 @@ const VIEWS = [['phone-portrait', 390, 844, true], ['phone-landscape', 844, 390,
     R.diffSync = await p.evaluate(() => ({ sub: document.getElementById('playNowSub').textContent, quickSeg: (document.querySelector('#optDiff button[aria-pressed="true"]') || {}).dataset?.v, setting: __padel.settings.diff }));
     await p.evaluate(() => { __padel.settings.diff = 'intermediate'; });
     // Play now: a match starts, shot buttons are visible and on screen
-    await p.evaluate(() => { const b = document.querySelector('[data-go="home"]:not([hidden])'); }); await p.evaluate(() => document.getElementById('goPlayNow').click());
+    await p.evaluate(() => { const b = document.querySelector('[data-go="home"]:not([hidden])'); }); await p.evaluate(() => document.getElementById('goPlayNow').click()); await p.waitForTimeout(200); R.levelPick = await p.evaluate(() => !document.getElementById('levelPick').hidden && document.querySelectorAll('#levelList .levelBtn').length === 4); await p.screenshot({ path: `/tmp/ui/${name}-levelpick.png` }); await p.click('#levelList .levelBtn[data-v="intermediate"]');
     await p.waitForTimeout(900);
     R.playNow = await p.evaluate(() => { const bar = document.getElementById('shotBar'), btns = bar ? [...bar.querySelectorAll('.sb')] : [];
       const vis = btns.filter(x => { const r = x.getBoundingClientRect(); return r.width > 20 && r.height > 20 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && getComputedStyle(x).visibility !== 'hidden'; });
@@ -45,7 +45,7 @@ const VIEWS = [['phone-portrait', 390, 844, true], ['phone-landscape', 844, 390,
     await p.click('#btnRetire'); R.retireArmed = await p.evaluate(() => document.getElementById('btnRetire').textContent);
     await p.click('#btnRetire'); await p.waitForTimeout(200); R.retired = await p.evaluate(() => __padel.career.tour === null && !document.getElementById('champs').hidden);
     R.errors = errs; R.outbound = outbound.filter(u => !/fonts\.(googleapis|gstatic)/.test(u));
-    const pass = R.homeFits !== false && R.diffSync.setting === 'worldclass' && /World Class/.test(R.diffSync.sub) && R.diffSync.quickSeg === 'worldclass' && R.playNow.mode === 'match' && R.playNow.src === 'playnow' && R.playNow.onScreen === R.playNow.shotButtons && R.playNow.shotButtons >= 4
+    const pass = R.levelPick && R.homeFits !== false && R.diffSync.setting === 'worldclass' && /Choose your level/.test(R.diffSync.sub) /* since 26 Dec Play now opens a level picker, so its label no longer names one level */ && R.diffSync.quickSeg === 'worldclass' && R.playNow.mode === 'match' && R.playNow.src === 'playnow' && R.playNow.onScreen === R.playNow.shotButtons && R.playNow.shotButtons >= 4
       && R.pauseShown && R.result.shown && R.commentBox && /Thanks/.test(R.afterComment) && /Tap again/.test(R.retireArmed) && R.retired && !errs.length && !R.outbound.length;
     R.pass = pass; ok = ok && pass; all.push(R); console.log((pass ? 'PASS ' : 'FAIL ') + JSON.stringify(R)); await ctx.close(); }
   fs.writeFileSync('/tmp/ui/report.json', JSON.stringify(all, null, 1)); console.log(ok ? 'PASS ui scenarios' : 'FAIL ui scenarios'); await b.close(); process.exit(ok ? 0 : 1); })();

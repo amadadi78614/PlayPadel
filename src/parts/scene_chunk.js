@@ -114,8 +114,10 @@ const SAY = { '0': 'love', '15': 'fifteen', '30': 'thirty', '40': 'forty', 'AD':
 function speak(text) {
   if (!settings.sound || settings.voice !== '1' || !('speechSynthesis' in window)) return;
   try { let t = String(text).replace(/·/g, ',').replace(/\s*–\s*/g, ' ');
-    t = t.replace(/^(\d+|AD) (\d+|AD)$/, (m, a, b) => a === b ? (a === '40' ? 'deuce' : (SAY[a] || a) + ' all') : (SAY[a] || a) + ' ' + (SAY[b] || b));
-    speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t), v = umpireVoice(); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB';
+    if (LANG === 'es') { const SE = { '0': 'nada', '15': 'quince', '30': 'treinta', '40': 'cuarenta', 'AD': 'ventaja' };   // Spanish umpire: quince nada, treinta iguales, iguales, ventaja, juego
+      t = /^(\d+|AD) (\d+|AD)$/.test(t) ? t.replace(/^(\d+|AD) (\d+|AD)$/, (m, a, b) => a === b ? (a === '40' ? 'iguales' : (SE[a] || a) + ' iguales') : (SE[a] || a) + ' ' + (SE[b] || b)) : (typeof tr === 'function' ? tr(t) : t); }
+    else t = t.replace(/^(\d+|AD) (\d+|AD)$/, (m, a, b) => a === b ? (a === '40' ? 'deuce' : (SAY[a] || a) + ' all') : (SAY[a] || a) + ' ' + (SAY[b] || b));
+    speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t), v = umpireVoice(); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = LANG === 'es' ? 'es-ES' : 'en-GB';
     u.rate = .94; u.pitch = .9; u.volume = 1; speechSynthesis.speak(u); } catch (e) {}
 }
 // Umpire voice: the most natural English voice the device has (natural/neural/enhanced voices first, a British male
@@ -124,7 +126,9 @@ let UMP_VOICE;
 function umpireVoice() {
   if (UMP_VOICE !== undefined) return UMP_VOICE;
   const vs = (speechSynthesis.getVoices && speechSynthesis.getVoices()) || []; if (!vs.length) return null;
-  const score = v => { const n = v.name.toLowerCase(), l = (v.lang || '').toLowerCase(); if (!l.startsWith('en')) return -1;
+  const want = LANG === 'es' ? 'es' : 'en', loc = ((navigator.language || '').toLowerCase().match(/^es[-_](\w\w)/) || [])[1];
+  const score = v => { const n = v.name.toLowerCase(), l = (v.lang || '').toLowerCase(); if (!l.startsWith(want)) return -1;
+    if (want === 'es') { let s = 0; if (/natural|neural|enhanced|premium|wavenet|online/.test(n)) s += 60; if (loc && l.endsWith(loc)) s += 25; else if (/^es[-_]es/.test(l)) s += 15; if (/google/.test(n)) s += 6; if (/espeak|compact/.test(n)) s -= 80; return s; }
     let s = 0; if (/natural|neural|enhanced|premium|wavenet|online/.test(n)) s += 60;
     if (/^en[-_]gb/.test(l)) s += 25; else if (/^en[-_](au|ie|za|nz)/.test(l)) s += 15; else if (/^en[-_]us/.test(l)) s += 8;
     if (/ryan|thomas|daniel|arthur|oliver|george|uk english male|guy|william|liam|male/.test(n)) s += 12;

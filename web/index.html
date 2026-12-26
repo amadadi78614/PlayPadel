@@ -649,6 +649,7 @@ body.srv-me #proPad { opacity:.8; }
     <div class="topbar"><button class="back" data-go="home">← Home</button></div>
     <p class="eyebrow">Game</p><h2 class="h2">Settings</h2>
     <div class="opts">
+      <span class="lab">Language</span><div class="seg" id="optLang"><button data-v="en">English</button><button data-v="es">Español</button></div>
       <span class="lab">Controls</span><div class="seg" id="optControls" data-key="controls"><button data-v="stick">Simple (swipe)</button><button data-v="pro">Console</button><button data-v="classic">Classic</button></div>
       <span class="lab">Court colour</span><div class="seg" id="optCourt" data-key="court"><button data-v="blue">Blue</button><button data-v="teal">Teal</button><button data-v="green">Green</button><button data-v="grey">Grey</button></div>
       <span class="lab">Players</span><div class="seg" id="optRoster" data-key="roster"><button data-v="lowveld">Lowveld Padel league</button><button data-v="world">World tour</button></div>
@@ -794,6 +795,9 @@ body.srv-me #proPad { opacity:.8; }
 <script src="GLTFLoader.js"></script>
 <script src="SkeletonUtils.js"></script>
 <script>
+// Language: Spanish on a Spanish phone (Spain, Argentina...), else English; Settings → Language overrides (see i_i18n.js)
+const LANG = (() => { try { const s = localStorage.getItem('padel3d.lang'); if (s === 'es' || s === 'en') return s; } catch (e) {}
+  return /^es\b/i.test((typeof navigator !== 'undefined' && navigator.language) || '') ? 'es' : 'en'; })();
 (() => {
 'use strict';
 // ------------------------------------------------------------------ constants (metres, seconds)
@@ -1152,8 +1156,10 @@ const SAY = { '0': 'love', '15': 'fifteen', '30': 'thirty', '40': 'forty', 'AD':
 function speak(text) {
   if (!settings.sound || settings.voice !== '1' || !('speechSynthesis' in window)) return;
   try { let t = String(text).replace(/·/g, ',').replace(/\s*–\s*/g, ' ');
-    t = t.replace(/^(\d+|AD) (\d+|AD)$/, (m, a, b) => a === b ? (a === '40' ? 'deuce' : (SAY[a] || a) + ' all') : (SAY[a] || a) + ' ' + (SAY[b] || b));
-    speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t), v = umpireVoice(); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB';
+    if (LANG === 'es') { const SE = { '0': 'nada', '15': 'quince', '30': 'treinta', '40': 'cuarenta', 'AD': 'ventaja' };   // Spanish umpire: quince nada, treinta iguales, iguales, ventaja, juego
+      t = /^(\d+|AD) (\d+|AD)$/.test(t) ? t.replace(/^(\d+|AD) (\d+|AD)$/, (m, a, b) => a === b ? (a === '40' ? 'iguales' : (SE[a] || a) + ' iguales') : (SE[a] || a) + ' ' + (SE[b] || b)) : (typeof tr === 'function' ? tr(t) : t); }
+    else t = t.replace(/^(\d+|AD) (\d+|AD)$/, (m, a, b) => a === b ? (a === '40' ? 'deuce' : (SAY[a] || a) + ' all') : (SAY[a] || a) + ' ' + (SAY[b] || b));
+    speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t), v = umpireVoice(); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = LANG === 'es' ? 'es-ES' : 'en-GB';
     u.rate = .94; u.pitch = .9; u.volume = 1; speechSynthesis.speak(u); } catch (e) {}
 }
 // Umpire voice: the most natural English voice the device has (natural/neural/enhanced voices first, a British male
@@ -1162,7 +1168,9 @@ let UMP_VOICE;
 function umpireVoice() {
   if (UMP_VOICE !== undefined) return UMP_VOICE;
   const vs = (speechSynthesis.getVoices && speechSynthesis.getVoices()) || []; if (!vs.length) return null;
-  const score = v => { const n = v.name.toLowerCase(), l = (v.lang || '').toLowerCase(); if (!l.startsWith('en')) return -1;
+  const want = LANG === 'es' ? 'es' : 'en', loc = ((navigator.language || '').toLowerCase().match(/^es[-_](\w\w)/) || [])[1];
+  const score = v => { const n = v.name.toLowerCase(), l = (v.lang || '').toLowerCase(); if (!l.startsWith(want)) return -1;
+    if (want === 'es') { let s = 0; if (/natural|neural|enhanced|premium|wavenet|online/.test(n)) s += 60; if (loc && l.endsWith(loc)) s += 25; else if (/^es[-_]es/.test(l)) s += 15; if (/google/.test(n)) s += 6; if (/espeak|compact/.test(n)) s -= 80; return s; }
     let s = 0; if (/natural|neural|enhanced|premium|wavenet|online/.test(n)) s += 60;
     if (/^en[-_]gb/.test(l)) s += 25; else if (/^en[-_](au|ie|za|nz)/.test(l)) s += 15; else if (/^en[-_]us/.test(l)) s += 8;
     if (/ryan|thomas|daniel|arthur|oliver|george|uk english male|guy|william|liam|male/.test(n)) s += 12;
@@ -5286,7 +5294,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '1f9974d', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '0d61c9e', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -5983,6 +5991,211 @@ function showChallenges() {
 }
 $('chalList').addEventListener('click', e => { const b = e.target.closest('button[data-chal]'); if (b && !b.disabled) { audio(); startChallenge(b.dataset.chal); } });
 $('goChallenges').addEventListener('click', () => { audio(); showChallenges(); });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Spanish (es) for Spain and Argentina. Picked automatically on a Spanish phone, or in Settings → Language.
+// Works by translating text as it appears on screen (exact phrases first, then patterns for phrases built from
+// parts, then piece by piece across " · " and ". "), so every screen, prompt and call is covered without touching
+// each place that writes text. Padel terms use the words players in Spain and Argentina use.
+// ---------------------------------------------------------------------------------------------------------------
+const ES = {
+  // home and menus
+  'Play': 'Juega', 'Padel': 'Pádel', 'Player': 'Jugador', 'Level 1': 'Nivel 1', 'Saved on this device': 'Guardado en este dispositivo',
+  '▶ Play now': '▶ Jugar ya', 'Choose your level and play': 'Elige tu nivel y juega', 'Championships': 'Torneos',
+  'Win titles from the Lowveld Club Open to the World Finals.': 'Gana títulos desde el Lowveld Club Open hasta las Finales Mundiales.',
+  'Win titles from the Lowveld Club Open to the World Padel Finals.': 'Gana títulos desde el Lowveld Club Open hasta las World Padel Finals.',
+  'Quick match': 'Partido rápido', 'Pick a partner and a level, play one set.': 'Elige compañero y nivel, juega un set.',
+  'My player': 'Mi jugador', 'Skills and look.': 'Habilidades y aspecto.', 'Partners': 'Compañeros', 'Choose who plays beside you.': 'Elige quién juega a tu lado.',
+  'Challenges': 'Retos', '15 padel missions. Earn up to 3 stars each.': '15 misiones de pádel. Hasta 3 estrellas cada una.',
+  'Training': 'Entrenamiento', 'Ball-machine drills that earn XP.': 'Ejercicios con lanzapelotas que dan XP.', 'Leaderboard': 'Clasificación',
+  'See how you rank against friends.': 'Mira cómo vas frente a tus amigos.', 'Settings': 'Ajustes', 'Send feedback': 'Enviar opinión', 'Install app': 'Instalar app',
+  'Turn your phone sideways for the widest view.': 'Gira el móvil para ver la pista más ancha.', 'Designed by Nomz, part of': 'Diseñado por Nomz, parte de',
+  '← Home': '← Inicio', 'Home': 'Inicio', 'Back': 'Volver', '← Back': '← Volver', 'Continue': 'Continuar', 'Send': 'Enviar', 'Not now': 'Ahora no',
+  "Men's League Season 4": 'Liga masculina, temporada 4', '· registration open': '· inscripciones abiertas', 'Register →': 'Inscribirse →',
+  // level picker
+  'Choose your level': 'Elige tu nivel', 'You can change it any time.': 'Puedes cambiarlo cuando quieras.', 'Start here': 'Empieza aquí',
+  'New to the game': 'Nuevo en el juego', 'Club player': 'Jugador de club', 'Strong opponents': 'Rivales fuertes', 'The very best': 'Los mejores',
+  'Not played yet': 'Aún sin jugar', 'Beginner': 'Principiante', 'Intermediate': 'Intermedio', 'Professional': 'Profesional', 'Pro': 'Pro', 'World Class': 'Clase mundial',
+  // rating
+  'Enjoying PlayPadel?': '¿Te gusta PlayPadel?', 'Tap the stars. It takes two seconds and tells us what to fix next.': 'Toca las estrellas. Son dos segundos y nos dice qué mejorar.',
+  'What should we fix or add? (optional)': '¿Qué deberíamos arreglar o añadir? (opcional)', 'Thank you!': '¡Gracias!', 'Thanks, tell us more': 'Gracias, cuéntanos más',
+  'Rate this game': 'Valora el juego', 'Thanks, we read every comment.': 'Gracias, leemos todos los comentarios.', 'Share my ratings': 'Compartir mis valoraciones',
+  'Anything we should fix or add? (optional)': '¿Algo que arreglar o añadir? (opcional)', '1 star': '1 estrella', '2 stars': '2 estrellas', '3 stars': '3 estrellas', '4 stars': '4 estrellas', '5 stars': '5 estrellas',
+  // HUD and shot buttons
+  'Padel court': 'Pista de pádel', 'You + Partner': 'Tú + compañero', 'Us': 'Nosotros', 'CPU Team': 'Rivales', 'Them': 'Ellos', 'TIE-BREAK': 'TIE-BREAK',
+  'Sound on or off': 'Sonido sí o no', 'Full screen': 'Pantalla completa', 'Pause': 'Pausa', 'Switch serving formation': 'Cambiar formación de saque',
+  'Formation: Standard': 'Formación: estándar', 'Formation: Australian': 'Formación: australiana', 'Hit ball into your own back glass': 'Golpea la bola contra tu cristal de fondo',
+  'Hit back glass': 'Contrapared', 'MOVE': 'MOVER', 'SWING': 'GOLPE', '↑ SMASH': '↑ REMATE', 'Lob': 'Globo', 'LOB': 'GLOBO', 'Drop shot': 'Dejada', 'DROP': 'DEJADA',
+  'Choose your shot': 'Elige tu golpe', 'DRIVE': 'DRIVE', 'POWER': 'POTENCIA', 'SMASH': 'REMATE', 'SERVE': 'SAQUE', 'SUPER': 'SÚPER', 'STAMINA': 'RESISTENCIA', 'TAP': 'TOCA',
+  'anywhere = hit ·': 'donde sea = golpe ·', 'SWIPE': 'DESLIZA', '= aim, faster = harder ·': '= apunta, más rápido = más fuerte ·', 'SWIPE DOWN': 'DESLIZA ABAJO',
+  '= lob · short soft swipe = drop': '= globo · corto y suave = dejada', 'HOLD, THEN DRAG': 'MANTÉN Y ARRASTRA',
+  'to move with footwork help · without help, drag on the left to run ·': 'para moverte con ayuda · sin ayuda, arrastra a la izquierda para correr ·',
+  'HIGH BALL:': 'BOLA ALTA:', 'straight = bandeja · hard = smash · angled = víbora': 'recto = bandeja · fuerte = remate · cruzado = víbora',
+  'LEFT THUMB': 'PULGAR IZQUIERDO', 'run + aim ·': 'corre + apunta ·', 'HOLD': 'MANTÉN', 'a shot = power ·': 'un golpe = potencia ·', 'RELEASE': 'SUELTA', 'on the ring': 'en el anillo',
+  'LOWVELD ROOFTOP': 'AZOTEA LOWVELD', 'TEST BUILD · scores stay on this device': 'VERSIÓN DE PRUEBA · los resultados quedan en este dispositivo',
+  // prompts
+  'Swipe up to serve · left thumb moves you': 'Desliza arriba para sacar · el pulgar izquierdo te mueve', 'Swipe up to serve': 'Desliza arriba para sacar',
+  'Tap the highlighted box to serve · drag anywhere to move': 'Toca el cuadro marcado para sacar · arrastra para moverte',
+  'Drag your half or WASD to move · click target to serve': 'Arrastra en tu campo o WASD para moverte · haz clic en el objetivo para sacar',
+  'Release to serve': 'Suelta para sacar', 'Aim inside the highlighted service box': 'Apunta dentro del cuadro de saque marcado', 'Moving to service position…': 'Yendo a la posición de saque…',
+  'Swipe up after the bounce, or aim in the highlighted box': 'Desliza arriba tras el bote, o apunta en el cuadro marcado', 'Your phone interrupted the drag': 'Tu móvil interrumpió el gesto',
+  'Tip: play at lowveldpadel.co.za/play in Chrome for full control': 'Consejo: juega en lowveldpadel.co.za/play en Chrome para el control completo',
+  'Tip: tap full screen (top right) and try again': 'Consejo: toca pantalla completa (arriba a la derecha) y vuelve a intentarlo',
+  'T · down the middle': 'T · por el centro', 'Body serve': 'Saque al cuerpo', 'Wide serve': 'Saque abierto', 'Opponents serve': 'Sacan los rivales', 'Tap swing when ready': 'Toca GOLPE cuando estés listo',
+  'Press space when ready': 'Pulsa espacio cuando estés listo', 'Second serve': 'Segundo saque', 'Double fault': 'Doble falta', 'Run through the side entrance to save it!': '¡Sal por la puerta lateral para salvarla!',
+  'Back-glass shot queued · meet it before the glass': 'Contrapared preparada · alcánzala antes del cristal', 'Back glass queued': 'Contrapared preparada', 'Too early': 'Demasiado pronto',
+  'Deep lob · get back, let it bounce': 'Globo profundo · atrás, déjala botar', 'Short lob · smash it!': 'Globo corto · ¡remátala!',
+  'Move behind the service line on your side to serve': 'Colócate detrás de la línea de saque de tu lado para sacar',
+  'Quitting a championship match counts as a loss.': 'Abandonar un partido de torneo cuenta como derrota.',
+  // point calls
+  'Smash por cuatro': 'Remate por cuatro', 'Smash por cuatro!': '¡Remate por cuatro!', 'Smash por tres!': '¡Remate por tres!', 'SUPER ROCKET': 'SÚPER COHETE', 'SUPER SMASH': 'SÚPER REMATE',
+  'SUPER SHOT!': '¡SÚPER GOLPE!', 'Rocket into the corner': 'Cohete a la esquina', 'Super shot!': '¡Súper golpe!', 'It bounced back over the net': 'Volvió por encima de la red',
+  'Fault · serve in the net': 'Falta · saque a la red', 'Into the net': 'A la red', 'Out of court · double bounce': 'Fuera de la pista · doble bote', 'Fault · serve out': 'Falta · saque fuera',
+  'Out · first bounce outside': 'Fuera · primer bote fuera', 'Fault · serve did not clear the net': 'Falta · el saque no pasó la red', "Didn't reach the net": 'No llegó a la red',
+  'Fault · outside the service box': 'Falta · fuera del cuadro de saque', 'Drop shot winner': 'Dejada ganadora', 'Bandeja winner': 'Bandeja ganadora', 'Víbora winner': 'Víbora ganadora',
+  'Chiquita winner': 'Chiquita ganadora', 'Double bounce': 'Doble bote', 'Fault · serve hit the fence': 'Falta · el saque dio en la malla', 'Out · left the enclosure before bouncing': 'Fuera · salió de la pista sin botar',
+  'Ace! Out of the court': '¡Ace! Fuera de la pista', 'Ace!': '¡Ace!', 'Out of the court · winner': 'Fuera de la pista · ganador', 'Golden point': 'Punto de oro', 'Advantage your team': 'Ventaja para tu equipo',
+  'Game, your team': 'Juego para tu equipo', 'MATCH POINT · YOU': 'BOLA DE PARTIDO · TÚ', 'MATCH POINT · THEM': 'BOLA DE PARTIDO · ELLOS', 'MATCH POINT': 'BOLA DE PARTIDO', 'Match point': 'Bola de partido',
+  'BREAK POINT': 'BOLA DE BREAK', 'Your shot': 'Tu golpe', 'Out · hit the glass before bouncing': 'Fuera · dio en el cristal sin botar', 'Out · hit the fence before bouncing': 'Fuera · dio en la malla sin botar',
+  'Fault · serve hit the glass first': 'Falta · el saque dio primero en el cristal', 'Fault · serve hit the fence first': 'Falta · el saque dio primero en la malla',
+  // shots
+  'Contrapared': 'Contrapared', 'Drive': 'Drive', 'Volley': 'Volea', 'Power volley': 'Volea potente', 'Power drive': 'Drive potente', 'Bandeja': 'Bandeja', 'Smash': 'Remate', 'Víbora': 'Víbora', 'Chiquita': 'Chiquita',
+  // result
+  'Match won': 'Partido ganado', 'Match lost': 'Partido perdido', 'Retired': 'Retirado', 'Champions!': '¡Campeones!', 'You retired from the match.': 'Te retiraste del partido.',
+  'Your winners': 'Tus ganadores', 'Your errors': 'Tus errores', 'Smashes': 'Remates', 'Bandejas': 'Bandejas', 'Víboras': 'Víboras', 'Drop shots': 'Dejadas', 'Chiquitas': 'Chiquitas',
+  'Longest rally': 'Punto más largo', 'Coins': 'Monedas', 'Back to the draw': 'Volver al cuadro', 'Play again': 'Jugar otra vez', 'Match': 'Partido', 'Won': 'Ganado',
+  // championships
+  'Career': 'Carrera', 'Knockout draws, first to 3 games per match, tie-break at 3–3. Titles unlock the next tour.': 'Cuadros eliminatorios, a 3 juegos por partido, tie-break con 3–3. Los títulos abren el siguiente circuito.',
+  'Championship': 'Torneo', 'Draw': 'Cuadro', 'Play next match': 'Jugar siguiente partido', 'Change partner': 'Cambiar compañero', 'Withdraw from this championship': 'Retirarse de este torneo',
+  'Tap again to withdraw (no prize money)': 'Toca otra vez para retirarte (sin premio)', 'Finish your current championship first.': 'Termina primero tu torneo actual.', 'Locked': 'Bloqueado',
+  'To be decided': 'Por decidir', 'Your partner': 'Tu compañero', 'Quarter-final': 'Cuartos de final', 'Semi-final': 'Semifinal', 'Final': 'Final', 'Champion': 'Campeón',
+  'Lowveld Club Open': 'Lowveld Club Open', 'Mpumalanga Masters': 'Mpumalanga Masters', 'SA National Championship': 'Campeonato Nacional de Sudáfrica', 'World Padel Finals': 'World Padel Finals',
+  // player
+  'Skills': 'Habilidades', 'Look': 'Aspecto', 'Your player': 'Tu jugador', 'skill points': 'puntos de habilidad', 'Level': 'Nivel', '2 skill points': '2 puntos de habilidad',
+  'XP is never spent: it fills your level bar. Every new level gives you': 'La XP no se gasta: llena tu barra de nivel. Cada nivel nuevo te da',
+  'uses 1 skill point; when you have none left you can buy a point with coins instead. Skills go up to 10.': 'usa 1 punto; si no te quedan, puedes comprar uno con monedas. Las habilidades llegan hasta 10.',
+  'Reset skills · get points back': 'Reiniciar habilidades · recuperar puntos', 'Reset skills': 'Reiniciar habilidades', 'Your team': 'Tu equipo',
+  'Your partner plays the other side of the court. Attackers smash and press the net, defenders lob and use the glass. Sign better partners with prize money.': 'Tu compañero juega en el otro lado. Los atacantes rematan y presionan la red; los defensores tiran globos y usan el cristal. Ficha mejores compañeros con el dinero de los premios.',
+  'Drive and smash pace': 'Velocidad de drive y remate', 'Aim accuracy, safer bandejas and drops': 'Precisión, bandejas y dejadas más seguras', 'Footspeed around the court': 'Velocidad de piernas en la pista',
+  'How far you can stretch for a ball': 'Hasta dónde llegas a una bola', 'Serve pace and placement': 'Velocidad y colocación del saque', 'Smash pace; unlocks por cuatro at 4+': 'Velocidad de remate; desbloquea el por cuatro con 4+',
+  // settings
+  'Game': 'Juego', 'Controls': 'Controles', 'Simple (swipe)': 'Simple (deslizar)', 'Console': 'Consola', 'Classic': 'Clásico', 'Court colour': 'Color de pista', 'Blue': 'Azul', 'Teal': 'Turquesa',
+  'Green': 'Verde', 'Grey': 'Gris', 'Players': 'Jugadores', 'Lowveld Padel league': 'Liga Lowveld Padel', 'World tour': 'Circuito mundial', 'Aim assist': 'Ayuda al apuntar', 'On': 'Sí', 'Off': 'No',
+  'Serving formation': 'Formación de saque', 'Standard': 'Estándar', 'Australian': 'Australiana', 'Footwork': 'Desplazamiento', 'You run': 'Corres tú', 'Help me': 'Ayúdame', 'Vibration': 'Vibración',
+  'Bounce marker': 'Marca de bote', 'Umpire voice': 'Voz del árbitro', 'Camera': 'Cámara', 'Behind player': 'Detrás del jugador', 'Broadcast': 'Televisión', 'High': 'Alta', 'Difficulty': 'Dificultad',
+  'At 40-40': 'Con 40-40', 'Advantage': 'Ventaja', 'Realistic': 'Realista', 'Graphics': 'Gráficos', 'Auto': 'Auto', 'Medium': 'Media', 'Low': 'Baja', 'Cloud save': 'Guardado en la nube', 'Language': 'Idioma',
+  'Your career is saved online. To play on a new phone, open PlayPadel there, go to Settings and enter this code.': 'Tu carrera se guarda en línea. Para jugar en otro móvil, abre PlayPadel allí, ve a Ajustes e introduce este código.',
+  'Connect to the internet to get your code': 'Conéctate a internet para obtener tu código', 'Moving from another phone? Enter its code': '¿Vienes de otro móvil? Introduce su código', 'Restore': 'Recuperar',
+  'Console controls': 'Controles de consola', 'Simple controls': 'Controles simples', 'Classic controls': 'Controles clásicos', 'aim assist on': 'ayuda al apuntar activada', 'aim assist off': 'ayuda al apuntar desactivada',
+  'Graphics: Auto': 'Gráficos: Auto', 'lowers detail if your phone struggles.': 'baja el detalle si tu móvil va justo.',
+  'Beta test': 'Prueba beta', 'Tell us what felt good and what felt wrong: controls, timing, difficulty, anything confusing. It goes straight to the developer.': 'Cuéntanos qué te gustó y qué no: controles, ritmo, dificultad, lo que sea confuso. Va directo al desarrollador.',
+  'Rating': 'Valoración', 'e.g. Smashes are too hard to time on my phone…': 'p. ej. En mi móvil cuesta medir los remates…',
+  'Write a few words first: what felt good, what felt wrong.': 'Escribe algo primero: qué te gustó y qué no.', 'Thanks! Your feedback was sent.': '¡Gracias! Tu opinión se ha enviado.',
+  'Could not send. Check your internet connection and try again.': 'No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.', 'Could not send. Check your internet connection.': 'No se pudo enviar. Revisa tu conexión.',
+  'Sent. Thank you, the developer will look at it.': 'Enviado. Gracias, el desarrollador lo revisará.', 'Saved on this phone': 'Guardado en este móvil', 'Saved to the cloud · ranked online': 'Guardado en la nube · en la clasificación online',
+  'Saved on this phone · cloud sync pending': 'Guardado en este móvil · pendiente de sincronizar', 'Done. Your career is back.': 'Hecho. Has recuperado tu carrera.', 'That code was not found. Check it and try again.': 'No se encontró ese código. Revísalo e inténtalo de nuevo.',
+  'Install: tap Share, then "Add to Home Screen".': 'Instalar: toca Compartir y luego "Añadir a pantalla de inicio".', '← Back to match': '← Volver al partido',
+  // settings help (the bold labels are separate pieces)
+  'Simple': 'Simple', 'Serve:': 'Saque:', 'Console:': 'Consola:', 'Timing:': 'Ritmo:', 'Touch:': 'Táctil:', 'Keyboard:': 'Teclado:',
+  '(default): with Footwork Help Me, tap or swipe anywhere to hit. With You Run, drag on the left to move. Swipe towards your target for a drive, flick hard for pace, swipe down for a lob, or use a short soft swipe for a drop shot. On a high ball, a straight swipe plays a bandeja, a hard flick smashes, and an angled swipe plays a víbora.': '(por defecto): con Desplazamiento Ayúdame, toca o desliza donde sea para golpear. Con Corres tú, arrastra a la izquierda para moverte. Desliza hacia tu objetivo para un drive, golpe seco para más potencia, desliza abajo para un globo, o corto y suave para una dejada. En bola alta, deslizar recto es bandeja, golpe fuerte es remate y cruzado es víbora.',
+  'tap or click the destination inside the highlighted diagonal service box, or drag within it and release. Aim near the T, into the body or wide. On a keyboard, WASD walks the server, arrows aim, Space serves. The compact Formation button (F on keyboard) sets your pair’s Standard or Australian preference when changing sides.': 'toca o haz clic en el destino dentro del cuadro de saque marcado, o arrastra dentro y suelta. Apunta a la T, al cuerpo o abierto. Con teclado, WASD mueve al sacador, las flechas apuntan y Espacio saca. El botón Formación (F en el teclado) elige la formación estándar o australiana de tu pareja.',
+  'drag to move and aim. Hold DRIVE, LOB, DROP or SMASH, then release as the ring closes. You can also aim serves directly in the highlighted box.': 'arrastra para moverte y apuntar. Mantén DRIVE, GLOBO, DEJADA o REMATE y suelta cuando se cierre el anillo. También puedes apuntar el saque en el cuadro marcado.',
+  'swing when the ring turns yellow for a Perfect hit. Early and late shots are less accurate. When a playable ball goes behind you, use Hit back glass (G on keyboard).': 'golpea cuando el anillo se ponga amarillo para un golpe Perfecto. Los golpes tempranos o tardíos son menos precisos. Si una bola jugable te pasa, usa Contrapared (G en el teclado).',
+  'sends un-aimed shots to the open side, gives a little extra reach and steps you towards the ball. Turn it off for full control.': 'manda los golpes sin apuntar al hueco, da un poco más de alcance y te acerca a la bola. Desactívala para el control total.',
+  'tap or click your landing spot in the highlighted diagonal box. Drag within the box to refine your aim, then release to serve. Select Standard or Australian with the Formation button.': 'toca o haz clic donde quieres que bote en el cuadro marcado. Arrastra dentro para afinar y suelta para sacar. Elige estándar o australiana con el botón Formación.',
+  'with Footwork Help Me, tap anywhere for a safe hit or swipe in the shot direction. With You Run, drag on the left to move. Swipe down for a lob; short soft swipe for a drop shot.': 'con Desplazamiento Ayúdame, toca donde sea para un golpe seguro o desliza en la dirección del golpe. Con Corres tú, arrastra a la izquierda para moverte. Desliza abajo para un globo; corto y suave para una dejada.',
+  'WASD moves; on your serve arrows aim and Space serves. In a rally Space swings (hold ↑ for power), Shift lobs, Z drops, and G plays a back-glass shot when available.': 'WASD te mueve; en tu saque las flechas apuntan y Espacio saca. En el punto Espacio golpea (mantén ↑ para potencia), Shift tira globo, Z deja y G juega la contrapared cuando se puede.',
+  'On a high ball: tap for a': 'En bola alta: toca para una', 'bandeja': 'bandeja', ', swipe sideways (or hold ← / →) for a': ', desliza de lado (o mantén ← / →) para una', 'víbora': 'víbora', ', swipe up (or hold ↑) to': ', desliza arriba (o mantén ↑) para', 'smash': 'rematar',
+  'graphics auto': 'gráficos auto', 'graphics medium': 'gráficos medios', 'graphics low': 'gráficos bajos', 'Enter': 'Entrar', 'Flawless': 'Impecable', 'From 0–40': 'Desde 0–40', 'Club': 'Club', 'Legend': 'Leyenda',
+  // exhibition, toss, pause
+  'Exhibition': 'Exhibición', 'Partner': 'Compañero', 'Length': 'Duración', '3 games': '3 juegos', 'Full set · 6': 'Set completo · 6', 'Quick matches give a little XP but no prize money.': 'Los partidos rápidos dan algo de XP pero no premio.',
+  'Go to coin toss': 'Ir al sorteo', 'Coin toss': 'Sorteo', 'You won the toss': 'Ganaste el sorteo', 'Choose whether to serve or receive first.': 'Elige si sacas o restas primero.', 'Start by': 'Empezar',
+  'Serving': 'Sacando', 'Receiving': 'Restando', 'Your side': 'Tu lado', 'Left · revés': 'Izquierda · revés', 'Right · drive': 'Derecha · drive', 'Serves first': 'Saca primero', 'You': 'Tú',
+  'Sides are fixed for the whole set: whoever plays the right side receives every serve that comes to the right box.': 'Los lados no cambian en todo el set: quien juega a la derecha resta cada saque que va al cuadro derecho.',
+  'Start match': 'Empezar partido', 'Choose whether your team serves or receives first, then your side.': 'Elige si tu equipo saca o resta primero, y luego tu lado.',
+  'Retire from this match?': '¿Retirarte de este partido?', 'You will lose the match and may be eliminated from the championship.': 'Perderás el partido y puedes quedar eliminado del torneo.',
+  'Continue playing': 'Seguir jugando', 'Retire from match': 'Retirarse', 'Paused': 'En pausa', 'Resume': 'Seguir', 'Quit match': 'Salir del partido', "Player won't move? Send a problem report": '¿El jugador no se mueve? Envía un informe',
+  // challenges
+  'Missions': 'Misiones', 'One goal per challenge. Finish it for 1 to 3 stars; faster and cleaner earns more. Stars unlock the Pro and Legend tiers. New stars pay 30 coins each.': 'Un objetivo por reto. Complétalo para ganar de 1 a 3 estrellas; más rápido y limpio da más. Las estrellas abren los niveles Pro y Leyenda. Cada estrella nueva da 30 monedas.',
+  'First blood': 'Primera sangre', 'Win 3 points before your opponents win 3.': 'Gana 3 puntos antes que tus rivales.', 'Serve it out': 'A golpe de saque',
+  'Win a point straight off your serve: an ace, or a return they miss. You serve every point, 8 serves.': 'Gana un punto directo de saque: un ace o un resto fallado. Sacas en todos los puntos, 8 saques.',
+  'Drop shot artist': 'Artista de la dejada', 'Win 2 points with a drop shot (short, soft swipe): a winner, or they miss it. 10 points.': 'Gana 2 puntos con dejada (deslizar corto y suave): ganadora o que la fallen. 10 puntos.',
+  'Over the top': 'Por encima', 'Win a point with a lob over the net players (swipe down): a winner, or they miss it. 12 points.': 'Gana un punto con un globo por encima de los de la red (desliza abajo): ganador o que lo fallen. 12 puntos.',
+  'Hold your serve': 'Mantén tu saque', 'Win your own service game.': 'Gana tu juego de saque.', 'Víbora venom': 'Veneno de víbora', 'Win 2 points with a víbora (angled swipe on a high ball). 14 points.': 'Gana 2 puntos con víbora (deslizar cruzado en bola alta). 14 puntos.',
+  'Bandeja wall': 'Muro de bandejas', 'Win 3 points with a bandeja (straight swipe on a high ball). 15 points.': 'Gana 3 puntos con bandeja (deslizar recto en bola alta). 15 puntos.',
+  'Break of serve': 'Rotura de saque', 'Win a game while the opponents are serving.': 'Gana un juego al saque de los rivales.', 'You are serving at 0–40. Win the game.': 'Sacas con 0–40. Gana el juego.',
+  'Por cuatro': 'Por cuatro', 'Win a point with a smash that bounces out of the court (Overhead 4+, or a super smash). 16 points.': 'Gana un punto con un remate que salga de la pista (Remate 4+ o súper remate). 16 puntos.',
+  'Win a game to love (4–0). You have 3 games.': 'Gana un juego en blanco (4–0). Tienes 3 juegos.', 'Super show': 'Súper show',
+  'Win 2 points with super shots (hard flick when SUPER is full). Starts with a full bar. 20 points.': 'Gana 2 puntos con súper golpes (golpe fuerte con SÚPER lleno). Empiezas con la barra llena. 20 puntos.',
+  'Tie-break clutch': 'Tie-break decisivo', 'Tie-break at 6–6 and you are 3–5 down. Win it.': 'Tie-break con 6–6 y pierdes 3–5. Gánalo.', 'Save the set': 'Salva el set', 'You are 3–5 down in the set. Win it.': 'Pierdes 3–5 el set. Gánalo.',
+  'Giant killer': 'Mata gigantes', 'Beat a World Finals pair, first to 3 games.': 'Gana a una pareja de las Finales Mundiales, a 3 juegos.', 'Break their serve': 'Rómpeles el saque', 'Win the set': 'Gana el set',
+  'Not this time': 'Esta vez no', 'Points played': 'Puntos jugados', 'Total stars': 'Estrellas totales', 'Next challenge': 'Siguiente reto', 'Try again': 'Inténtalo otra vez',
+  // training
+  'Practice court': 'Pista de práctica', 'Ten balls from the machine per drill. Points for every good shot; your score × 3 is the XP you earn. Your best score is kept.': 'Diez bolas de la máquina por ejercicio. Puntos por cada buen golpe; tu puntuación × 3 es la XP que ganas. Se guarda tu mejor marca.',
+  'Beginner tutorial': 'Tutorial para principiantes', 'Serve placement': 'Colocación del saque', 'Back-glass defence': 'Defensa de cristal', 'Hit your own back glass': 'Contrapared', 'Step done!': '¡Paso hecho!',
+  'Drill done': 'Ejercicio hecho', 'Balls played': 'Bolas jugadas', 'Good shots': 'Buenos golpes', '3-point shots': 'Golpes de 3 puntos', 'Balls in': 'Bolas dentro', 'Go again': 'Otra vez',
+  'On target!': '¡En el objetivo!', 'In the box': 'En el cuadro', 'Missed it': 'Fallada', 'Missed it · get closer to the ball': 'Fallada · acércate más a la bola', 'Lob too short': 'Globo corto',
+  'That was not a lob': 'Eso no fue un globo', 'Off the glass, deep!': '¡Del cristal, profunda!', 'Off the glass': 'Del cristal', 'Por cuatro!': '¡Por cuatro!', 'Smash into the zone': 'Remate a la zona',
+  'Run to the orange spot': 'Corre al punto naranja', 'Hit the ball back over the net': 'Devuelve la bola por encima de la red', 'Aim into the orange half': 'Apunta a la mitad naranja',
+  'Lob it deep, into the orange zone': 'Globo profundo, a la zona naranja', 'Let it come off the back glass, then return it': 'Deja que salga del cristal de fondo y devuélvela',
+  'Put your left thumb down and drag towards the spot': 'Pon el pulgar izquierdo y arrastra hacia el punto', 'Tap the right side of the screen as the ball reaches you': 'Toca la parte derecha de la pantalla cuando te llegue la bola',
+  'Tap as the ball reaches you': 'Toca cuando te llegue la bola', 'Swipe towards the orange half as the ball arrives': 'Desliza hacia la mitad naranja cuando llegue la bola',
+  'Swipe down (towards yourself) to lob': 'Desliza abajo (hacia ti) para el globo', 'Stay in front of the glass, wait for the rebound, then hit': 'Quédate delante del cristal, espera el rebote y golpea',
+  'You can run, hit, aim, lob and play off the glass. Try a match, or the drills for each shot.': 'Ya sabes correr, golpear, apuntar, tirar globos y jugar con el cristal. Prueba un partido o los ejercicios de cada golpe.',
+  // leaderboard
+  'Everyone you share the game with': 'Todos con quienes compartes el juego', 'This week': 'Esta semana', 'All time': 'Histórico', 'My country': 'Mi país', 'XP this week': 'XP esta semana',
+  'Loading the world ranking…': 'Cargando la clasificación mundial…', 'Loading the board…': 'Cargando la tabla…', 'Could not reach the online ranking. Check your connection.': 'No se pudo cargar la clasificación online. Revisa tu conexión.',
+  'Set your country in My player → Look to see your national ranking.': 'Elige tu país en Mi jugador → Aspecto para ver tu clasificación nacional.', 'South Africa': 'Sudáfrica', 'Spain': 'España', 'Argentina': 'Argentina', 'Not set': 'Sin elegir',
+};
+// Phrases built from parts
+const ES_PAT = [
+  [/^You and (.+?) (beat|lost to) (.+?) (\d+[–-]\d+)\.(?: (.*))?$/, (m, a, v, b, s, rest) => `${v === 'beat' ? 'Victoria' : 'Derrota'} con ${a} ante ${b} ${s}.` + (rest ? ' ' + tr(rest) : '')],
+  [/^Partner: (.+)$/, (m, x) => 'Compañero: ' + x], [/^(\d+) ranking points · (\d+) XP this week$/, (m, a, b) => `${a} puntos de ranking · ${b} XP esta semana`],
+  [/^(\d+) teams · winner's prize (\d+) coins · opponents rated (\d+)–(\d+)(.*)$/, (m, n, p, a, b, r) => `${n} parejas · premio al campeón ${p} monedas · rivales de nivel ${a}–${b}` + r.replace(' · won ×', ' · ganado ×')],
+  [/^Reach level (\d+) or win the (.+)$/, (m, l, t) => `Llega al nivel ${l} o gana el ${tr(t)}`], [/^(Club|Pro|Legend) · 🔒 needs (\d+) ★$/, (m, t, n) => `${tr(t)} · 🔒 necesitas ${n} ★`],
+  [/^(\d+) games$/, (m, n) => n + ' juegos'], [/^A (\d+) games$/, (m, n) => 'A ' + n + ' juegos'], [/^vs (.+) · A (\d+) games$/, (m, x, n) => `vs ${x} · A ${n} juegos`],
+  
+  
+  [/^Your record at (.+?): (\d+) won, (\d+) lost\.$/, (m, l, w, x) => `Tu récord en ${tr(l)}: ${w} ganados, ${x} perdidos.`],
+  [/^Choose your level · (\d+) won, (\d+) lost$/, (m, w, l) => `Elige tu nivel · ${w} ganados, ${l} perdidos`],
+  [/^(\d+) won · (\d+) lost$/, (m, w, l) => `${w} ganados · ${l} perdidos`],
+  [/^Quick match · (.+)$/, (m, l) => 'Partido rápido · ' + tr(l)],
+  [/^Game, (.+)$/, (m, t) => 'Juego para ' + t],
+  [/^(.+)'s shot$/, (m, n) => 'Golpe de ' + n],
+  [/^Second serve · (.+)$/, (m, r) => 'Segundo saque · ' + tr(r)],
+  [/^Level (\d+) · (\d+)–(\d+) record · team rating (\d+)$/, (m, l, w, x, r) => `Nivel ${l} · récord ${w}–${x} · nivel del equipo ${r}`],
+  [/^Level (\d+)$/, (m, l) => 'Nivel ' + l], [/^(\d+) BREAK POINTS$/, (m, n) => n + ' BOLAS DE BREAK'],
+  [/^Tie-break, first to 7$/, () => 'Tie-break, a 7'], [/^You lift the (.+) trophy\.$/, (m, t) => `Levantas el trofeo del ${t}.`],
+  [/^Knocked out in the (.+)\. Prize money: (\d+)\.$/, (m, r, p) => `Eliminado en ${tr(cap(r))}. Premio: ${p}.`], [/^Through to the (.+)\.$/, (m, r) => `Pasas a ${tr(cap(r))}.`],
+  [/^(.+) won the toss$/, (m, n) => n + ' ganó el sorteo'], [/^First to (\d+)(.*)$/, (m, n, r) => 'A ' + n + r],
+  [/^(\d+) skill points? to spend$/, (m, n) => n + ' puntos para gastar'], [/^Aim at the (.+)$/, (m, t) => 'Apunta a ' + t],
+  [/^Out · hit the (glass|fence) before bouncing$/, (m, k) => 'Fuera · dio en ' + (k === 'glass' ? 'el cristal' : 'la malla') + ' sin botar'],
+];
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+function tr(text) {
+  if (LANG !== 'es' || !text) return text;
+  const t = text.trim(); if (!t || !/[A-Za-z]/.test(t)) return text;
+  if (ES[t] !== undefined) return text.replace(t, ES[t]);
+  for (const [re, f] of ES_PAT) { const m = t.match(re); if (m) return text.replace(t, f(...m)); }
+  for (const sep of [' · ', '. ']) if (t.includes(sep)) { const parts = t.split(sep); const out = parts.map(p => { const q = tr(p + (sep === '. ' && !/[.!?]$/.test(p) ? '.' : '')) ; return sep === '. ' ? q.replace(/\.$/, '') : q; });
+    if (out.some((o, i) => o !== parts[i])) return text.replace(t, out.join(sep) + (sep === '. ' && /\.$/.test(t) && !/\.$/.test(out.join(sep)) ? '.' : '')); }
+  return text;
+}
+// Translate the page now and keep translating whatever the game writes later.
+function trNode(n) {
+  if (n.nodeType === 3) { const v = n.nodeValue, w = tr(v); if (w !== v) n.nodeValue = w; return; }
+  if (n.nodeType !== 1 || n.tagName === 'SCRIPT' || n.tagName === 'STYLE') return;
+  for (const a of ['placeholder', 'aria-label', 'title']) { const v = n.getAttribute && n.getAttribute(a); if (v) { const w = tr(v); if (w !== v) n.setAttribute(a, w); } }
+  for (const c of n.childNodes) trNode(c);
+}
+if (LANG === 'es') {
+  try { document.documentElement.lang = 'es'; trNode(document.body);
+    new MutationObserver(ms => { for (const m of ms) { if (m.type === 'characterData') trNode(m.target); else for (const n of m.addedNodes) trNode(n); } })
+      .observe(document.body, { subtree: true, childList: true, characterData: true }); } catch (e) {}
+}
+// Language switch in Settings (reloads so every screen starts in the chosen language)
+try { const box = document.getElementById('optLang'); if (box) { box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === LANG)));
+  box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v === LANG) return; try { localStorage.setItem('padel3d.lang', b.dataset.v); } catch (er) {} location.reload(); }); } } catch (e) {}
 
 })();
 </script>

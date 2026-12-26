@@ -1,3 +1,6 @@
+// Language: Spanish on a Spanish phone (Spain, Argentina...), else English; Settings → Language overrides (see i_i18n.js)
+const LANG = (() => { try { const s = localStorage.getItem('padel3d.lang'); if (s === 'es' || s === 'en') return s; } catch (e) {}
+  return /^es\b/i.test((typeof navigator !== 'undefined' && navigator.language) || '') ? 'es' : 'en'; })();
 (() => {
 'use strict';
 // ------------------------------------------------------------------ constants (metres, seconds)

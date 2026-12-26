@@ -27,6 +27,10 @@ function sfx(kind, vol = 1) {
     tone(ctx, t, 'sine', (big ? 210 : 260) * pr, 90, big ? .09 : .06, (soft ? .25 : .6) * vol, o);
     burst(ctx, t, 'bandpass', (big ? 1500 : 1900) * pr, 2.2, big ? .05 : .035, (soft ? .2 : .55) * vol, o);
     burst(ctx, t, 'highpass', 4200, .7, .012, (soft ? .08 : .3) * vol, o);
+    // hollow "pock" of a pressurised padel ball (mid range: phone speakers play it) and the racket's foam-core body
+    burst(ctx, t, 'bandpass', (soft ? 950 : 780) * pr, 6, soft ? .045 : .06, (soft ? .22 : .42) * vol, o);
+    tone(ctx, t, 'triangle', (big ? 150 : 175) * pr, 70, big ? .12 : .08, (soft ? .12 : big ? .5 : .3) * vol, o);
+    if (big) burst(ctx, t + .004, 'lowpass', 900, .8, .05, .35 * vol, o);   // smash: extra weight
   } else if (kind === 'glass') {
     // heavy "thwack" of a ball into a 12 mm glass panel. No high ring (that read as a ping on phone speakers): a short
     // slap, a mid-range panel thump that small speakers can play, and a low body for headphones and laptops.
@@ -69,8 +73,26 @@ function speak(text) {
   if (!settings.sound || settings.voice !== '1' || !('speechSynthesis' in window)) return;
   try { let t = String(text).replace(/·/g, ',').replace(/\s*–\s*/g, ' ');
     t = t.replace(/^(\d+|AD) (\d+|AD)$/, (m, a, b) => a === b ? (a === '40' ? 'deuce' : (SAY[a] || a) + ' all') : (SAY[a] || a) + ' ' + (SAY[b] || b));
-    speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.rate = 1.04; u.pitch = .95; u.volume = .9; speechSynthesis.speak(u); } catch (e) {}
+    speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t), v = umpireVoice(); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB';
+    u.rate = .94; u.pitch = .9; u.volume = 1; speechSynthesis.speak(u); } catch (e) {}
 }
+// Umpire voice: the most natural English voice the device has (natural/neural/enhanced voices first, a British male
+// umpire tone preferred), instead of the device default robot voice. Chosen once, when the voice list is ready.
+let UMP_VOICE;
+function umpireVoice() {
+  if (UMP_VOICE !== undefined) return UMP_VOICE;
+  const vs = (speechSynthesis.getVoices && speechSynthesis.getVoices()) || []; if (!vs.length) return null;
+  const score = v => { const n = v.name.toLowerCase(), l = (v.lang || '').toLowerCase(); if (!l.startsWith('en')) return -1;
+    let s = 0; if (/natural|neural|enhanced|premium|wavenet|online/.test(n)) s += 60;
+    if (/^en[-_]gb/.test(l)) s += 25; else if (/^en[-_](au|ie|za|nz)/.test(l)) s += 15; else if (/^en[-_]us/.test(l)) s += 8;
+    if (/ryan|thomas|daniel|arthur|oliver|george|uk english male|guy|william|liam|male/.test(n)) s += 12;
+    if (/google/.test(n)) s += 6; if (/female|zira|hazel|susan|samantha|libby|sonia|maisie/.test(n)) s -= 4;
+    if (/espeak|compact|novelty|whisper|bad news|bells|boing|bubbles|cellos|zarvox|trinoids|albert|fred|junior|ralph|jester|organ|superstar/.test(n)) s -= 80;
+    return s; };
+  let best = null, bs = -1; for (const v of vs) { const sc = score(v); if (sc > bs) { bs = sc; best = v; } }
+  UMP_VOICE = best; return best;
+}
+try { if ('speechSynthesis' in window) { speechSynthesis.getVoices(); speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', () => { UMP_VOICE = undefined; }); } } catch (e) {}
 function buzz(p) { try { if (settings.haptics !== '0' && navigator.vibrate) navigator.vibrate(p); } catch (e) {} }   // vibration can be turned off in Settings
 
 // ------------------------------------------------------------------ three.js scene

@@ -286,7 +286,8 @@ function shot(who, aim) {
   if (team === 'C' && tx != null) { const toYou = tx * players.Player.sideSign > 0; S.rally.toYou = (S.rally.toYou || 0) + (toYou ? 1 : 0); S.rally.toMate = (S.rally.toMate || 0) + (toYou ? 0 : 1); }
   S.lastKind = tagKind; if (p.human) markPlayed(tagKind); shotTag(incomingBounces === 0 && !incomingServe && (tagKind === 'drive' || tagKind === 'power') ? (tagKind === 'power' ? 'pvolley' : 'volley') : tagKind, team, p.human ? Q : null);   // you always see what you played
   if (kind === 'smash' && !isSuper) { S.shake = p.human ? .3 : .15; }
-  sfx(kind === 'smash' ? 'smash' : 'hit', kind === 'drop' ? .55 : 1);
+  { const sp = Math.hypot(ball.vx, ball.vy, ball.vz), soft = /drop|chiquita|lob/.test(kind);   /* the strike sounds like the shot: pace sets the weight, touch shots stay soft */
+    sfx(kind === 'smash' || kind === 'kick' || (kind === 'power' && sp > 17) ? 'smash' : soft ? 'soft' : 'hit', clamp((soft ? .55 : .7) + (sp - 11) / 16, .45, 1.2) * (p.human ? 1.1 : .9)); }
   if (p.human) buzz(kind === 'smash' ? [20, 30, 40] : kind === 'drop' ? 14 : 28);
   replan();
 }
@@ -1146,8 +1147,17 @@ function replan() { planT = 0; }
 // Interception: of the playable points on the ball's path, the one this player can get to first with time to set
 // (run time at their speed plus 0.15 s to set the stance); if none can be reached in time, the one they will be least late for.
 let PLAN_PTS = null; const PLAN_OWNER = { team: null, k: null };
+// Time to run to (tx, tz) at the speed the movement code really allows: running backwards is slower (backpedal), a long
+// way back is a turn-and-run (see movePlayers). Interception planning used the forward speed for every direction, so
+// players chose contacts behind them they could not reach and the ball died beside them.
+function travelTime(p, tx, tz, sp) {
+  const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz); if (d < 1e-3) return 0;
+  if (dz * (p.team === 'P' ? 1 : -1) <= 0) return d / sp;
+  const b = p.human && !S.lvl.auto ? HUMAN_BACKPEDAL : (d > RETREAT_RUN ? RETREAT_SPEED : BACKPEDAL), f = b + (1 - b) * Math.abs(dx) / d;
+  return d / (sp * f);
+}
 function interceptFor(p, pts, fallback) {
-  if (!pts) return fallback; const sp = p.human ? me().move : p.ai.speed, side = p.team === 'P' ? 1 : -1; let best = null, bestLate = 9, r = S.rally;
+  if (!pts) return fallback; const sp = p.human ? me().move : p.ai.speed, side = p.team === 'P' ? 1 : -1; let best = null, bestLate = 9, r = S.rally, early = null, earlyLate = 0;
   for (let i = 0; i < pts.length; i += 2) { const q = pts[i]; if (sideOf(q.z) !== p.team || q.bounced > 1) continue;
     const okVolley = q.bounced === 0 && Math.abs(q.z) < (p.human ? 7 : 5.2) && q.y < 2.3 && q.y > .5 && r.serveState !== 1;
     const outside=OUTSIDE_PLAY && S.mode!=='drill' && Math.abs(q.x)>COURT_X;
@@ -1155,8 +1165,10 @@ function interceptFor(p, pts, fallback) {
     if (outside && r.bounces+q.bounced!==1) continue;
     if (!okVolley && !okBounce) continue;
     if (overPast(p, q.z, q.y) || q.y > maxContactY(q.z)) continue;
-    const T = strokeTarget(p, q.x, q.y, q.z); if(outside) T[0]=Math.sign(q.x)*clamp(T[0]*Math.sign(q.x),COURT_X+BODY_RADIUS+.06,RUNOFF_X-BODY_RADIUS); const late = (outside ? gateDistance(p,T[0],T[1]) : Math.hypot(T[0] - p.x, T[1] - p.z)) / sp + .15 + (p.react > 0 ? p.react : 0) - q.t;
-    if (late <= 0) { INTERCEPT.late = late; return q; } if (late < bestLate) { bestLate = late; best = q; } }
+    const T = strokeTarget(p, q.x, q.y, q.z); if(outside) T[0]=Math.sign(q.x)*clamp(T[0]*Math.sign(q.x),COURT_X+BODY_RADIUS+.06,RUNOFF_X-BODY_RADIUS); const late = (outside ? gateDistance(p,T[0],T[1]) / sp : travelTime(p, T[0], T[1], sp)) + .15 + (p.react > 0 ? p.react : 0) - q.t;
+    if (late <= 0) { if (!okVolley && (q.y < .55 || q.y > 1.3)) { if (!early) { early = q; earlyLate = late; } continue; }   /* reachable but at an awkward height: keep looking for a comfortable one (ball at hip height, often off the glass) */
+      INTERCEPT.late = late; return q; } if (late < bestLate) { bestLate = late; best = q; } }
+  if (early) { INTERCEPT.late = earlyLate; return early; }
   INTERCEPT.late = best ? bestLate : 9; return best || fallback;
 }
 const INTERCEPT = { late: 9 };
@@ -1248,6 +1260,8 @@ function shadeFor(p) { if (p.team !== 'C' || !S.humanAims.length) return 0; retu
 function reachNow() { return me().reach + (settings.assist === '1' ? .1 : 0); }
 const LEAD = .1;
 const BACKPEDAL = .6;
+const RETREAT_RUN = (() => { try { const v = parseFloat(new URLSearchParams(location.search).get('retreat')); return v >= 0 ? v : 1.8; } catch (e) { return 1.8; } })();   // metres back before a player turns and runs (?retreat=99 = old behaviour)
+const RETREAT_SPEED = .9;
 // Your own backpedal: owner found movement sluggish. Backwards stays slower than forwards, but not 40% slower.
 // A/B on a phone with ?backpedal=0.6 (the old value).
 const HUMAN_BACKPEDAL = (() => { try { const v = parseFloat(new URLSearchParams(location.search).get('backpedal')); return v > 0 && v <= 1 ? v : .95; } catch (e) { return .8; } })();
@@ -1335,7 +1349,7 @@ function movePlayers(dt) {
       if (Math.hypot(ovx - p.vx, ovz - p.vz) > 6 && (p.squeak = (p.squeak || 0) - 1) < 0) { sfx('squeak', .8); p.squeak = 25; }
     } else if (p.target) {
       const route=OUTSIDE_PLAY && S.mode!=='drill' ? gateWaypoint(p,p.target[0],p.target[1]):p.target;
-      const dx = route[0] - p.x, dz = route[1] - p.z, d = Math.hypot(dx, dz), back = dz * (p.team === 'P' ? 1 : -1) > 0 ? BACKPEDAL + (1 - BACKPEDAL) * Math.abs(dx) / Math.max(d, 1e-3) : 1, sp = S.phase === 'rally' ? speed * back : WALK_BETWEEN;   /* between points: walk at a natural pace, facing where you go (see facing), never a fast backwards scuttle */
+      const dx = route[0] - p.x, dz = route[1] - p.z, d = Math.hypot(dx, dz), back = dz * (p.team === 'P' ? 1 : -1) > 0 ? (d > RETREAT_RUN ? RETREAT_SPEED : BACKPEDAL) + (1 - (d > RETREAT_RUN ? RETREAT_SPEED : BACKPEDAL)) * Math.abs(dx) / Math.max(d, 1e-3) : 1,   /* a long way back: turn and run (render turns him, see turnFx), short adjustments: backpedal */ sp = S.phase === 'rally' ? speed * back : WALK_BETWEEN;   /* between points: walk at a natural pace, facing where you go (see facing), never a fast backwards scuttle */
       const a = Math.min(1, dt * (p.human ? 20 : 11));                     // accelerate and brake instead of snapping
       if (d > .05) { p.vx += (dx / d * Math.min(sp, d * 5) - p.vx) * a; p.vz += (dz / d * Math.min(sp, d * 5) - p.vz) * a; } else { p.vx *= 1 - a; p.vz *= 1 - a; }
     } else { p.vx *= .8; p.vz *= .8; }
@@ -1374,7 +1388,7 @@ function movePlayers(dt) {
       if (p.yaw == null) p.yaw = face;
       p.yaw += Math.atan2(Math.sin(want-p.yaw),Math.cos(want-p.yaw))*Math.min(1,dt*5); }
     p.swing = Math.max(0, p.swing - dt); p.cool = Math.max(0, p.cool - dt);
-    for (let ti = 0; ti < 4; ti++) { const k = TIMERS[ti]; if (p[k] > 0) p[k] -= dt; }
+    for (let ti = 0; ti < 4; ti++) { const k = TIMERS[ti]; if (p[k] > 0) { p[k] -= dt; if (k === 'react' && p[k] <= 0 && !p.human) replan(); } }   /* reaction over: plan now, not at the next 0.18 s tick (that added up to 0.18 s of standing still) */
     // racket preparation as the ball comes
     if (p.human) { p.prep = S.hc && S.hc.ttc < .55 ? S.hc.type : null; if (S.hc) { p.cy = S.hc.y; p.prepT = S.hc.ttc; p.prepYaw = S.hc.dyaw; } }
     else if (S.phase !== 'rally') p.prep = null;                       // in rallies the AI prepares in aiPreSwing()

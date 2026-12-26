@@ -1502,9 +1502,10 @@ function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0)
 const LCAM = { a: { l: { y: 6.0, z: 23.0, fz: 0, lz: 0, fx: 0, bx: 0, fov: 25 }, lw: { y: 6.2, z: 23.0, fz: 0, lz: 0.2, fx: 0, bx: 0, fov: 24 } },
   b: { l: { y: 8.6, z: 18.4, fz: .08, lz: 2.8, fx: .22, bx: .10, fov: 37 }, lw: { y: 8.4, z: 18.8, fz: .08, lz: 3.0, fx: .22, bx: .10, fov: 34 } },
   c: { l: { y: 5.6, z: 15.6, fz: .2, lz: .4, fx: .45, bx: .12, fov: 50 }, lw: { y: 5.4, z: 15.8, fz: .2, lz: .6, fx: .45, bx: .12, fov: 46 } },
-  e: { l: { y: 6.8, z: 17.4, fz: .12, lz: 1.9, fx: .34, bx: .12, fov: 44 }, lw: { y: 6.6, z: 17.6, fz: .12, lz: 2.1, fx: .34, bx: .12, fov: 41 } },   // e: stadium broadcast (owner 27 Dec, after Padel Legends): lower, the stands and far crowd in view
+  e: { l: { y: 6.8, z: 17.4, fz: .12, lz: 1.9, fx: .34, bx: .12, fov: 44 }, lw: { y: 6.6, z: 17.6, fz: .12, lz: 2.1, fx: .34, bx: .12, fov: 41 } },
+  f: { l: { y: 5.6, z: 17.0, fz: .12, lz: -.4, fx: .34, bx: .12, fov: 47 }, lw: { y: 5.4, z: 17.2, fz: .12, lz: -.2, fx: .34, bx: .12, fov: 44 } },   // e: stadium broadcast (owner 27 Dec, after Padel Legends): lower, the stands and far crowd in view
   d: { l: { y: 11.5, z: 21.5, fz: .08, lz: 1.6, fx: .30, bx: .10, fov: 33 }, lw: { y: 11.0, z: 22.0, fz: .08, lz: 1.8, fx: .30, bx: .10, fov: 30 } } };   // d: the upright view's look, sideways (high behind, whole court, players a good size)
-const LCAM_PICK = LCAM[(typeof location !== 'undefined' && (new URLSearchParams(location.search).get('lcam') || '')).toLowerCase()] || (typeof VENUE !== 'undefined' && VENUE === 'arena' ? LCAM.e : LCAM.b);   // owner picked B on 26 Dec (closer broadcast, court lifted clear of the shot buttons); ?lcam=a for the old view
+const LCAM_PICK = LCAM[(typeof location !== 'undefined' && (new URLSearchParams(location.search).get('lcam') || '')).toLowerCase()] || (typeof VENUE !== 'undefined' && VENUE === 'arena' ? LCAM.f : LCAM.b);   // owner picked B on 26 Dec (closer broadcast, court lifted clear of the shot buttons); ?lcam=a for the old view
 const CAMC = { l: LCAM_PICK.l, lw: LCAM_PICK.lw, p: { y: 11.2, z: 16.4, fz: .08, lz: .6, fx: .06, bx: .03, fov: 62 } };
 // Upright phones (owner, S22 21 Dec: "the court is cut off on both sides"): the whole court must fit, both near corners
 // and your partner, with your player following as before. Solved for the biggest players that still fit the 10 m width,

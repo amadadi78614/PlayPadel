@@ -19,15 +19,16 @@ const CROWD = { bodies: null, heads: null, n: 0, seeds: [], hype: 0, lastPts: -1
 if (VENUE === 'arena') {
   // Stadium (owner 27 Dec, after Padel Legends): stands on both sides and behind the far glass, LED boards round the
   // court, floodlight rigs and a bright, full crowd. The painted Lowveld sunset stays as the sky above the stands.
-  const rows=9,cols=42,dummy=new THREE.Object3D(), aisle=c=>c%14===6||c%14===7;
+  const rows=16,cols=52,dummy=new THREE.Object3D(), aisle=c=>c%17===8;
   const occupied=[];const rgen=mulberry32(0x4152454e);
-  const startX=RUNOFF_X+.62,pitch=.72, rise=.43, first=.47, stepWidth=.74;
+  const startX=RUNOFF_X+.62,pitch=.6, rise=.46, first=.5, stepWidth=.62;
   const concrete=new THREE.MeshStandardMaterial({color:srgb(0x3d4a5c),roughness:.92});
   const fascia=new THREE.MeshStandardMaterial({color:srgb(0x101c2e),roughness:.72});
   const rails=new THREE.MeshStandardMaterial({color:srgb(0x8a98aa),metalness:.4,roughness:.48});
   const trim=new THREE.MeshBasicMaterial({color:srgb(0x9fb4c6),toneMapped:false});
   const accent=new THREE.MeshBasicMaterial({color:srgb(0xd8f23a),toneMapped:false});
   const seatMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.72});
+  const tierLed=new THREE.MeshBasicMaterial({color:srgb(0x35e0d0),toneMapped:false});
   function box(name,w,h,d,x,y,z,mat){
     const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.name=name;m.position.set(x,y,z);m.receiveShadow=true;scene.add(m);return m;
   }
@@ -40,13 +41,10 @@ if (VENUE === 'arena') {
       box('arena-tier',stepWidth,y,26,x,y/2,0,concrete);
       box('arena-nosings',.05,.045,26,x-sx*(stepWidth/2-.025),y+.015,0,trim);
       for(let c=0;c<cols;c++){
-        const z=-12.3+c*.6;if(aisle(c)){
-          if(c%14===6){box('arena-aisle-tread',.4,.055,1.12,x-sx*.18,y+.028,z+.3,fascia);
-            box('arena-aisle-edge',.065,.025,1.12,x-sx*.34,y+.067,z+.3,accent);}
-          continue;
-        }
-        occupied.push({nx:-sx,nz:0,x,y,z,person:rgen()>.07});
+        const z=-12.75+c*.5;if(aisle(c)) continue;
+        occupied.push({nx:-sx,nz:0,x,y,z,person:rgen()>.05});
       }
+      if(r%4===0) box('arena-tier-led',.04,.03,26,x-sx*(stepWidth/2+.01),y-.06,0,tierLed);
     }
     const rear=startX+(rows-.5)*pitch;
     box('arena-back-wall',.22,topY+.85,26,sx*rear,(topY+.85)/2,0,fascia);
@@ -61,20 +59,21 @@ if (VENUE === 'arena') {
     for(let z=-12.5;z<=12.5;z+=6.25)box('arena-roof-column',.22,topY+3.1,.22,sx*(rear+.1),(topY+3.1)/2,z,fascia);
   }
   // far-end stand behind the far glass: same tiers, running across the court
-  const endZ=-15.6, endCols=44;
+  const endZ=-15.6, endCols=54, endRows=9, endTop=first+(endRows-1)*rise;
   box('arena-end-concourse',30,.18,3.1,0,.02,-14.1,concrete);
-  for(let r=0;r<rows;r++){
+  for(let r=0;r<endRows;r++){
     const z=endZ-.4-r*pitch,y=first+r*rise;
     box('arena-end-tier',27.2,y,stepWidth,0,y/2,z,concrete);
     box('arena-end-nosings',27.2,.045,.05,0,y+.015,z+(stepWidth/2-.025),trim);
-    for(let c=0;c<endCols;c++){ if(c===14||c===29) continue; const x=-12.9+c*.6;
-      occupied.push({nx:0,nz:1,x,y,z,person:rgen()>.07}); }
+    for(let c=0;c<endCols;c++){ if(c%18===9) continue; const x=-13.25+c*.5;
+      occupied.push({nx:0,nz:1,x,y,z,person:rgen()>.05}); }
+    if(r%4===0) box('arena-end-tier-led',27.2,.03,.04,0,y-.06,z+stepWidth/2+.01,tierLed);
   }
-  const endRear=endZ-.4-(rows-.5)*pitch;
-  box('arena-end-back-wall',27.6,topY+.85,.22,0,(topY+.85)/2,endRear,fascia);
-  box('arena-end-roof',28.4,.16,rows*pitch+1.4,0,topY+3.1,endZ-.1-(rows-1)*pitch/2,fascia);
-  box('arena-end-roof-edge',28.4,.3,.14,0,topY+3.0,endZ+.2,rails);
-  for(let x=-13;x<=13;x+=6.5)box('arena-end-roof-column',.22,topY+3.1,.22,x,(topY+3.1)/2,endRear-.1,fascia);
+  const endRear=endZ-.4-(endRows-.5)*pitch;
+  box('arena-end-back-wall',27.6,endTop+.85,.22,0,(endTop+.85)/2,endRear,fascia);
+  box('arena-end-roof',28.4,.16,endRows*pitch+1.4,0,endTop+3.1,endZ-.1-(endRows-1)*pitch/2,fascia);
+  box('arena-end-roof-edge',28.4,.3,.14,0,endTop+3.0,endZ+.2,rails);
+  for(let x=-13;x<=13;x+=6.5)box('arena-end-roof-column',.22,endTop+3.1,.22,x,(endTop+3.1)/2,endRear-.1,fascia);
   // the stand's front wall carries the tournament banner
   box('arena-end-wall',28,1.25,.30,0,.62,endZ+.15,fascia);
   const banner=canvasTex(2048,256,(g,w,h)=>{
@@ -95,27 +94,34 @@ if (VENUE === 'arena') {
   const ledMat=new THREE.MeshBasicMaterial({map:ledTex,toneMapped:false});
   for(const sx of [-1,1]){const m=new THREE.Mesh(new THREE.PlaneGeometry(25.6,.62),ledMat);m.name='arena-led-board';
     m.position.set(sx*(RUNOFF_X+.09),.36,0);m.rotation.y=-sx*Math.PI/2;scene.add(m);}
+  // two tall masts at the far corners with cables down to the side roofs: the stadium's silhouette against the sunset
+  { const mastMat=new THREE.MeshStandardMaterial({color:srgb(0x1b2636),roughness:.5,metalness:.6});
+    const rod=(a,b,r)=>{const d=new THREE.Vector3().subVectors(b,a),L=d.length();const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,L,6),mastMat);
+      m.position.copy(a).addScaledVector(d,.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());m.name='arena-mast';scene.add(m);};
+    for(const sx of [-1,1]){const top=new THREE.Vector3(sx*12.5,19,-24);rod(new THREE.Vector3(sx*12.5,0,-24),top,.28);
+      for(let k=0;k<5;k++){const z=-12+k*5.5;rod(top,new THREE.Vector3(sx*(startX+(rows-1)*pitch/2),topY+3.2,z),.035);}
+      rod(top,new THREE.Vector3(sx*4,first+8*rise+3.2,endZ-2.5),.035); } }
   // floodlight rigs under the roof edges: bright heads with a soft glow (sprites only, no extra real lights)
   const headMat=new THREE.MeshBasicMaterial({color:0xfff6dc,toneMapped:false});
   const glowMat=new THREE.SpriteMaterial({map:glowTex,color:0xfff2d0,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.85});
   const lamp=(x,y,z)=>{box('arena-flood-head',.5,.18,.32,x,y,z,headMat);const s=new THREE.Sprite(glowMat);s.position.set(x,y-.05,z);s.scale.set(2.4,2.4,1);s.name='arena-flood-glow';scene.add(s);};
   for(const sx of [-1,1]) for(let z=-10;z<=10;z+=5) lamp(sx*(startX-.2),topY+2.82,z);
-  for(let x=-10;x<=10;x+=5) lamp(x,topY+2.82,endZ+.05);
+  for(let x=-10;x<=10;x+=5) lamp(x,first+8*rise+2.82,endZ+.05);
   // Molded seat backs and cushions use two instanced draws, no physics/animation.
-  const cushions=new THREE.InstancedMesh(new THREE.BoxGeometry(.44,.075,.47),seatMat,occupied.length);
-  const backs=new THREE.InstancedMesh(new THREE.BoxGeometry(.105,.43,.47),seatMat,occupied.length);
+  const cushions=new THREE.InstancedMesh(new THREE.BoxGeometry(.4,.07,.42),seatMat,occupied.length);
+  const backs=new THREE.InstancedMesh(new THREE.BoxGeometry(.09,.36,.42),seatMat,occupied.length);
   const colors=[0x263b56,0x2f4e72,0x172e49,0x455a70];
   occupied.forEach((q,i)=>{
     const color=srgb(colors[(i+Math.floor(i/12))%colors.length]);
     const ry=q.nz?Math.PI/2:0;
-    dummy.position.set(q.x,q.y+.32,q.z);dummy.rotation.set(0,ry,0);dummy.updateMatrix();cushions.setMatrixAt(i,dummy.matrix);cushions.setColorAt(i,color);
-    dummy.position.set(q.x-q.nx*.23,q.y+.52,q.z-q.nz*.23);dummy.rotation.set(q.nz*-.12,ry,q.nx*.12);dummy.updateMatrix();backs.setMatrixAt(i,dummy.matrix);backs.setColorAt(i,color);
+    dummy.position.set(q.x,q.y+.29,q.z);dummy.rotation.set(0,ry,0);dummy.updateMatrix();cushions.setMatrixAt(i,dummy.matrix);cushions.setColorAt(i,color);
+    dummy.position.set(q.x-q.nx*.19,q.y+.47,q.z-q.nz*.19);dummy.rotation.set(q.nz*-.12,ry,q.nx*.12);dummy.updateMatrix();backs.setMatrixAt(i,dummy.matrix);backs.setColorAt(i,color);
   });
   cushions.name='arena-seat-cushions';backs.name='arena-seat-backs';scene.add(cushions,backs);
   const people=occupied.filter(q=>q.person),n=people.length;
   // Fans are flat painted figures (one textured quad each, turned to face the camera) instead of 3D capsules:
   // 1,000 triangles in one draw call instead of 175,000 in two, and they read as people, not bottles.
-  const CW = 64, CH = 96, COLS = 16, shirtsHex = ['#c9a04f', '#b8475a', '#3e9a92', '#d9d6cc', '#5a80b8', '#c8693a', '#33507f', '#7d6496', '#4a8f68', '#2b3442'];
+  const CW = 64, CH = 96, COLS = 16, shirtsHex = ['#9a7a45', '#8c3a48', '#2f7a74', '#bdb8ac', '#46658f', '#9c5634', '#2a3f62', '#5e4c72', '#3c6f53', '#23293a'];
   const skins = LOOK.skin, hairs = ['#1b1410', '#3b2414', '#6b4423', '#c9a46a', '#2a2a2a', '#8a8f99'];
   const nCells = shirtsHex.length * skins.length * 2, ROWS = Math.ceil(nCells / COLS);
   const atlas = canvasTex(CW * COLS, CH * ROWS, (g) => { g.clearRect(0, 0, CW * COLS, CH * ROWS); let cell = 0;
@@ -133,7 +139,7 @@ if (VENUE === 'arena') {
       g.fillStyle = hg; g.beginPath(); g.ellipse(cx, oy + 25, 10, 12, 0, 0, 7); g.fill();  // head
       g.fillStyle = hair; g.beginPath(); g.ellipse(cx, oy + 18, 10.5, 7, 0, Math.PI, 0); g.fill(); } });
   atlas.minFilter = THREE.LinearMipmapLinearFilter; atlas.anisotropy = 4;
-  const geo = new THREE.PlaneGeometry(.58, .87); geo.translate(0, .435, 0);
+  const geo = new THREE.PlaneGeometry(.47, .7); geo.translate(0, .35, 0);
   const cellAttr = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); cellAttr.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aCell', cellAttr);
   const fm = new THREE.MeshLambertMaterial({ map: atlas, alphaTest: .5 });
   fm.onBeforeCompile = sh => { sh.vertexShader = 'attribute float aCell;\n' + sh.vertexShader.replace('#include <uv_vertex>',
@@ -142,8 +148,8 @@ if (VENUE === 'arena') {
   const fans = new THREE.InstancedMesh(geo, fm, n); fans.frustumCulled = false; fans.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const half = shirtsHex.length * skins.length; let i = 0;
   for(const q of people){
-    const x=q.x+q.nx*.06,y=q.y+.30,z=q.z+q.nz*.06,base=((rgen()*shirtsHex.length)|0)*skins.length+((rgen()*skins.length)|0);
-    CROWD.seeds.push({x,y,z,ph:rgen()*6.3,sp:2+rgen()*2.5,fan:rgen()<.25,base,up:0,tint:.78+.2*rgen()});
+    const x=q.x+q.nx*.05,y=q.y+.27,z=q.z+q.nz*.05,base=((rgen()*shirtsHex.length)|0)*skins.length+((rgen()*skins.length)|0);
+    CROWD.seeds.push({x,y,z,ph:rgen()*6.3,sp:2+rgen()*2.5,fan:rgen()<.25,base,up:0,tint:.62+.22*rgen()});
     cellAttr.setX(i,base);fans.setColorAt(i,new THREE.Color().setScalar(CROWD.seeds[i].tint));
     dummy.position.set(x,y,z);dummy.rotation.set(0,Math.atan2(-x,16-z),0);dummy.updateMatrix();fans.setMatrixAt(i,dummy.matrix);i++;
   }

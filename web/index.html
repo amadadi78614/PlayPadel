@@ -827,9 +827,9 @@ const ROLE = { attacker: 'Attacker', defender: 'Defender', allround: 'All-rounde
 // help scales your footwork help and tap auto-aim (World Class: you place every shot yourself).
 const DIFF = {
   beginner:     { label: 'Beginner',     shift: -.14, err: 1.45, react: 1.30, speed: .92, help: 1.0, spread: .65, games: 3 },
-  intermediate: { label: 'Intermediate', shift: 0,    err: 1.0,  react: 1.0,  speed: 1.0, help: 1.0, spread: .8,  games: 3 },
-  professional: { label: 'Professional', shift: .14,  err: .70,  react: .82,  speed: 1.05, help: .6, spread: 1.0, games: 4 },
-  worldclass:   { label: 'World Class',  shift: .26,  err: .45,  react: .65,  speed: 1.10, help: 0,  spread: 1.15, games: 6 } };   // spread: your own shot scatter
+  intermediate: { label: 'Intermediate', shift: .17,  err: .66,  react: .80,  speed: 1.06, help: .7, spread: .9,  games: 3 },
+  professional: { label: 'Professional', shift: .22,  err: .55,  react: .72,  speed: 1.08, help: .45, spread: 1.0, games: 4 },
+  worldclass:   { label: 'World Class',  shift: .32,  err: .38,  react: .58,  speed: 1.12, help: 0,  spread: 1.15, games: 6 } };   // spread: your own shot scatter
 const diffCfg = () => DIFF[settings.diff] || DIFF.intermediate;
 const TIERS = [
   { id: 'club',     name: 'Lowveld Club Open',      size: 4, minLevel: 1,  needs: null,       band: [.12, .38], prize: 150,  xp: 1.0, stars: 1 },
@@ -5200,7 +5200,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '9f140ef', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = 'f8b1f70', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

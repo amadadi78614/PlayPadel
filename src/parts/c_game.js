@@ -37,6 +37,7 @@ function me() { const a = career.attrs, k = ME.k;   // cached: called every step
 function buildModels(ctx) {
   const looks = { Player: { look: career.look, num: career.num, marker: 0xff8a3d, name: career.name }, Partner: { look: PART[ctx.partner].look, num: PART[ctx.partner].look.num, name: PART[ctx.partner].short },
     'CPU Left': { look: ctx.opp.looks[0], num: ctx.opp.nums[0], name: (ctx.opp.name || '').split(' / ')[0] || 'Opponent' }, 'CPU Right': { look: ctx.opp.looks[1], num: ctx.opp.nums[1], name: (ctx.opp.name || '').split(' / ')[1] || 'Opponent' } };
+  if (ctx.looksOverride) Object.assign(looks, ctx.looksOverride);   /* play a friend: the guest draws the host's four players */
   let slot = 0;
   for (const [k, p] of Object.entries(players)) { disposeModel(p.mesh); const L = looks[k];
     p.mesh = makePlayer(L.look, L.num, L.marker, slot++, L.name); p.mesh.g.rotation.y = p.team === 'P' ? Math.PI : 0; scene.add(p.mesh.g);
@@ -171,6 +172,7 @@ function shot(who, aim) {
     p.visualHit = { type: p.swingType, x: cx, y: cy, z: cz, t: f.res < .5 ? f.t : 0, dyaw: (f.res < .5 ? f.dyaw : 0) + turn, lift: f.res < .5 ? f.lift : 0, res: legalRes,
       px: p.x, pz: p.z, yaw, simT: S.simT }; }   // racket meets the ball at the moment of contact
   p.cool = .35; p.prep = null;
+  const RA = !p.human && p.remote && aim ? aim : null;   /* play a friend: the friend's swipe picks the shot and the side */
   const Q = p.human ? (aim.quality || 'good') : 'good';
   if (p.human) S.lastHumanQ = Q;
   { const dx = ball.x - p.x, dz = ball.z - p.z, reach = p.human ? reachNow() : p.ai.reach; if (Math.hypot(dx, dz) > reach * .72) { p.lunge = .35; p.lungeDir = Math.sign(p.team === 'P' ? -dx : dx) || 1; } }
@@ -193,7 +195,8 @@ function shot(who, aim) {
     else if (aim.kind === 'drop') kind = Math.abs(p.z) > 5.5 && !overhead ? 'chiquita' : 'drop';   // from the back a soft ball is a chiquita
     else if (overhead) kind = aim.power > .45 && az < SMASH_Z ? 'smash' : Math.abs(aim.x) > .55 ? 'vibora' : 'bandeja';
     else kind = aim.power > .55 ? 'power' : 'drive';
-  } else {
+  } else if (RA) kind = netRemoteKind(RA, overhead, az, p);
+  else {
     var loose = S.prevShot && S.prevShot.who === 'Player' && /early|late/.test(S.lastHumanQ || '');
     const oppAtNet = opp.some(q => Math.abs(q.z) < 5.5), oppDeep = opp.every(q => Math.abs(q.z) > 7);
     const atk = A.style === 'attacker' ? 1.35 : A.style === 'defender' ? .6 : 1, def = A.style === 'defender' ? 1.5 : 1;
@@ -218,6 +221,7 @@ function shot(who, aim) {
     else if (stick() && aim.kind === 'tap') tx = settings.assist === '1' ? (gapL > gapR ? -1 : 1) * rand(1.6, 3.2) : rand(-1.2, 1.2);
     else tx = settings.assist === '1' && Math.abs(aim.x) < .2 ? (gapL > gapR ? -1 : 1) * rand(1.8, 3.6) : aim.x * 4.2;   // aim assist picks the open side
     tx += rand(-M.scatter, M.scatter) * sc; }
+  else if (RA) { tx = Math.abs(RA.x) < .2 ? (gapL > gapR ? -1 : 1) * rand(1.8, 3.6) : -RA.x * 4.3; tx += rand(-.6, .6); }   /* mirrored: the friend sees the court from the other end */
   else { const gapL = Math.min(...opp.map(q => Math.abs(q.x + 3))), gapR = Math.min(...opp.map(q => Math.abs(q.x - 3)));
          // Padel is played mostly cross-court: the diagonal is the safest, longest shot. Opponents
          // mix it with going for the open gap (attackers look for gaps more). Before, every shot
@@ -228,7 +232,7 @@ function shot(who, aim) {
          const you = players.Player; if (p.team === 'C' && !loose && Math.abs(you.x) > .4 && Math.sign(tx) !== Math.sign(you.x) && grand() < .27) tx = Math.sign(you.x) * rand(1.4, 3.8);
          tx += rand(-.6, .6); }
   let tz, T, speed, spin = null, netErr = false, tagKind = kind;
-  const power = p.human ? aim.power : rand(.5, 1), pw = p.human ? 1 : A.power;
+  const power = p.human ? aim.power : RA ? (RA.power || .6) : rand(.5, 1), pw = p.human ? 1 : A.power;
   switch (kind) {
     case 'lob': { // A good lob goes high and deep (lands near the glass): the net players can only retreat for a bandeja or
       // víbora, or let it bounce. A poor lob lands short and lower: that is the one you can punish with a smash.
@@ -539,6 +543,7 @@ function refreshContra() {
   const b=$('btnContra');b.hidden=!visible;b.textContent=queued?'Back glass queued':mobile?'Hit back glass':'Hit back glass · G';b.setAttribute('aria-pressed',String(queued));
 }
 function swingStart() {
+  if (NET.role === 'guest') { netGuestSwing(); return; }   /* play a friend: the guest's swings go to the host's phone */
   if(input.contraT>0){input.contraT=0;input.swingT=0;}
   input.tap = true; $('swing').classList.add('hot'); if (S.phase === 'rally') { S.rally.swings = (S.rally.swings || 0) + 1; S.rally.lastInput = S.simT; }
   if (S.phase !== 'rally') { input.swingT = .45; return; }
@@ -1145,8 +1150,9 @@ function startMatch(ctx) {
   $('round').hidden = !ctx.label; $('round').textContent = ctx.label || '';
   showScreen(null); $('hud').hidden = false; crowd(true);
   newPoint(); setCamera(true); warmShaders(); call(ctx.label || 'Quick match', (ctx.opp.full ? 'vs ' + ctx.opp.full.join(' & ') + ' · ' + ctx.opp.team + ' · ' : '') + 'First to ' + ctx.games + ' games', 2.6);
+  netOnMatchStart();
 }
-function togglePause() { if (!inMatch() || dialogOpen()) return; S.paused = !S.paused; if(S.paused)cancelStageGestures(); $('pause').hidden = !S.paused;
+function togglePause() { if (!inMatch() || dialogOpen()) return; if (NET.role === 'guest' && NET.started) { netSend({ t: 'pause' }); return; } S.paused = !S.paused; if(S.paused)cancelStageGestures(); $('pause').hidden = !S.paused;
   $('pauseNote').textContent = S.ctx && S.ctx.mode === 'career' ? 'Quitting a championship match counts as a loss.' : ''; }
 
 // ------------------------------------------------------------------ AI
@@ -1411,6 +1417,7 @@ function separateTeammates(dt) {                 // partners never overlap: a ge
 // exactly like your own swing, so the racket is on the ball at contact instead of starting from the ready stance.
 const TEAM_KEYS = { P: Object.keys(players).filter(k => players[k].team === 'P'), C: Object.keys(players).filter(k => players[k].team === 'C') }, PLIST = Object.values(players);
 function aiPreSwing() {
+  if (players[NET_REMOTE].remote) NET.ttc = null;
   const r = S.rally; if (!r.active || S.phase !== 'rally' || S.mode === 'drill') return;
   const team = other(r.lastHit), ks = TEAM_KEYS[team];
   const b = ballCopy(AI_B), evs = AHEAD.evs; let bounced = r.bounces, hit = null;
@@ -1424,11 +1431,12 @@ function aiPreSwing() {
       if (isServeReturn() && k !== receiverName()) continue;
       const f = contactFit(q, b.x, b.y, b.z, FIT_B); if (f.res <= CONTACT_TOL + .03 && (!best || f.res < best.d)) best = { k, d: f.res, type: f.type, dyaw: f.dyaw }; }
     if (best) hit = { k: best.k, t, x: b.x, y: b.y, type: best.type, dyaw: best.dyaw }; }
+  if (hit && hit.k === NET_REMOTE && players[NET_REMOTE].remote) NET.ttc = hit.t;   /* the friend's timing ring */
   for (const k of ks) { const p = players[k]; if (p.human) continue;
     if (!hit || hit.k !== k) { if (!(p.swing > 0)) p.prep = null; continue; }
     const type = hit.type;
     p.cy = hit.y; if (hit.t < .55) { p.prep = type; p.prepT = hit.t; p.prepYaw = hit.dyaw; }
-    if (hit.t <= .17 && !(p.swing > 0) && p.cool <= 0) { p.swing = .32; p.swingType = type; } }
+    if (hit.t <= .17 && !(p.swing > 0) && p.cool <= 0 && !(p.remote && !(NET.swingT > 0))) { p.swing = .32; p.swingType = type; } }
 }
 // Doubles ownership: a ball on your half (or the middle, slightly to your side) that you can reach
 // is yours. The partner leaves it and calls "Yours!" instead of taking every ball it can reach.
@@ -1445,8 +1453,9 @@ function tryHits() {
   if (input.swingT > 0 && !(input.contraT>0) && canHit('Player') && inReach(hum, reachNow())) { input.swingT = 0; shot('Player', { ...input.aim, quality: input.quality || 'good' }); return; }
   if (input.swingT > 0 && canHit('Player') && contraFit(hum)) { input.swingT = 0; input.contraT=0; S.forceKind = 'contrapared'; shot('Player', { ...input.aim, quality: input.quality || 'good' }); return; }
   if (S.mode === 'drill') return;
+  if (players[NET_REMOTE].remote && netRemoteHit()) return;   /* play a friend: the friend's player hits only when the friend swipes */
   for (const k of ['Partner', 'CPU Left', 'CPU Right']) {
-    const p = players[k]; if (p.cool > 0 || !canHit(k)) continue;
+    const p = players[k]; if (p.remote || p.cool > 0 || !canHit(k)) continue;
     if (k === 'Partner' && yourBall()) { if (S.rally.leftCalled !== S.rally.shots) { S.rally.leftCalled = S.rally.shots; S.stats.leftForYou++; partnerCall('Yours!'); } continue; }
     if (S.rally.bounces === 0 && Math.abs(ball.z) > 5.2 && !(ball.y > 1.9)) continue;
     if (!inReach(p, p.ai.reach) && contraFit(p) && !p.contraTried) { p.contraTried = true; if (grand() < .35 + (1 - p.ai.err * 4) * .4) { S.forceKind = 'contrapared'; shot(k, null); return; } }
@@ -1627,6 +1636,7 @@ const FIXED = 1 / 120, MAX_CATCHUP = .25, MAX_STEPS = 30;
 let simAcc = 0, STEP_HOOK = null;   // STEP_HOOK: test-only, called once per fixed step (scripted inputs)
 function stepFrame(dt) {
   if (!(dt > 0) || !isFinite(dt)) return;
+  netTick(dt); if (NET.role === 'guest' && NET.started) { if (inMatch() && !S.paused) netGuestFrame(dt); if (S.callT > 0) { S.callT -= dt; if (S.callT <= 0) $('call').classList.remove('show'); } return; }   /* play a friend: the guest shows the host's match */
   autoQuality(dt);                                       // settles the quality level on the menu (never changes it mid-match)
   if (S.paused || !inMatch()) { simAcc = 0; return; }
   simAcc = Math.min(simAcc + dt, MAX_CATCHUP);
@@ -1636,6 +1646,7 @@ function stepFrame(dt) {
     const sc = timeScale(); tickEffects(FIXED);
     update(FIXED * S.lvl.time * sc, FIXED); simAcc -= FIXED; n++;
   }
+  netHostTick(dt);
 }
 function update(dt, realDt) {
   if (S.callT > 0) { S.callT -= realDt; if (S.callT <= 0) $('call').classList.remove('show'); }
@@ -1650,7 +1661,7 @@ function update(dt, realDt) {
     if ((pro() || stick()) && S.server !== 'Player' && (S.autoServe -= realDt) <= 0 && !(stick() && (GS.mode === 'walk' || input.joyId !== null))) input.tap = true;
     if (input.tap) { input.tap = false; if (S.server === 'Player') { if (!servePositionReady(players.Player)) { S.pendingServe=null; prompt('Move behind the service line on your side to serve'); } else { S.pendingServe=null; S.phase = 'humanServe'; S.wait = stick() && input.swId !== null ? 4 : .35; if (!stick() || input.swId === null) S.toss = { t: 0, auto: true }; } } else { S.phase = 'aiServe'; S.wait = .55; prompt(''); } }
   } else if (S.phase === 'humanServe') { S.wait -= realDt; if (!(S.toss && S.toss.auto) && (input.swId === null || S.wait <= 0)) doServe();
-  } else if (S.phase === 'aiServe') { S.wait -= dt; if (S.wait <= 0 && !S.toss) { const srv=players[S.server]; const near = !srv.target || Math.hypot(srv.x-srv.target[0],srv.z-srv.target[1]) < (australianServe() ? .16 : .3); if (servePositionReady(srv) && (near || S.wait < -2.5) && (allBackOnCourt() || S.wait < -8)) S.toss = { t: 0, auto: true }; } }   /* nobody serves while a player is still outside the court after a run-out (tester report 26 Dec) */
+  } else if (S.phase === 'aiServe') { S.wait -= dt; if (netHoldServe(dt)) S.wait = Math.max(S.wait, .01); if (S.wait <= 0 && !S.toss) { const srv=players[S.server]; const near = !srv.target || Math.hypot(srv.x-srv.target[0],srv.z-srv.target[1]) < (australianServe() ? .16 : .3); if (servePositionReady(srv) && (near || S.wait < -2.5) && (allBackOnCourt() || S.wait < -8)) S.toss = { t: 0, auto: true }; } }   /* nobody serves while a player is still outside the court after a run-out (tester report 26 Dec) */
   if (S.mode === 'drill') drillTick(dt, realDt);
   if (['rally', 'after', 'between', 'over', 'drillWait'].includes(S.phase) && !(S.mode === 'drill' && D && D.park)) {   // tutorial run-to-spot: ball parked
     acc += dt; while (acc >= STEP) { acc -= STEP; const evs = []; ball.px = ball.x; ball.py = ball.y; ball.pz = ball.z; stepBall(ball, STEP, evs); if (evs.length) { if (S.phase === 'rally' || S.phase === 'after') ballImpactEvents(evs); rules(evs); if (evs.some(e => e.t !== 'cross')) replan(); }

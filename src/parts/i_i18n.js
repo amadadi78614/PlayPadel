@@ -6,10 +6,10 @@
 // ---------------------------------------------------------------------------------------------------------------
 const ES = {
   // home and menus
-  'Play': 'Juega', 'Padel': 'Pádel', 'Player': 'Jugador', 'Level 1': 'Nivel 1', 'Saved on this device': 'Guardado en este dispositivo',
+  'Play': 'Juega', 'Padel': 'Pádel', 'Player': 'Jugador', 'Level 1': 'Nivel 1', 'Saved on this device': 'Guardado aquí',
   '▶ Play now': '▶ Jugar ya', 'Choose your level and play': 'Elige tu nivel y juega', 'Championships': 'Torneos',
   'Win titles from the Lowveld Club Open to the World Finals.': 'Gana títulos desde el Lowveld Club Open hasta las Finales Mundiales.',
-  'Win titles from the Lowveld Club Open to the World Padel Finals.': 'Gana títulos desde el Lowveld Club Open hasta las World Padel Finals.',
+  'Win titles from the Lowveld Club Open to the World Padel Finals.': 'Títulos del Lowveld Club Open a las World Padel Finals.',
   'Quick match': 'Partido rápido', 'Pick a partner and a level, play one set.': 'Elige compañero y nivel, juega un set.',
   'My player': 'Mi jugador', 'Skills and look.': 'Habilidades y aspecto.', 'Partners': 'Compañeros', 'Choose who plays beside you.': 'Elige quién juega a tu lado.',
   'Challenges': 'Retos', '15 padel missions. Earn up to 3 stars each.': '15 misiones de pádel. Hasta 3 estrellas cada una.',
@@ -113,6 +113,18 @@ const ES = {
   'WASD moves; on your serve arrows aim and Space serves. In a rally Space swings (hold ↑ for power), Shift lobs, Z drops, and G plays a back-glass shot when available.': 'WASD te mueve; en tu saque las flechas apuntan y Espacio saca. En el punto Espacio golpea (mantén ↑ para potencia), Shift tira globo, Z deja y G juega la contrapared cuando se puede.',
   'On a high ball: tap for a': 'En bola alta: toca para una', 'bandeja': 'bandeja', ', swipe sideways (or hold ← / →) for a': ', desliza de lado (o mantén ← / →) para una', 'víbora': 'víbora', ', swipe up (or hold ↑) to': ', desliza arriba (o mantén ↑) para', 'smash': 'rematar',
   'graphics auto': 'gráficos auto', 'graphics medium': 'gráficos medios', 'graphics low': 'gráficos bajos', 'Enter': 'Entrar', 'Flawless': 'Impecable', 'From 0–40': 'Desde 0–40', 'Club': 'Club', 'Legend': 'Leyenda',
+  // play a friend online
+  'Play a friend': 'Reta a un amigo', 'Send a link. You against your friend, online.': 'Envía un enlace y juega contra él.', 'Online': 'Online',
+  'You play against your friend. The computer plays as both partners. No sign-up needed.': 'Juegas contra tu amigo. El ordenador hace de compañero de los dos. No hace falta registrarse.',
+  'Invite a friend': 'Invitar a un amigo', 'Match code': 'Código del partido', 'Share on WhatsApp': 'Compartir por WhatsApp', 'Copy link': 'Copiar enlace', 'Cancel': 'Cancelar',
+  'Connection lost': 'Se perdió la conexión', 'Waiting for your friend to reconnect…': 'Esperando a que tu amigo vuelva a conectarse…', 'End match': 'Terminar partido',
+  'Could not reach the online service. Check your connection and try again.': 'No se pudo conectar con el servicio online. Revisa tu conexión y vuelve a intentarlo.',
+  'Waiting for your friend to join…': 'Esperando a que se una tu amigo…', 'Link copied. Send it to your friend.': 'Enlace copiado. Envíaselo a tu amigo.',
+  'Joining your friend’s match…': 'Entrando al partido de tu amigo…', 'Could not find that match. Ask your friend to send a new link.': 'No se encontró ese partido. Pídele a tu amigo un enlace nuevo.',
+  'This match already has two players.': 'Este partido ya tiene dos jugadores.', 'Connected. Starting…': 'Conectado. Empezando…',
+  'Your friend left. Send the link again to play.': 'Tu amigo se fue. Envía el enlace otra vez para jugar.', 'Your friend closed the match.': 'Tu amigo cerró el partido.',
+  'Your friend left the match': 'Tu amigo dejó el partido', 'The match ends here and does not count.': 'El partido termina aquí y no cuenta.',
+  'Tap to serve': 'Toca para sacar', 'Press space to serve': 'Pulsa espacio para sacar', 'waiting for the connection to come back…': 'esperando a que vuelva la conexión…',
   // exhibition, toss, pause
   'Exhibition': 'Exhibición', 'Partner': 'Compañero', 'Length': 'Duración', '3 games': '3 juegos', 'Full set · 6': 'Set completo · 6', 'Quick matches give a little XP but no prize money.': 'Los partidos rápidos dan algo de XP pero no premio.',
   'Go to coin toss': 'Ir al sorteo', 'Coin toss': 'Sorteo', 'You won the toss': 'Ganaste el sorteo', 'Choose whether to serve or receive first.': 'Elige si sacas o restas primero.', 'Start by': 'Empezar',
@@ -155,6 +167,7 @@ const ES = {
 };
 // Phrases built from parts
 const ES_PAT = [
+  [/^(.+) joined\. Starting…$/, (m, n) => n + ' se unió. Empezando…'], [/^You beat (.+) (\d+[–-]\d+)\.$/, (m, n, sc) => `Le ganaste a ${n} ${sc}.`], [/^You lost to (.+) (\d+[–-]\d+)\.$/, (m, n, sc) => `Perdiste contra ${n} ${sc}.`],
   [/^You and (.+?) (beat|lost to) (.+?) (\d+[–-]\d+)\.(?: (.*))?$/, (m, a, v, b, s, rest) => `${v === 'beat' ? 'Victoria' : 'Derrota'} con ${a} ante ${b} ${s}.` + (rest ? ' ' + tr(rest) : '')],
   [/^Partner: (.+)$/, (m, x) => 'Compañero: ' + x], [/^(\d+) ranking points · (\d+) XP this week$/, (m, a, b) => `${a} puntos de ranking · ${b} XP esta semana`],
   [/^(\d+) teams · winner's prize (\d+) coins · opponents rated (\d+)–(\d+)(.*)$/, (m, n, p, a, b, r) => `${n} parejas · premio al campeón ${p} monedas · rivales de nivel ${a}–${b}` + r.replace(' · won ×', ' · ganado ×')],

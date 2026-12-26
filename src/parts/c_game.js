@@ -1486,10 +1486,10 @@ function courtCamera(outPos, outLook, aspect, mode, ballY, ballX = 0, ballZ = 0)
 // Landscape cameras (owner 23 Dec: the far, flat landscape view "is not doing it"). b (default): closer broadcast view that
 // follows the play a little; c: lower and wider behind your player; a: the current view (default). Try with ?lcam=b / ?lcam=c.
 const LCAM = { a: { l: { y: 6.0, z: 23.0, fz: 0, lz: 0, fx: 0, bx: 0, fov: 25 }, lw: { y: 6.2, z: 23.0, fz: 0, lz: 0.2, fx: 0, bx: 0, fov: 24 } },
-  b: { l: { y: 8.6, z: 18.4, fz: .08, lz: 2.2, fx: .22, bx: .10, fov: 37 }, lw: { y: 8.4, z: 18.8, fz: .08, lz: 2.4, fx: .22, bx: .10, fov: 34 } },
+  b: { l: { y: 8.6, z: 18.4, fz: .08, lz: 2.8, fx: .22, bx: .10, fov: 37 }, lw: { y: 8.4, z: 18.8, fz: .08, lz: 3.0, fx: .22, bx: .10, fov: 34 } },
   c: { l: { y: 5.6, z: 15.6, fz: .2, lz: .4, fx: .45, bx: .12, fov: 50 }, lw: { y: 5.4, z: 15.8, fz: .2, lz: .6, fx: .45, bx: .12, fov: 46 } },
   d: { l: { y: 11.5, z: 21.5, fz: .08, lz: 1.6, fx: .30, bx: .10, fov: 33 }, lw: { y: 11.0, z: 22.0, fz: .08, lz: 1.8, fx: .30, bx: .10, fov: 30 } } };   // d: the upright view's look, sideways (high behind, whole court, players a good size)
-const LCAM_PICK = LCAM[(typeof location !== 'undefined' && (new URLSearchParams(location.search).get('lcam') || '')).toLowerCase()] || LCAM.a;   // default stays the current view until the owner picks
+const LCAM_PICK = LCAM[(typeof location !== 'undefined' && (new URLSearchParams(location.search).get('lcam') || '')).toLowerCase()] || LCAM.b;   // owner picked B on 26 Dec (closer broadcast, court lifted clear of the shot buttons); ?lcam=a for the old view
 const CAMC = { l: LCAM_PICK.l, lw: LCAM_PICK.lw, p: { y: 11.2, z: 16.4, fz: .08, lz: .6, fx: .06, bx: .03, fov: 62 } };
 // Upright phones (owner, S22 21 Dec: "the court is cut off on both sides"): the whole court must fit, both near corners
 // and your partner, with your player following as before. Solved for the biggest players that still fit the 10 m width,

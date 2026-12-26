@@ -28,9 +28,10 @@ for(const [w,h,touch] of viewports){
  // Owner (22 Dec): no high serve camera in landscape; the play camera stays for the serve, so service framing is unchanged in both orientations.
  // Portrait got a new play camera on 25 Dec (owner-approved 'Play now' release, portraitCam b), so in portrait the
  // check is that the serve uses that same play camera (no separate serve camera), not that it matches the old build.
- if(w>h) assert(Math.abs(newDepth-oldDepth)<1e-5,'landscape service framing must remain the play camera');
- else { const sv=depth(P,w,h); P.S.phase='rally'; Q.setCamera(true); const play=depth(P,w,h); P.S.phase='serveWait'; Q.setCamera(true);
-  assert(Math.abs(sv-play)<1e-5,'portrait service framing must remain the play camera'); }
+ // Landscape got a new play camera on 26 Dec (owner picked view B), so both orientations now check that the serve
+ // uses the same camera as play (no separate serve camera), not that it matches the old build.
+ { const sv=depth(P,w,h); P.S.phase='rally'; Q.setCamera(true); const play=depth(P,w,h); P.S.phase='serveWait'; Q.setCamera(true);
+  assert(Math.abs(sv-play)<1e-5,(w>h?'landscape':'portrait')+' service framing must remain the play camera'); }
  assert.equal(P.gfx.court.material.type,'MeshBasicMaterial');
  assert.equal(P.gfx.court.material.toneMapped,false);assert.equal(P.gfx.court.material.fog,false);
  assert.equal(P.gfx.court.material.map.encoding,THREE.sRGBEncoding);
@@ -41,7 +42,7 @@ for(const [w,h,touch] of viewports){
    for(const x of [.22,2.4,4.7])for(const z of [-.92,-3.8,-6.7]){
      P.S.serveAim.x=-side*x;P.S.serveAim.z=z;P.draw(1/60);
      const [px,py]=project(P,w,h,-side*x,z);
-     assert(!pin.hidden);assert(px>14&&px<w-14&&py>14&&py<h-14,'serve pin clipped');
+     assert(!pin.hidden);assert(px>14&&px<w-14&&py>14&&py<h-14,'serve pin clipped '+w+'x'+h+' at '+px.toFixed(0)+','+py.toFixed(0));
      assert(Math.abs(parseFloat(pin.style.left)*w/100-px)<1e-4);
      assert(Math.abs(parseFloat(pin.style.top)*h/100-py)<1e-4);
      checks++;
@@ -52,9 +53,10 @@ for(const [w,h,touch] of viewports){
  // Owner decision 22 Dec: court blue = London Padel Club royal blue #0B56F8-#0E5DF9 (replaces the earlier 'deeper than before' grade).
  assert(afterMean[2]>=215&&afterMean[1]>=65&&afterMean[1]<=105&&afterMean[0]<=40,'turf must sit in the owner-approved royal blue: '+afterMean);
  P.S.phase='rally';P.draw(1/60);assert(pin.hidden);
- // Target camera returns to the exact baseline rally transform, not a new rally view.
- a.P.S.phase='rally';a.Q.setCamera(true);Q.setCamera(true);
- assert(P.camera.position.distanceTo(a.P.camera.position)<1e-6);assert.equal(P.camera.fov,a.P.camera.fov);
+ // After the serve the camera returns to the play camera exactly (no serve offset left behind). Both play cameras
+ // changed by owner decision (portrait 25 Dec, landscape view B 26 Dec), so this no longer compares with the old build.
+ Q.setCamera(true);const pos1=P.camera.position.clone(),fov1=P.camera.fov;P.S.phase='serveWait';Q.setCamera(true);P.S.phase='rally';Q.setCamera(true);
+ assert(P.camera.position.distanceTo(pos1)<1e-6);assert.equal(P.camera.fov,fov1);
  console.log(w+'x'+h+' '+(touch?'touch':'desktop')+' service depth '+oldDepth.toFixed(1)+' -> '+newDepth.toFixed(1)+' px; texture mean '+beforeMean+' -> '+afterMean+'; exact pin and unchanged rally camera');
 }
 console.log('PASS '+checks+' two-sided aim projections, both orientations; calibrated colour path and unchanged rally camera');

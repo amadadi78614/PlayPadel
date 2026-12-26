@@ -58,15 +58,45 @@ function applause(vol = 1, ooh = false) {
   const n = nz(ctx, 1.6), f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = .6;
   const g = env(ctx, t0, .07 * vol, .2, 1.3); n.connect(f); f.connect(g); g.connect(o); n.start(t0, Math.random()); n.stop(t0 + 1.7);
 }
+// Background: a Lowveld day in the bush instead of the old filtered-noise crowd murmur (owner, 26 Dec). A soft breeze,
+// birds (warblers, a dove's "coo-coo-coo", a whistling bou-bou call), now and then a distant elephant trumpet or a
+// lion's roar far off. All made in Web Audio (no recordings, nothing to license), low enough to sit under the game.
 let crowdNode = null;
 function crowd(on) {
   const ctx = actx; if (!ctx) return;
-  if (!on || !settings.sound) { if (crowdNode) { try { crowdNode.g.gain.setTargetAtTime(0, ctx.currentTime, .3); const { n, lfo, g } = crowdNode; setTimeout(() => { try { n.stop(); lfo.stop(); g.disconnect(); } catch (e) {} }, 1500); } catch (e) {} crowdNode = null; } return; }
+  if (!on || !settings.sound) { if (crowdNode) { const c = crowdNode; crowdNode = null; clearTimeout(c.tm); try { c.g.gain.setTargetAtTime(0, ctx.currentTime, .4); setTimeout(() => { try { c.n.stop(); c.g.disconnect(); } catch (e) {} }, 2000); } catch (e) {} } return; }
   if (crowdNode) return;
-  const n = nz(ctx, 3); n.loop = true; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 500; f.Q.value = .5;
-  const g = ctx.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(.022, ctx.currentTime, 1);
-  const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = .17; lg.gain.value = .008; lfo.connect(lg); lg.connect(g.gain); lfo.start();
-  n.connect(f); f.connect(g); g.connect(out(ctx)); n.start(); crowdNode = { n, g, lfo };
+  const g = ctx.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(1, ctx.currentTime, 1.2); g.connect(out(ctx));
+  const n = nz(ctx, 4); n.loop = true; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 180;
+  const bg = ctx.createGain(); bg.gain.value = .006; n.connect(hp); hp.connect(lp); lp.connect(bg); bg.connect(g); n.start();   // breeze through the grass
+  const node = crowdNode = { n, g, tm: 0, nextBig: ctx.currentTime + 18 + Math.random() * 20 };
+  const R = (a, b) => a + Math.random() * (b - a);
+  const chirp = (t, f0, f1, d, v, pan) => { const o = ctx.createOscillator(), e = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null; o.type = 'sine';
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d); e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(v * 1.7, t + d * .2); e.gain.exponentialRampToValueAtTime(.0001, t + d);
+    o.connect(e); if (p) { p.pan.value = pan; e.connect(p); p.connect(g); } else e.connect(g); o.start(t); o.stop(t + d + .02); };
+  const bird = t => { const kind = Math.random(), pan = R(-.8, .8);
+    if (kind < .45) { const base = R(2600, 4200), k = 3 + (Math.random() * 6 | 0); for (let i = 0; i < k; i++) chirp(t + i * R(.07, .11), base * R(.9, 1.25), base * R(1.1, 1.5), R(.05, .08), R(.010, .018), pan); }          // warbler trill
+    else if (kind < .7) { for (let i = 0; i < 3; i++) chirp(t + i * .42 + (i === 2 ? .12 : 0), 520, 470, i === 1 ? .34 : .26, .016, pan); }                                                               // dove: coo-COO-coo
+    else if (kind < .88) { chirp(t, 1300, 1250, .22, .014, pan); chirp(t + .28, 1000, 960, .3, .013, -pan); }                                                                                                       // bou-bou duet whistle
+    else { const base = R(5200, 6800); for (let i = 0; i < 2; i++) chirp(t + i * .16, base, base * .7, .09, .008, pan); } };                                                                                         // sunbird tsip-tsip
+  const elephant = t => { const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), e = ctx.createGain(), vib = ctx.createOscillator(), vg = ctx.createGain();
+    o.type = 'sawtooth'; o2.type = 'square'; o.frequency.setValueAtTime(380, t); o.frequency.linearRampToValueAtTime(720, t + .35); o.frequency.linearRampToValueAtTime(640, t + 1.1); o.frequency.linearRampToValueAtTime(520, t + 1.5);
+    o2.frequency.setValueAtTime(383, t); o2.frequency.linearRampToValueAtTime(726, t + .35); o2.frequency.linearRampToValueAtTime(646, t + 1.1); o2.frequency.linearRampToValueAtTime(524, t + 1.5);
+    vib.frequency.value = 7; vg.gain.value = 18; vib.connect(vg); vg.connect(o.frequency); vg.connect(o2.frequency);
+    f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 2.5; f2.type = 'lowpass'; f2.frequency.value = 2600;
+    e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(.05, t + .25); e.gain.setValueAtTime(.045, t + 1.1); e.gain.exponentialRampToValueAtTime(.0001, t + 1.7);
+    o.connect(f); o2.connect(f); f.connect(f2); f2.connect(e); e.connect(g); [o, o2, vib].forEach(x => { x.start(t); x.stop(t + 1.8); });
+    burst(ctx, t, 'bandpass', 1800, 1.5, .5, .012, g); };                                                                                                                                                       // trumpet, far off
+  const lion = t => { const step = (t0, d, f0, f1, v) => { const o = ctx.createOscillator(), am = ctx.createOscillator(), ag = ctx.createGain(), lpf = ctx.createBiquadFilter(), e = ctx.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f1, t0 + d); am.frequency.value = R(22, 30); ag.gain.value = .5;
+      lpf.type = 'lowpass'; lpf.frequency.value = 520; e.gain.setValueAtTime(0, t0); e.gain.linearRampToValueAtTime(v, t0 + d * .25); e.gain.exponentialRampToValueAtTime(.0001, t0 + d);
+      const amp = ctx.createGain(); amp.gain.value = .5; am.connect(ag); ag.connect(amp.gain); o.connect(lpf); lpf.connect(amp); amp.connect(e); e.connect(g); [o, am].forEach(x => { x.start(t0); x.stop(t0 + d + .05); }); };
+    step(t, 1.9, 150, 85, .09); let tt = t + 2.3; for (let i = 0; i < 5; i++) { step(tt, .55 - i * .05, 120 - i * 6, 80, .07 - i * .01); tt += .75 + i * .12; } };                                                 // roar, then grunts fading
+  const tick = () => { if (crowdNode !== node || !settings.sound) return; const t = ctx.currentTime + .05;
+    bird(t); if (Math.random() < .35) bird(t + R(.4, 1.2));
+    if (t > node.nextBig) { (Math.random() < .55 ? elephant : lion)(t + R(.5, 2)); node.nextBig = t + R(45, 90); }
+    node.tm = setTimeout(tick, R(1400, 4200)); };
+  node.tm = setTimeout(tick, 600);
 }
 const SAY = { '0': 'love', '15': 'fifteen', '30': 'thirty', '40': 'forty', 'AD': 'advantage' };
 function speak(text) {

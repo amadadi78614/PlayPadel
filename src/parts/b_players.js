@@ -223,6 +223,9 @@ function kitInk(color) {
   const rgb = new THREE.Color(color);
   return .2126*rgb.r + .7152*rgb.g + .0722*rgb.b > .57 ? '#091d3c' : '#f8faff';
 }
+function kitSecond(color) {   // two-tone kits (owner 27 Dec, after Padel Legends): navy yoke and sleeves on light shirts, white on dark ones
+  const c = new THREE.Color(color); return .2126*c.r + .7152*c.g + .0722*c.b > .3 ? '#14223d' : '#eef2f7';
+}
 function kitNumber(num) { return String(clamp(Math.round(Number(num) || 1), 1, 99)); }
 function jerseyArt(color, name, num, back) {
   const c = document.createElement('canvas'); c.width = c.height = KIT_ART;
@@ -238,18 +241,22 @@ function jerseyArt(color, name, num, back) {
     g.strokeStyle=shade(color,1.30); g.lineWidth=2; g.beginPath(); g.moveTo(30,0);
     g.lineTo(15,h*.48); g.lineTo(35,h); g.stroke(); g.restore();
   }
+  // shoulder yoke in the second colour, with a V at the front and a bright piping line
+  { const sec=kitSecond(color), yb=back?h*.11:h*.15, yv=back?h*.11:h*.24;
+    g.fillStyle=sec; g.beginPath(); g.moveTo(0,0); g.lineTo(w,0); g.lineTo(w,yb); g.lineTo(w*.5,yv); g.lineTo(0,yb); g.closePath(); g.fill();
+    g.strokeStyle=shade(color,1.35); g.lineWidth=4; g.beginPath(); g.moveTo(0,yb+3); g.lineTo(w*.5,yv+3); g.lineTo(w,yb+3); g.stroke(); }
   const rnd=mulberry32(0x4b495450);
   for(let y=0;y<h;y+=3)for(let x=0;x<w;x+=3){g.fillStyle=rnd()<.5?'rgba(0,0,0,.065)':'rgba(255,255,255,.13)';g.fillRect(x+(y%2),y,1,2);}
   g.textAlign='center'; g.textBaseline='middle'; g.fillStyle=ink;
   if(back){
-    g.font='bold 30px Arial, sans-serif'; g.fillText(kitName(name),w*.5,h*.25,w*.69);
+    g.font='bold 30px Arial, sans-serif'; g.fillText(kitName(name),w*.5,h*.27,w*.69);
     g.font='bold 103px Arial, sans-serif'; g.fillText(kitNumber(num),w*.5,h*.56,w*.65);
     g.font='bold 12px Arial, sans-serif'; g.fillText('PLAYPADEL',w*.5,h*.82,w*.6);
   }else{
     // Original PlayPadel monogram and understated front number on the chest.
-    g.font='bold 28px Arial, sans-serif'; g.fillText('PP',w*.67,h*.28,w*.20);
-    g.font='bold 14px Arial, sans-serif'; g.fillText('PLAYPADEL',w*.5,h*.43,w*.66);
-    g.font='bold 28px Arial, sans-serif'; g.fillText(kitNumber(num),w*.33,h*.28,w*.20);
+    g.font='bold 28px Arial, sans-serif'; g.fillText('PP',w*.67,h*.36,w*.20);
+    g.font='bold 14px Arial, sans-serif'; g.fillText('PLAYPADEL',w*.5,h*.50,w*.66);
+    g.font='bold 28px Arial, sans-serif'; g.fillText(kitNumber(num),w*.33,h*.36,w*.20);
   }
   return g.getImageData(0,0,w,h).data;
 }
@@ -308,7 +315,7 @@ function makeJerseyTexture(source,look,num,name){
   const front=jerseyArt(look.shirt,name,num,false),back=jerseyArt(look.shirt,name,num,true);
   const tex=canvasTex(KIT_SIZE,KIT_SIZE,(g,w,h)=>{
     const img=g.createImageData(w,h),d=img.data,rnd=mulberry32(0x504b4954);
-    const rgb=new THREE.Color(look.shirt);
+    const rgb=new THREE.Color(kitSecond(look.shirt));
     for(let i=0;i<mapping.length;i++){
       let k=mapping[i],j=i*4;if(k>=0){
         const rear=k>=KIT_ART*KIT_ART; k%=KIT_ART*KIT_ART;
@@ -469,6 +476,11 @@ function realBodyFor(look, slot) {
   if (look.body && REAL_BODIES.includes(look.body)) return look.body;
   return slot % 2 ? 'josh' : 'remy';
 }
+// Soft rim light on players only (fresnel in the shader, no extra lights): lifts them off the court like a broadcast key-back light.
+function addRim(m, k) { if (!m || m.userData.rim) return m; m.userData.rim = true; const kk = (k == null ? .55 : k).toFixed(2);
+  m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>',
+    '#include <emissivemap_fragment>\n  { float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); totalEmissiveRadiance += vec3(1.0, .93, .82) * pow(fr, 3.0) * ' + kk + '; }'); };
+  m.customProgramCacheKey = () => 'rim' + kk; return m; }
 function makeRealPlayer(look, num, marker, slot, name) {
   const body = realBodyFor(look, slot || 0), src = REAL.chars[body];
   const g = new THREE.Group(), J = { real: true, body };
@@ -480,14 +492,15 @@ function makeRealPlayer(look, num, marker, slot, name) {
     if (o.isMesh) { o.castShadow = dynShadows(); o.userData.caster = true; o.frustumCulled = false;
       if (REAL_SHIRT.test(o.name)) {
         const source=garments.get(o.name), custom=source?makeJerseyTexture(source,look,num,name):null;
-        o.material = new THREE.MeshStandardMaterial({color:custom?0xffffff:srgb(look.shirt),map:custom||realFabric,roughness:.78});
+        o.material = addRim(new THREE.MeshStandardMaterial({color:custom?0xffffff:srgb(look.shirt),map:custom||realFabric,roughness:.78}));
       }
       // Proper match kit: team shorts and clean white court sneakers instead of the models' street clothes.
-      else if (/Pants|Bottoms/.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: srgb(look.shorts || '#1b2433'), map: realFabric, roughness: .82 });
+      else if (/Pants|Bottoms/.test(o.name)) o.material = addRim(new THREE.MeshStandardMaterial({ color: srgb(look.shorts || '#1b2433'), map: realFabric, roughness: .82 }), .3);
       else if (/Shoes|Sneakers/.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: srgb(0xf1f3f6), normalMap:o.material?.normalMap||null, roughness: .55 }); }
     if (o.name === 'kitCap') { const h = [...String(look.shirt) + (num || 0) + slot].reduce((a, ch) => a * 31 + ch.charCodeAt(0) | 0, 7);
       o.visible = look.cap !== undefined ? !!look.cap : (Math.abs(h) % 2 === 0);
       const cm = new THREE.MeshStandardMaterial({ color: srgb(Math.abs(h) % 3 ? '#f4f6f9' : look.shirt), roughness: .75 }); o.traverse(q => { if (q.isMesh) q.material = cm; }); } });
+  m.traverse(o => { if (o.isMesh && o.material && o.material.isMeshStandardMaterial && !o.material.userData.rim) addRim(o.material, .4); });   // skin, hair and shoes get the same soft rim
   // racket in the right hand, sized in world metres whatever the skeleton's units
   const rk = new THREE.Group();
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(.018, .017, .13, 8), mat('#1b1b1b', .5)); grip.position.y = -.01; rk.add(grip);

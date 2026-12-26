@@ -122,6 +122,23 @@ $('resCommentSend') && $('resCommentSend').addEventListener('click', async () =>
   if (online.on) { try { await sb('/rest/v1/rpc/game_feedback_send', { p_id: online.id, p_secret: online.secret, p_rating: null, p_message: 'Comment · ' + t.slice(0, 500), p_platform: PLATFORM, p_version: APP_VERSION, p_device: (navigator.userAgent || '').slice(0, 200) }); } catch (err) {} }
   $('resComment').hidden = true; $('resRateLbl').textContent = 'Thanks, we read every comment.';
 });
+// Rating pop-up: after the 3rd finished match (again after the 8th and 20th if not rated). It drives the result
+// screen's own stars and comment box, so a rating is recorded and sent exactly as before (nothing sent on a test build).
+const RATE_ASK_AT = [3, 8, 20];
+function noteFinishedMatch(mode) {
+  if (!/^(quick|career|challenge)$/.test(mode || '')) return;
+  const n = (+store.get('finished', '0') || 0) + 1; store.set('finished', String(n));
+  if (store.get('rated', '') === '1' || !RATE_ASK_AT.includes(n) || PORTAL) return;
+  setTimeout(() => { if (!$('result').hidden) { $('rateAskMore').hidden = true; $('rateAskStars').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false'));
+    $('rateAskTitle').textContent = 'Enjoying PlayPadel?'; $('rateAsk').hidden = false; } }, 1400);
+}
+$('rateAskStars').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const v = +b.dataset.v;
+  $('rateAskStars').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.v <= v)));
+  const rb = $('resStars').querySelector('[data-v="' + v + '"]'); if (rb) rb.click();
+  store.set('rated', '1'); $('rateAskTitle').textContent = v >= 4 ? 'Thank you!' : 'Thanks, tell us more'; $('rateAskMore').hidden = false; $('rateAskText').focus(); });
+$('rateAskSend').addEventListener('click', () => { const t = $('rateAskText').value.trim();
+  if (t && $('resCommentText')) { $('resCommentText').value = t; $('resCommentSend').click(); } $('rateAskText').value = ''; $('rateAsk').hidden = true; });
+$('rateAskLater').addEventListener('click', () => { $('rateAsk').hidden = true; });
 $('resShare').addEventListener('click', async () => {
   const list = rateList(), avg = list.reduce((a, r) => a + r.stars, 0) / Math.max(1, list.length);
   const text = 'PlayPadel test ratings (' + list.length + ' games, average ' + avg.toFixed(1) + '/5)\n' + list.slice(-15).map(r => r.at + ' ' + '★'.repeat(r.stars) + ' ' + r.game).join('\n');

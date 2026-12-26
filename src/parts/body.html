@@ -90,6 +90,16 @@
 </div>
 
 <!-- CHAMPIONSHIPS -->
+<div id="rateAsk" class="rateAsk" hidden role="dialog" aria-labelledby="rateAskTitle">
+  <div class="card rateAskCard">
+    <h2 id="rateAskTitle">Enjoying PlayPadel?</h2>
+    <p class="sub" id="rateAskSub">Tap the stars. It takes two seconds and tells us what to fix next.</p>
+    <div class="seg stars big" id="rateAskStars"><button data-v="1" aria-label="1 star">★</button><button data-v="2" aria-label="2 stars">★</button><button data-v="3" aria-label="3 stars">★</button><button data-v="4" aria-label="4 stars">★</button><button data-v="5" aria-label="5 stars">★</button></div>
+    <div id="rateAskMore" hidden><textarea id="rateAskText" maxlength="500" rows="3" placeholder="What should we fix or add? (optional)"></textarea>
+      <button class="btn" id="rateAskSend">Send</button></div>
+    <button class="btn ghost small" id="rateAskLater">Not now</button>
+  </div>
+</div>
 <div class="overlay" id="champs" hidden>
   <div class="card wide">
     <div class="topbar"><button class="back" data-go="home">← Home</button><span class="coins" id="champCoins">0</span></div>

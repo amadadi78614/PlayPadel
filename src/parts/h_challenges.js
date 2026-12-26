@@ -82,7 +82,7 @@ function finishChallenge() {
   const id = d.id, idx = CHALLENGES.findIndex(c => c.id === id), next = CHALLENGES[idx + 1], perfect = CH.done && CH.stars === 3;
   $('btnResNext').onclick = () => { if (perfect && next && chStars() >= CH_UNLOCK[next.tier]) startChallenge(next.id); else startChallenge(id); };
   if (CH.done) { sfx('cheer'); buzz([30, 50, 30]); }
-  CH = null; showScreen('result');
+  CH = null; showScreen('result'); if (typeof noteFinishedMatch === 'function') noteFinishedMatch('challenge');
 }
 function showChallenges() {
   const have = chStars(); let html = '';

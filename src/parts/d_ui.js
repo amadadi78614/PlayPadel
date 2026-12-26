@@ -80,6 +80,7 @@ function finishMatch(forfeit) {
   $('btnResNext').textContent = ctx.mode === 'career' ? (career.tour ? 'Back to the draw' : 'Championships') : 'Play again';
   $('btnResNext').onclick = () => { if (ctx.mode === 'career') { career.tour ? showBracket() : showChamps(); } else showToss({ ...ctx, opp: makeOpp(diffBand()) }); };
   showScreen('result');
+  if (typeof noteFinishedMatch === 'function') noteFinishedMatch(ctx.mode);
 }
 
 function gainXp(xp) { addWeekXp(xp); career.xp += xp; let ups = 0;
@@ -88,7 +89,7 @@ function gainXp(xp) { addWeekXp(xp); career.xp += xp; let ups = 0;
 const SCREENS = ['home', 'challenges', 'champs', 'bracketView', 'player', 'partners', 'quick', 'toss', 'pause', 'result', 'training', 'leaders', 'settings', 'feedback'];
 function showScreen(id) {
   if (id === 'result' && typeof resetRate === 'function') resetRate();
-  SCREENS.forEach(s => { $(s).hidden = s !== id; });
+  SCREENS.forEach(s => { $(s).hidden = s !== id; }); if (id !== 'result' && $('rateAsk')) $('rateAsk').hidden = true;
   if (id) { S.phase = 'menu'; S.paused = false; $('hud').hidden = true; if (id !== 'pause') crowd(false); }
   document.querySelectorAll('.coins').forEach(el => { if (el.id !== 'homeCoins' && el.id !== 'chalStars') el.textContent = career.coins; });
 }
@@ -142,7 +143,8 @@ function showBracket() {
 }
 $('btnPlayNext').addEventListener('click', () => { const T = career.tour, m = ourMatch(); if (!m) return;
   const opp = T.teams[m.a === 0 ? m.b : m.a].opp, t = TIER[T.tier];
-  showToss({ mode: 'career', partner: career.partner, games: 3, opp, label: t.name + ' · ' + ROUND_NAMES[t.size][T.round] }); });
+  const last = T.round === Math.log2(t.size) - 1, ramp = T.round * .05 + (last ? .05 : 0);   /* each round tougher than the last; the final is the hardest match of the event */
+  showToss({ mode: 'career', partner: career.partner, games: 3, opp, ramp, label: t.name + ' · ' + ROUND_NAMES[t.size][T.round] }); });
 $('btnRetire').addEventListener('click', e => { const b = e.currentTarget;
   if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Tap again to withdraw (no prize money)'; return; }
   career.tour = null; saveCareer(); showChamps(); });

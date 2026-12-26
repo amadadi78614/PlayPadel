@@ -460,6 +460,15 @@ body.srv-me #proPad { opacity:.8; }
   #call { top: calc(150px + env(safe-area-inset-top, 0px)); }
 }
 @media (max-width: 520px), (orientation: landscape) and (max-height: 480px) { body.srv-me #round { visibility: hidden; } }
+/* rating pop-up after a few finished matches */
+.rateAsk { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 18px; background: #050912b8; backdrop-filter: blur(3px); animation: rateIn .25s ease-out; }
+.rateAsk[hidden] { display: none; }
+.rateAskCard { width: min(360px, 100%); text-align: center; display: grid; gap: 12px; padding: 22px 18px; background: linear-gradient(180deg, #16233f, #0c1529); border: 1px solid #ffffff24; border-radius: 20px; box-shadow: 0 18px 50px #0009; }
+.rateAskCard h2 { margin: 0; font-size: 22px; }
+.rateAskCard .stars.big button { font-size: 34px; min-width: 52px; min-height: 52px; }
+.rateAskCard textarea { width: 100%; box-sizing: border-box; border-radius: 12px; padding: 10px; font: inherit; background: #0b1528; color: inherit; border: 1px solid #ffffff2e; resize: none; }
+#rateAskMore { display: grid; gap: 10px; } #rateAskMore[hidden] { display: none; }
+@keyframes rateIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 </style>
 
 <div id="stage" aria-label="Padel court"></div>
@@ -553,6 +562,16 @@ body.srv-me #proPad { opacity:.8; }
 </div>
 
 <!-- CHAMPIONSHIPS -->
+<div id="rateAsk" class="rateAsk" hidden role="dialog" aria-labelledby="rateAskTitle">
+  <div class="card rateAskCard">
+    <h2 id="rateAskTitle">Enjoying PlayPadel?</h2>
+    <p class="sub" id="rateAskSub">Tap the stars. It takes two seconds and tells us what to fix next.</p>
+    <div class="seg stars big" id="rateAskStars"><button data-v="1" aria-label="1 star">★</button><button data-v="2" aria-label="2 stars">★</button><button data-v="3" aria-label="3 stars">★</button><button data-v="4" aria-label="4 stars">★</button><button data-v="5" aria-label="5 stars">★</button></div>
+    <div id="rateAskMore" hidden><textarea id="rateAskText" maxlength="500" rows="3" placeholder="What should we fix or add? (optional)"></textarea>
+      <button class="btn" id="rateAskSend">Send</button></div>
+    <button class="btn ghost small" id="rateAskLater">Not now</button>
+  </div>
+</div>
 <div class="overlay" id="champs" hidden>
   <div class="card wide">
     <div class="topbar"><button class="back" data-go="home">← Home</button><span class="coins" id="champCoins">0</span></div>
@@ -3224,7 +3243,7 @@ function configureAI(ctx) {
   const pa = PART[ctx.partner], st = pa.st;
   players.Partner.ai = { speed: 4.1 + st.speed * .2, err: clamp(.17 - st.control * .012, .04, .2), reach: .9 + st.reach * .03, power: .9 + st.power * .03, style: pa.style, react: clamp(.24 - st.speed * .015, .08, .22) };
   for (const [i, k] of [[0, 'CPU Left'], [1, 'CPU Right']]) { const r = ctx.opp.ratings[i];
-    const D = diffCfg(), rr = clamp(r + D.shift, .05, .99);   // difficulty level moves the opponents up or down
+    const D = diffCfg(), rr = clamp(r + D.shift + (ctx.ramp || 0), .05, .99);   // difficulty level moves the opponents up or down; championship rounds ramp up (ctx.ramp)
     players[k].ai = { speed: (3.9 + rr * 2.1) * D.speed, err: clamp((.21 - rr * .14) * D.err, .025, .3), reach: .92 + rr * .18, power: .9 + rr * .25, style: ctx.opp.styles[i], react: clamp((.3 - rr * .2) * D.react, .07, .4) }; }
   S.humanAims = [];
 }
@@ -5200,7 +5219,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = 'f8b1f70', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '20a054b', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -5322,6 +5341,23 @@ $('resCommentSend') && $('resCommentSend').addEventListener('click', async () =>
   if (online.on) { try { await sb('/rest/v1/rpc/game_feedback_send', { p_id: online.id, p_secret: online.secret, p_rating: null, p_message: 'Comment · ' + t.slice(0, 500), p_platform: PLATFORM, p_version: APP_VERSION, p_device: (navigator.userAgent || '').slice(0, 200) }); } catch (err) {} }
   $('resComment').hidden = true; $('resRateLbl').textContent = 'Thanks, we read every comment.';
 });
+// Rating pop-up: after the 3rd finished match (again after the 8th and 20th if not rated). It drives the result
+// screen's own stars and comment box, so a rating is recorded and sent exactly as before (nothing sent on a test build).
+const RATE_ASK_AT = [3, 8, 20];
+function noteFinishedMatch(mode) {
+  if (!/^(quick|career|challenge)$/.test(mode || '')) return;
+  const n = (+store.get('finished', '0') || 0) + 1; store.set('finished', String(n));
+  if (store.get('rated', '') === '1' || !RATE_ASK_AT.includes(n) || PORTAL) return;
+  setTimeout(() => { if (!$('result').hidden) { $('rateAskMore').hidden = true; $('rateAskStars').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false'));
+    $('rateAskTitle').textContent = 'Enjoying PlayPadel?'; $('rateAsk').hidden = false; } }, 1400);
+}
+$('rateAskStars').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const v = +b.dataset.v;
+  $('rateAskStars').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.v <= v)));
+  const rb = $('resStars').querySelector('[data-v="' + v + '"]'); if (rb) rb.click();
+  store.set('rated', '1'); $('rateAskTitle').textContent = v >= 4 ? 'Thank you!' : 'Thanks, tell us more'; $('rateAskMore').hidden = false; $('rateAskText').focus(); });
+$('rateAskSend').addEventListener('click', () => { const t = $('rateAskText').value.trim();
+  if (t && $('resCommentText')) { $('resCommentText').value = t; $('resCommentSend').click(); } $('rateAskText').value = ''; $('rateAsk').hidden = true; });
+$('rateAskLater').addEventListener('click', () => { $('rateAsk').hidden = true; });
 $('resShare').addEventListener('click', async () => {
   const list = rateList(), avg = list.reduce((a, r) => a + r.stars, 0) / Math.max(1, list.length);
   const text = 'PlayPadel test ratings (' + list.length + ' games, average ' + avg.toFixed(1) + '/5)\n' + list.slice(-15).map(r => r.at + ' ' + '★'.repeat(r.stars) + ' ' + r.game).join('\n');
@@ -5459,6 +5495,7 @@ function finishMatch(forfeit) {
   $('btnResNext').textContent = ctx.mode === 'career' ? (career.tour ? 'Back to the draw' : 'Championships') : 'Play again';
   $('btnResNext').onclick = () => { if (ctx.mode === 'career') { career.tour ? showBracket() : showChamps(); } else showToss({ ...ctx, opp: makeOpp(diffBand()) }); };
   showScreen('result');
+  if (typeof noteFinishedMatch === 'function') noteFinishedMatch(ctx.mode);
 }
 
 function gainXp(xp) { addWeekXp(xp); career.xp += xp; let ups = 0;
@@ -5467,7 +5504,7 @@ function gainXp(xp) { addWeekXp(xp); career.xp += xp; let ups = 0;
 const SCREENS = ['home', 'challenges', 'champs', 'bracketView', 'player', 'partners', 'quick', 'toss', 'pause', 'result', 'training', 'leaders', 'settings', 'feedback'];
 function showScreen(id) {
   if (id === 'result' && typeof resetRate === 'function') resetRate();
-  SCREENS.forEach(s => { $(s).hidden = s !== id; });
+  SCREENS.forEach(s => { $(s).hidden = s !== id; }); if (id !== 'result' && $('rateAsk')) $('rateAsk').hidden = true;
   if (id) { S.phase = 'menu'; S.paused = false; $('hud').hidden = true; if (id !== 'pause') crowd(false); }
   document.querySelectorAll('.coins').forEach(el => { if (el.id !== 'homeCoins' && el.id !== 'chalStars') el.textContent = career.coins; });
 }
@@ -5521,7 +5558,8 @@ function showBracket() {
 }
 $('btnPlayNext').addEventListener('click', () => { const T = career.tour, m = ourMatch(); if (!m) return;
   const opp = T.teams[m.a === 0 ? m.b : m.a].opp, t = TIER[T.tier];
-  showToss({ mode: 'career', partner: career.partner, games: 3, opp, label: t.name + ' · ' + ROUND_NAMES[t.size][T.round] }); });
+  const last = T.round === Math.log2(t.size) - 1, ramp = T.round * .05 + (last ? .05 : 0);   /* each round tougher than the last; the final is the hardest match of the event */
+  showToss({ mode: 'career', partner: career.partner, games: 3, opp, ramp, label: t.name + ' · ' + ROUND_NAMES[t.size][T.round] }); });
 $('btnRetire').addEventListener('click', e => { const b = e.currentTarget;
   if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Tap again to withdraw (no prize money)'; return; }
   career.tour = null; saveCareer(); showChamps(); });
@@ -5847,7 +5885,7 @@ function finishChallenge() {
   const id = d.id, idx = CHALLENGES.findIndex(c => c.id === id), next = CHALLENGES[idx + 1], perfect = CH.done && CH.stars === 3;
   $('btnResNext').onclick = () => { if (perfect && next && chStars() >= CH_UNLOCK[next.tier]) startChallenge(next.id); else startChallenge(id); };
   if (CH.done) { sfx('cheer'); buzz([30, 50, 30]); }
-  CH = null; showScreen('result');
+  CH = null; showScreen('result'); if (typeof noteFinishedMatch === 'function') noteFinishedMatch('challenge');
 }
 function showChallenges() {
   const have = chStars(); let html = '';

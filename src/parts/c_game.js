@@ -46,7 +46,7 @@ function configureAI(ctx) {
   const pa = PART[ctx.partner], st = pa.st;
   players.Partner.ai = { speed: 4.1 + st.speed * .2, err: clamp(.17 - st.control * .012, .04, .2), reach: .9 + st.reach * .03, power: .9 + st.power * .03, style: pa.style, react: clamp(.24 - st.speed * .015, .08, .22) };
   for (const [i, k] of [[0, 'CPU Left'], [1, 'CPU Right']]) { const r = ctx.opp.ratings[i];
-    const D = diffCfg(), rr = clamp(r + D.shift, .05, .99);   // difficulty level moves the opponents up or down
+    const D = diffCfg(), rr = clamp(r + D.shift + (ctx.ramp || 0), .05, .99);   // difficulty level moves the opponents up or down; championship rounds ramp up (ctx.ramp)
     players[k].ai = { speed: (3.9 + rr * 2.1) * D.speed, err: clamp((.21 - rr * .14) * D.err, .025, .3), reach: .92 + rr * .18, power: .9 + rr * .25, style: ctx.opp.styles[i], react: clamp((.3 - rr * .2) * D.react, .07, .4) }; }
   S.humanAims = [];
 }

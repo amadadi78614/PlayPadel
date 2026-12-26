@@ -1098,7 +1098,10 @@ function afterRally() {
   if (S.ctx && S.ctx.mode === 'challenge') challengeAfterPoint(o, r, srvTeam, servedBy, gBefore);
   sfx(o.winner === 'P' ? 'cheer' : 'groan', /Game/.test(msg) ? 1.3 : .9); buzz(o.winner === 'P' ? [30, 50, 30] : 70);
   for (const q of Object.values(players)) { q.celebrate = 1; q.celeType = q.team === o.winner ? 'win' : 'lose'; }
-  call(o.reason, msg, 2.4); renderBoard(); speak(msg);
+  { const h = r.hitter, opp = ((S.ctx && S.ctx.opp && S.ctx.opp.name) || '').split(' / ');   /* say whose shot decided the point, so a winner from a ball off the glass is never a mystery */
+    const who = o.fault || !r.shots && !/Ace/.test(o.reason || '') ? '' : h === 'Player' ? 'Your shot' : h === 'Partner' ? ((PART[S.ctx.partner] || {}).short || 'Partner') + "'s shot" : h === 'CPU Left' ? (opp[0] || 'Opponent') + "'s shot" : h === 'CPU Right' ? (opp[1] || opp[0] || 'Opponent') + "'s shot" : '';
+    call((who ? who + ' · ' : '') + o.reason, msg, 2.4); }
+  renderBoard(); speak(msg);
   if (S.stats.ptsWon + S.stats.ptsLost >= 3) $('legend').classList.add('gone');
   if (S.matchWinner) { S.phase = 'over'; S.wait = 2.6; return; }
   S.phase = 'between'; S.wait = 1.1;

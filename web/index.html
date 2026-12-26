@@ -1093,31 +1093,43 @@ function crowd(on) {
   const bg = ctx.createGain(); bg.gain.value = .006; n.connect(hp); hp.connect(lp); lp.connect(bg); bg.connect(g); n.start();   // breeze through the grass
   const node = crowdNode = { n, g, tm: 0, nextBig: ctx.currentTime + 18 + Math.random() * 20 };
   const R = (a, b) => a + Math.random() * (b - a);
-  const chirp = (t, f0, f1, d, v, pan) => { const o = ctx.createOscillator(), e = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null; o.type = 'sine';
-    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d); e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(v * 1.7, t + d * .2); e.gain.exponentialRampToValueAtTime(.0001, t + d);
-    o.connect(e); if (p) { p.pan.value = pan; e.connect(p); p.connect(g); } else e.connect(g); o.start(t); o.stop(t + d + .02); };
-  const bird = t => { const kind = Math.random(), pan = R(-.8, .8);
-    if (kind < .45) { const base = R(2600, 4200), k = 3 + (Math.random() * 6 | 0); for (let i = 0; i < k; i++) chirp(t + i * R(.07, .11), base * R(.9, 1.25), base * R(1.1, 1.5), R(.05, .08), R(.010, .018), pan); }          // warbler trill
-    else if (kind < .7) { for (let i = 0; i < 3; i++) chirp(t + i * .42 + (i === 2 ? .12 : 0), 520, 470, i === 1 ? .34 : .26, .016, pan); }                                                               // dove: coo-COO-coo
-    else if (kind < .88) { chirp(t, 1300, 1250, .22, .014, pan); chirp(t + .28, 1000, 960, .3, .013, -pan); }                                                                                                       // bou-bou duet whistle
-    else { const base = R(5200, 6800); for (let i = 0; i < 2; i++) chirp(t + i * .16, base, base * .7, .09, .008, pan); } };                                                                                         // sunbird tsip-tsip
+  // space: a faint echo off the bush so calls sound far away rather than in your ear
+  const dl = ctx.createDelay(1), fb = ctx.createGain(), dlf = ctx.createBiquadFilter(), wet = ctx.createGain(); dl.delayTime.value = .21; fb.gain.value = .28; dlf.type = 'lowpass'; dlf.frequency.value = 2400; wet.gain.value = .35;
+  const bus = ctx.createGain(); bus.connect(g); bus.connect(dl); dl.connect(dlf); dlf.connect(fb); fb.connect(dl); dlf.connect(wet); wet.connect(g);
+  // one bird note: pitch glide + vibrato (fm) + a little roughness (am), panned, softened by distance
+  const note = (t, f0, f1, d, v, pan, o = {}) => { const osc = ctx.createOscillator(), e = ctx.createGain(), lp = ctx.createBiquadFilter(), pn = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    osc.type = o.type || 'sine'; osc.frequency.setValueAtTime(f0, t); if (o.peak) { osc.frequency.linearRampToValueAtTime(o.peak, t + d * .4); osc.frequency.linearRampToValueAtTime(f1, t + d); } else osc.frequency.exponentialRampToValueAtTime(f1, t + d);
+    if (o.vib) { const m = ctx.createOscillator(), mg = ctx.createGain(); m.frequency.value = o.vib; mg.gain.value = o.vibD || f0 * .03; m.connect(mg); mg.connect(osc.frequency); m.start(t); m.stop(t + d + .02); }
+    lp.type = 'lowpass'; lp.frequency.value = o.lp || 7000; const vv = v * 1.7 * R(.75, 1.15);
+    e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(vv, t + Math.min(.03, d * .25)); e.gain.setValueAtTime(vv * .8, t + d * .7); e.gain.exponentialRampToValueAtTime(.0001, t + d);
+    osc.connect(lp); lp.connect(e); if (pn) { pn.pan.value = pan; e.connect(pn); pn.connect(bus); } else e.connect(bus); osc.start(t); osc.stop(t + d + .03); };
+  const BIRDS = [
+    [5, (t, p) => { const k = 4 + (Math.random() * 4 | 0); for (let i = 0; i < k; i++) note(t + i * .1, R(2200, 2600), R(2900, 3400), .07, .010, p, { vib: 40, vibD: 120 }); note(t + k * .1 + .05, 3200, 2400, .16, .011, p); }],                                   // dark-capped bulbul: chit-chit-chirrup
+    [4, (t, p) => { const f = R(560, 620); note(t, f, f * .95, .22, .014, p, { vib: 28, vibD: 8, lp: 1600 }); note(t + .34, f * 1.06, f, .38, .016, p, { vib: 28, vibD: 8, lp: 1600 }); note(t + .86, f, f * .94, .26, .013, p, { vib: 28, vibD: 8, lp: 1600 }); }],   // cape turtle dove: work-HAR-der
+    [3, (t, p) => { let tt = t, gap = .42; for (let i = 0; i < 9; i++) { note(tt, 520 - i * 6, 470 - i * 6, .13, .011 * (1 - i * .06), p, { lp: 1400 }); tt += gap; gap *= .84; } }],                                                               // emerald-spotted wood dove: falling, quickening du-du-du
+    [3, (t, p) => { note(t, 1150, 1100, .26, .013, p, { vib: 6, vibD: 10 }); note(t + .3, 900, 860, .3, .012, -p, { vib: 6, vibD: 10 }); }],                                                                                                          // tropical boubou duet
+    [2, (t, p) => { const b = R(5200, 6400); note(t, b, b * .72, .08, .006, p); note(t + .15, b * .98, b * .7, .08, .006, p); if (Math.random() < .5) note(t + .3, b, b * .72, .08, .005, p); }],                                                    // sunbird tsip
+    [2, (t, p) => { note(t, 1700, 2300, .32, .010, p, { peak: 2600, vib: 9, vibD: 60 }); for (let i = 0; i < 3; i++) note(t + .5 + i * .2, 2000, 1700, .12, .008, p); }],                                                                              // fish eagle far off: weee-ah, hyo-hyo-hyo
+    [1, (t, p) => { for (let i = 0; i < 3; i++) note(t + i * .5, 760, 620, .36, .018, p * (1 - i * .4), { type: 'sawtooth', lp: 1300, vib: 30, vibD: 25 }); }] ];                                                                                     // hadeda flying over: haa-haa-haa
+  const WSUM = BIRDS.reduce((a, b) => a + b[0], 0);
+  const bird = t => { let x = Math.random() * WSUM; for (const [w, f] of BIRDS) { if ((x -= w) <= 0) { f(t, R(-.85, .85)); return; } } };
   const elephant = t => { const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), e = ctx.createGain(), vib = ctx.createOscillator(), vg = ctx.createGain();
     o.type = 'sawtooth'; o2.type = 'square'; o.frequency.setValueAtTime(380, t); o.frequency.linearRampToValueAtTime(720, t + .35); o.frequency.linearRampToValueAtTime(640, t + 1.1); o.frequency.linearRampToValueAtTime(520, t + 1.5);
     o2.frequency.setValueAtTime(383, t); o2.frequency.linearRampToValueAtTime(726, t + .35); o2.frequency.linearRampToValueAtTime(646, t + 1.1); o2.frequency.linearRampToValueAtTime(524, t + 1.5);
     vib.frequency.value = 7; vg.gain.value = 18; vib.connect(vg); vg.connect(o.frequency); vg.connect(o2.frequency);
     f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 2.5; f2.type = 'lowpass'; f2.frequency.value = 2600;
     e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(.05, t + .25); e.gain.setValueAtTime(.045, t + 1.1); e.gain.exponentialRampToValueAtTime(.0001, t + 1.7);
-    o.connect(f); o2.connect(f); f.connect(f2); f2.connect(e); e.connect(g); [o, o2, vib].forEach(x => { x.start(t); x.stop(t + 1.8); });
+    o.connect(f); o2.connect(f); f.connect(f2); f2.connect(e); e.connect(bus); [o, o2, vib].forEach(x => { x.start(t); x.stop(t + 1.8); });
     burst(ctx, t, 'bandpass', 1800, 1.5, .5, .012, g); };                                                                                                                                                       // trumpet, far off
   const lion = t => { const step = (t0, d, f0, f1, v) => { const o = ctx.createOscillator(), am = ctx.createOscillator(), ag = ctx.createGain(), lpf = ctx.createBiquadFilter(), e = ctx.createGain();
       o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f1, t0 + d); am.frequency.value = R(22, 30); ag.gain.value = .5;
       lpf.type = 'lowpass'; lpf.frequency.value = 520; e.gain.setValueAtTime(0, t0); e.gain.linearRampToValueAtTime(v, t0 + d * .25); e.gain.exponentialRampToValueAtTime(.0001, t0 + d);
-      const amp = ctx.createGain(); amp.gain.value = .5; am.connect(ag); ag.connect(amp.gain); o.connect(lpf); lpf.connect(amp); amp.connect(e); e.connect(g); [o, am].forEach(x => { x.start(t0); x.stop(t0 + d + .05); }); };
+      const amp = ctx.createGain(); amp.gain.value = .5; am.connect(ag); ag.connect(amp.gain); o.connect(lpf); lpf.connect(amp); amp.connect(e); e.connect(bus); [o, am].forEach(x => { x.start(t0); x.stop(t0 + d + .05); }); };
     step(t, 1.9, 150, 85, .09); let tt = t + 2.3; for (let i = 0; i < 5; i++) { step(tt, .55 - i * .05, 120 - i * 6, 80, .07 - i * .01); tt += .75 + i * .12; } };                                                 // roar, then grunts fading
   const tick = () => { if (crowdNode !== node || !settings.sound) return; const t = ctx.currentTime + .05;
-    bird(t); if (Math.random() < .35) bird(t + R(.4, 1.2));
-    if (t > node.nextBig) { (Math.random() < .55 ? elephant : lion)(t + R(.5, 2)); node.nextBig = t + R(45, 90); }
-    node.tm = setTimeout(tick, R(1400, 4200)); };
+    bird(t); if (Math.random() < .12) bird(t + R(1.5, 3));   /* spread out: one call every 4-11 s, now and then two birds */
+    if (t > node.nextBig) { (Math.random() < .55 ? elephant : lion)(t + R(.5, 2)); node.nextBig = t + R(70, 140); }
+    node.tm = setTimeout(tick, R(4000, 11000)); };
   node.tm = setTimeout(tick, 600);
 }
 const SAY = { '0': 'love', '15': 'fifteen', '30': 'thirty', '40': 'forty', 'AD': 'advantage' };
@@ -4325,7 +4337,10 @@ function afterRally() {
   if (S.ctx && S.ctx.mode === 'challenge') challengeAfterPoint(o, r, srvTeam, servedBy, gBefore);
   sfx(o.winner === 'P' ? 'cheer' : 'groan', /Game/.test(msg) ? 1.3 : .9); buzz(o.winner === 'P' ? [30, 50, 30] : 70);
   for (const q of Object.values(players)) { q.celebrate = 1; q.celeType = q.team === o.winner ? 'win' : 'lose'; }
-  call(o.reason, msg, 2.4); renderBoard(); speak(msg);
+  { const h = r.hitter, opp = ((S.ctx && S.ctx.opp && S.ctx.opp.name) || '').split(' / ');   /* say whose shot decided the point, so a winner from a ball off the glass is never a mystery */
+    const who = o.fault || !r.shots && !/Ace/.test(o.reason || '') ? '' : h === 'Player' ? 'Your shot' : h === 'Partner' ? ((PART[S.ctx.partner] || {}).short || 'Partner') + "'s shot" : h === 'CPU Left' ? (opp[0] || 'Opponent') + "'s shot" : h === 'CPU Right' ? (opp[1] || opp[0] || 'Opponent') + "'s shot" : '';
+    call((who ? who + ' · ' : '') + o.reason, msg, 2.4); }
+  renderBoard(); speak(msg);
   if (S.stats.ptsWon + S.stats.ptsLost >= 3) $('legend').classList.add('gone');
   if (S.matchWinner) { S.phase = 'over'; S.wait = 2.6; return; }
   S.phase = 'between'; S.wait = 1.1;
@@ -5250,7 +5265,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '39dd11d', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '6a5901f', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

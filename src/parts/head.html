@@ -361,7 +361,8 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
 /* Swipe play shot bar (owner 22 Dec): pick the shot with a button, or swipe; the game runs you to the ball either way */
 #shotBar { position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: none !important; gap: 8px; z-index: 6; }
 body.swipeplay #shotBar { display: flex !important; }
-body.swipeplay #swing { display: none !important; }   /* the shot buttons replace the single SWING button (Space still swings) */
+body.swipeplay.pro #shotBar, body.swipeplay:not(.stick) #shotBar { display: none !important; }   /* Console and Classic have their own buttons: the shot bar is for Simple (swipe) only (tester report 26 Dec: they overlapped) */
+body.swipeplay.stick #swing { display: none !important; }   /* in Simple controls the shot buttons replace the single SWING button (Space still swings); Classic keeps SWING */
 #shotBar .sb { width: 64px; height: 64px; border-radius: 50%; border: 2px solid #ffd77a; background: radial-gradient(circle at 35% 30%, #2a5fc4, #0f2f73); color: #fff; font: 800 12px/1 system-ui, sans-serif; letter-spacing: .06em; box-shadow: 0 3px 10px #0007, inset 0 1px 0 #ffffff55; touch-action: none; }
 #shotBar .sb[data-shot="smash"] { background: radial-gradient(circle at 35% 30%, #ff9a3c, #c2410c); }
 #shotBar .sb.hot { transform: scale(.92); filter: brightness(1.35); }

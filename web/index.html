@@ -364,7 +364,8 @@ body.gfx-lost::after { content: 'Graphics paused \2014 restoring\2026'; position
 /* Swipe play shot bar (owner 22 Dec): pick the shot with a button, or swipe; the game runs you to the ball either way */
 #shotBar { position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: none !important; gap: 8px; z-index: 6; }
 body.swipeplay #shotBar { display: flex !important; }
-body.swipeplay #swing { display: none !important; }   /* the shot buttons replace the single SWING button (Space still swings) */
+body.swipeplay.pro #shotBar, body.swipeplay:not(.stick) #shotBar { display: none !important; }   /* Console and Classic have their own buttons: the shot bar is for Simple (swipe) only (tester report 26 Dec: they overlapped) */
+body.swipeplay.stick #swing { display: none !important; }   /* in Simple controls the shot buttons replace the single SWING button (Space still swings); Classic keeps SWING */
 #shotBar .sb { width: 64px; height: 64px; border-radius: 50%; border: 2px solid #ffd77a; background: radial-gradient(circle at 35% 30%, #2a5fc4, #0f2f73); color: #fff; font: 800 12px/1 system-ui, sans-serif; letter-spacing: .06em; box-shadow: 0 3px 10px #0007, inset 0 1px 0 #ffffff55; touch-action: none; }
 #shotBar .sb[data-shot="smash"] { background: radial-gradient(circle at 35% 30%, #ff9a3c, #c2410c); }
 #shotBar .sb.hot { transform: scale(.92); filter: brightness(1.35); }
@@ -4262,6 +4263,11 @@ function moveServeAim(dt) {
   const a = S.serveAim; if(DIRECT_SERVE.id!==null||S.pendingServe||(!ax&&!az))return; S.servePreset=null; a.x = clampServeX(a.x + ax * 3.4 * dt); a.z = clamp(a.z + az * 3.4 * dt, -SVC_Z + .12, -.9);
   reticle.position.set(a.x, .012, a.z);
 }
+// Everyone inside the court, and the receiver close to the receiving spot, before an opponent or partner serves.
+function allBackOnCourt() {
+  for (const q of Object.values(players)) if (Math.abs(q.x) > COURT_X - BODY_RADIUS + .05) return false;
+  const rc = players[receiverName()]; return !rc || !rc.target || Math.hypot(rc.x - rc.target[0], rc.z - rc.target[1]) < 1.2;
+}
 function newPoint() {
   resetBallFX();
   S.hitstop = 0; S.slowmo = 0;
@@ -4899,7 +4905,7 @@ function update(dt, realDt) {
     if ((pro() || stick()) && S.server !== 'Player' && (S.autoServe -= realDt) <= 0 && !(stick() && (GS.mode === 'walk' || input.joyId !== null))) input.tap = true;
     if (input.tap) { input.tap = false; if (S.server === 'Player') { if (!servePositionReady(players.Player)) { S.pendingServe=null; prompt('Move behind the service line on your side to serve'); } else { S.pendingServe=null; S.phase = 'humanServe'; S.wait = stick() && input.swId !== null ? 4 : .35; if (!stick() || input.swId === null) S.toss = { t: 0, auto: true }; } } else { S.phase = 'aiServe'; S.wait = .55; prompt(''); } }
   } else if (S.phase === 'humanServe') { S.wait -= realDt; if (!(S.toss && S.toss.auto) && (input.swId === null || S.wait <= 0)) doServe();
-  } else if (S.phase === 'aiServe') { S.wait -= dt; if (S.wait <= 0 && !S.toss) { const srv=players[S.server]; const near = !srv.target || Math.hypot(srv.x-srv.target[0],srv.z-srv.target[1]) < (australianServe() ? .16 : .3); if (servePositionReady(srv) && (near || S.wait < -2.5)) S.toss = { t: 0, auto: true }; } }
+  } else if (S.phase === 'aiServe') { S.wait -= dt; if (S.wait <= 0 && !S.toss) { const srv=players[S.server]; const near = !srv.target || Math.hypot(srv.x-srv.target[0],srv.z-srv.target[1]) < (australianServe() ? .16 : .3); if (servePositionReady(srv) && (near || S.wait < -2.5) && (allBackOnCourt() || S.wait < -8)) S.toss = { t: 0, auto: true }; } }   /* nobody serves while a player is still outside the court after a run-out (tester report 26 Dec) */
   if (S.mode === 'drill') drillTick(dt, realDt);
   if (['rally', 'after', 'between', 'over', 'drillWait'].includes(S.phase) && !(S.mode === 'drill' && D && D.park)) {   // tutorial run-to-spot: ball parked
     acc += dt; while (acc >= STEP) { acc -= STEP; const evs = []; ball.px = ball.x; ball.py = ball.y; ball.pz = ball.z; stepBall(ball, STEP, evs); if (evs.length) { if (S.phase === 'rally' || S.phase === 'after') ballImpactEvents(evs); rules(evs); if (evs.some(e => e.t !== 'cross')) replan(); }
@@ -5280,7 +5286,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '3c6b517', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '1f9974d', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

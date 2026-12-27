@@ -7,7 +7,7 @@ const { chromium } = require('playwright'); const fs = require('fs');
   const p = await (await b.newContext({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true })).newPage(); p.setDefaultTimeout(600000); const errs = [];
   p.on('pageerror', e => errs.push(e.message)); await p.route(u => !/127\.0\.0\.1/.test(u.host), r => r.abort());
   await p.addInitScript(() => { localStorage.clear(); localStorage.setItem('padel3d.players', 'classic'); localStorage.setItem('padel3d.sound', '0'); localStorage.setItem('padel3d.voice', '0'); });
-  await p.goto((process.env.BASE || 'http://127.0.0.1:8767') + '/index.html'); await p.waitForFunction(() => window.__padel && window.__padel.CHALLENGES);
+  await p.goto((process.env.BASE || 'http://127.0.0.1:8765') + '/index.html'); await p.waitForFunction(() => window.__padel && window.__padel.CHALLENGES);
   const list = await p.evaluate(() => __padel.CHALLENGES.map(c => ({ id: c.id, tier: c.tier, name: c.name, goal: c.goal.type, level: c.level || null })));
   const listed = await p.evaluate(() => { document.getElementById('goChallenges').click(); return document.querySelectorAll('button[data-chal]').length; });
   const tiers = [1, 2, 3].map(t => list.filter(c => c.tier === t).length);

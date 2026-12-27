@@ -1,7 +1,7 @@
 // Daily goals: same 3 goals for a given date, progress from real play, coins paid once, bonus for all 3, chip and list on the home screen,
 // and the home screen still fits without scrolling (English and Spanish, 3 screen sizes). Emulated Chromium; not a phone test.
 const { chromium } = require('playwright');
-(async () => { const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }); const BASE = process.env.BASE || 'http://127.0.0.1:8767'; const fails = [];
+(async () => { const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }); const BASE = process.env.BASE || 'http://127.0.0.1:8765'; const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); console.log((c ? 'ok   ' : 'FAIL ') + m); };
   { const cx = await b.newContext({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }); const p = await cx.newPage(); p.setDefaultTimeout(600000); const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.route(u => !/127\.0\.0\.1/.test(u.host), r => r.abort()); await p.addInitScript(() => { if (!sessionStorage.i) { localStorage.clear(); localStorage.setItem('padel3d.players', 'classic'); sessionStorage.i = 1; } });

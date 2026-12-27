@@ -72,7 +72,7 @@ const DIFF = {
   intermediate: { label: 'Intermediate', shift: .17,  err: .66,  react: .80,  speed: 1.06, help: .7, spread: .9,  games: 3 },
   professional: { label: 'Professional', shift: .22,  err: .55,  react: .72,  speed: 1.08, help: .45, spread: 1.0, games: 4 },
   worldclass:   { label: 'World Class',  shift: .32,  err: .38,  react: .58,  speed: 1.12, help: 0,  spread: 1.15, games: 6 } };   // spread: your own shot scatter
-const diffCfg = () => DIFF[settings.diff] || DIFF.intermediate;
+const diffCfg = () => DIFF[(typeof S !== 'undefined' && S.ctx && S.ctx.mode === 'challenge' && S.ctx.level) || settings.diff] || DIFF.intermediate;   // level challenges fix the opponents' level
 const TIERS = [
   { id: 'club',     name: 'Lowveld Club Open',      size: 4, minLevel: 1,  needs: null,       band: [.12, .38], prize: 150,  xp: 1.0, stars: 1 },
   { id: 'regional', name: 'Mpumalanga Masters',     size: 8, minLevel: 4,  needs: 'club',     band: [.30, .58], prize: 350,  xp: 1.4, stars: 2 },

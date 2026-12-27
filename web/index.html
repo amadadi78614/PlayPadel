@@ -5339,7 +5339,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '812aff6', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = 'e0f2158', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -5367,7 +5367,7 @@ async function sb(path, body) {
 // version, portrait/landscape and a short detail (score or where the match was started from). No names.
 function playDevice() { let d = store.get('play_dev', ''); if (!/^[0-9a-f-]{36}$/.test(d)) { d = crypto.randomUUID ? crypto.randomUUID() : ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)); store.set('play_dev', d); } return d; }
 function logEvent(event, mode, detail) {
-  if (!online.on) return;
+  if (!online.on) { try { (window.__playLog = window.__playLog || []).push([event, mode, String(detail || '')]); if (window.__playLog.length > 40) window.__playLog.shift(); } catch (e) {} return; }   // local and test builds: keep the last events for tests, send nothing
   try { sb('/rest/v1/rpc/game_play_event', { p_device: playDevice(), p_event: event, p_mode: String(mode || 'match'), p_platform: PLATFORM, p_version: APP_VERSION, p_screen: innerWidth > innerHeight ? 'landscape' : 'portrait', p_detail: String(detail || '').slice(0, 60) }).catch(() => {}); } catch (e) {}
 }
 function logPlay(mode, detail) { logEvent('start', mode, detail); }
@@ -5580,10 +5580,13 @@ function advanceTour(won, score) {
 }
 
 // ------------------------------------------------------------------ rewards
+let nudgeUp = null;
 function finishMatch(forfeit) {
   if (S.settled || !S.ctx) return;                                 // settled exactly once (no double rewards); nothing to settle without a match context
-  S.settled = true;
-  if (typeof logEvent === 'function' && S.ctx) logEvent(forfeit ? 'quit' : (S.matchWinner === 'P' ? 'won' : 'lost'), S.ctx.mode, S.gP + '-' + S.gC + (S.ctx.src ? ' ' + S.ctx.src : ''));
+  S.settled = true; nudgeUp = null;
+  if (typeof logEvent === 'function' && S.ctx) { const chal = S.ctx.mode === 'challenge' && typeof CH !== 'undefined' && CH;   // challenges: done counts as won; detail names the challenge, points won-lost and stars (owner 27 Dec)
+    logEvent(forfeit ? 'quit' : chal ? (CH.done ? 'won' : 'lost') : (S.matchWinner === 'P' ? 'won' : 'lost'), S.ctx.mode,
+      chal ? 'ch:' + CH.d.id + ' ' + CH.won + '-' + CH.lost + ' ' + (CH.stars || 0) + 'star' : S.gP + '-' + S.gC + (S.ctx.src ? ' ' + S.ctx.src : '')); }
   if (S.ctx && S.ctx.mode === 'challenge') { if (forfeit && CH) { CH.done = false; CH.stars = 0; } return finishChallenge(); }
   $('hud').hidden = true; prompt(''); ring.visible = boxHL.visible = reticle.visible = false;
   if (S.ctx && S.ctx.mode === 'career' && !career.tour) S.ctx = { ...S.ctx, mode: 'quick' };   // championship already over: settle it as a friendly, never crash
@@ -5605,7 +5608,11 @@ function finishMatch(forfeit) {
   }
   if (won) career.record.w++; else career.record.l++;
   if (ctx.mode === 'quick') { const k = settings.diff in DIFF ? settings.diff : 'intermediate'; career.recordBy = career.recordBy || {}; const r = career.recordBy[k] = career.recordBy[k] || { w: 0, l: 0 }; if (won) r.w++; else r.l++;
-    extra = (extra ? extra + ' ' : '') + 'Your record at ' + DIFF[k].label + ': ' + r.w + ' won, ' + r.l + ' lost.'; }
+    extra = (extra ? extra + ' ' : '') + 'Your record at ' + DIFF[k].label + ': ' + r.w + ' won, ' + r.l + ' lost.';
+    // three wins in a row without dropping a game at this level: suggest the next level (owner 27 Dec)
+    const run = String(store.get('easyRun', '')).split(':'), n = won && !forfeit && S.gC === 0 ? (run[0] === k ? (+run[1] || 0) : 0) + 1 : 0;
+    store.set('easyRun', k + ':' + n); const keys = Object.keys(DIFF), up = keys[keys.indexOf(k) + 1];
+    if (n >= 3 && up) { nudgeUp = up; extra += ' Three wins in a row without losing a game. Ready for ' + DIFF[up].label + '?'; } }
   career.coins += coins; const ups = gainXp(xp);
   saveCareer();
   $('resEyebrow').textContent = eyebrow; $('resTitle').innerHTML = won ? headline.replace(/(won|Champions!)/, '<em>$1</em>') : headline;
@@ -5614,8 +5621,9 @@ function finishMatch(forfeit) {
   const rows = [['XP', '+' + xp, 'lime'], ['Coins', '+' + coins, 'gold'], ['Your winners', st.winners], ['Your errors', st.errors], ['Smashes', st.smashes],
     ['Bandejas', st.bandejas], ['Víboras', st.viboras], ['Drop shots', st.drops], ['Chiquitas', st.chiquitas], ['Longest rally', st.longest]];
   $('resStats').innerHTML = rows.map(([k, v, c]) => `<div class="stat ${c || ''}"><b>${v}</b><span>${k}</span></div>`).join('');
-  $('btnResNext').textContent = ctx.mode === 'career' ? (career.tour ? 'Back to the draw' : 'Championships') : 'Play again';
-  $('btnResNext').onclick = () => { if (ctx.mode === 'career') { career.tour ? showBracket() : showChamps(); } else showToss({ ...ctx, opp: makeOpp(diffBand()) }); };
+  $('btnResNext').textContent = ctx.mode === 'career' ? (career.tour ? 'Back to the draw' : 'Championships') : nudgeUp ? 'Try ' + DIFF[nudgeUp].label : 'Play again';
+  const upTo = nudgeUp;
+  $('btnResNext').onclick = () => { if (ctx.mode === 'career') { career.tour ? showBracket() : showChamps(); } else if (upTo) { store.set('easyRun', ''); playNowAt(upTo); } else showToss({ ...ctx, opp: makeOpp(diffBand()) }); };
   if (typeof dailyMatch === 'function') dailyMatch(ctx.mode, won, forfeit);
   showScreen('result');
   if (typeof noteFinishedMatch === 'function') noteFinishedMatch(ctx.mode);
@@ -5981,7 +5989,7 @@ function startChallenge(id) {
   const d = CHALLENGES.find(c => c.id === id); if (!d) return;
   CH = { d, pts: 0, won: 0, lost: 0, count: 0, games: 0, gameLost: 0, streak: 0, best: 0, done: null, stars: 0 };
   const opp = makeOpp(d.band || [.2, .5]);
-  startMatch({ mode: 'challenge', id, level: d.level || null, partner: career.partner, games: d.games || 6, opp, label: 'Challenge · ' + d.name });
+  startMatch({ mode: 'challenge', id, level: d.level || null, partner: career.partner, games: d.games || 6, opp, label: 'Challenge · ' + d.name, src: 'ch:' + id });
   const su = d.setup || {};
   Object.assign(S, { pP: su.pP || 0, pC: su.pC || 0, gP: su.gP || 0, gC: su.gC || 0, tie: !!su.tie });
   if (su.server) S.serverIdx = su.server === 'Player' ? S.order.indexOf('Player') : S.order.findIndex(k => players[k].team === 'C');
@@ -6027,6 +6035,17 @@ function challengeAfterPoint(o, r, srvTeam, servedBy, gBefore) {
   }
   chBanner();
 }
+// a tip after three failed tries at the same challenge (owner 27 Dec)
+const CH_TIPS = { points: 'Play safe, deep shots down the middle and let them make the mistakes.', ace: 'Mix your serves: wide into the corner of the box, then straight at the T.',
+  drop: 'Wait for a ball near the net, then a short soft swipe so it drops just over the net.', lob: 'When both opponents are at the net, swipe down to lob over them.',
+  smash: 'Get under a high ball and flick hard when it drops to head height.', vibora: 'On a high ball, swipe at an angle across the court.',
+  bandeja: 'On a high ball, swipe straight and controlled towards their back glass.', hold: 'Serve to the body and keep every ball deep.',
+  brk: 'Return low and cross-court, then lob when they rush the net.', streak: 'Take fewer risks: keep the ball in play and wait for an easy ball to finish.',
+  rally: 'Do not go for winners early; keep the ball deep until the rally is long enough.', glass: 'Let deep balls pass you, then hit them after they come off the glass.',
+  cuatro: 'Smash a high ball near the net as hard as you can so it bounces out over the glass.', set: 'Practise at a lower level in Play now first, then come back.' };
+function chTip(d) { const g = d.goal, k = (g.kinds || [])[0];
+  return g.type === 'kind' ? CH_TIPS[k === 'chiquita' ? 'drop' : k === 'kick' || k === 'supersmash' ? 'smash' : k] : g.type === 'game' ? CH_TIPS[g.serving ? 'hold' : 'brk'] : g.type === 'love' ? CH_TIPS.hold
+    : g.type === 'reason' ? CH_TIPS.cuatro : CH_TIPS[g.type] || ''; }
 function finishChallenge() {
   $('hud').hidden = true; $('chal').hidden = true; prompt(''); ring.visible = boxHL.visible = reticle.visible = false;
   const d = CH.d, prev = (career.challenges || {})[d.id] || 0, gain = Math.max(0, CH.stars - prev);
@@ -6035,7 +6054,9 @@ function finishChallenge() {
   const coins = gain * 30, xp = 20 + gain * 25 + (CH.done ? 15 : 0); career.coins += coins; const ups = gainXp(xp); saveCareer();
   $('resEyebrow').textContent = 'Challenge · ' + CH_TIER[d.tier];
   $('resTitle').innerHTML = CH.done ? `<em>${'★'.repeat(CH.stars)}</em>${'☆'.repeat(3 - CH.stars)}` : 'Not this time';
-  $('resSub').textContent = d.name + ': ' + (CH.done ? 'challenge complete.' : 'challenge failed. ' + d.desc) + (gain ? ` New best: ${CH.stars} stars.` : '');
+  career.chFails = career.chFails || {}; career.chFails[d.id] = CH.done ? 0 : (career.chFails[d.id] || 0) + 1; saveCareer();
+  const tip = !CH.done && career.chFails[d.id] >= 3 ? chTip(d) : '';
+  $('resSub').textContent = d.name + ': ' + (CH.done ? 'challenge complete.' : 'challenge failed. ' + d.desc) + (gain ? ` New best: ${CH.stars} stars.` : '') + (tip ? ' Tip: ' + tip : '');
   $('resLevel').hidden = !ups; $('resLevel').textContent = 'Level ' + career.level + ' reached · +' + ups * 2 + ' skill points';
   const rows = [['XP', '+' + xp, 'lime'], ['Coins', '+' + coins, 'gold'], ['Points played', CH.pts], ['Won', CH.won], ['Lost', CH.lost], ['Total stars', chStars() + ' / ' + CHALLENGES.length * 3]];
   $('resStats').innerHTML = rows.map(([k, v, c]) => `<div class="stat ${c || ''}"><b>${v}</b><span>${k}</span></div>`).join('');
@@ -6100,7 +6121,7 @@ function dailyRender() { if (!DAILY_READY) return; const st = dailyState(), el =
 $('dailyChip').addEventListener('click', e => { e.stopPropagation(); audio(); $('dailyBox').hidden = false; dailyRender(); });
 $('dailyClose').addEventListener('click', () => { $('dailyBox').hidden = true; });
 DAILY_READY = true; dailyRender();
-if (window.__padel) Object.assign(window.__padel, { dailyState, dailyAdd, dailyPick, DAILY_POOL, CHALLENGES, CH_UNLOCK, startChallenge, chStars, chState: () => CH && { id: CH.d.id, pts: CH.pts, count: CH.count, streak: CH.streak, done: CH.done } });
+if (window.__padel) Object.assign(window.__padel, { dailyState, dailyAdd, dailyPick, DAILY_POOL, CHALLENGES, CH_UNLOCK, startChallenge, challengeAfterPoint, playNowAt, chStars, chState: () => CH && { id: CH.d.id, pts: CH.pts, count: CH.count, streak: CH.streak, done: CH.done } });
 
 // ---------------------------------------------------------------------------------------------------------------
 // Spanish (es) for Spain and Argentina. Picked automatically on a Spanish phone, or in Settings → Language.
@@ -6206,6 +6227,21 @@ const ES = {
   'Saved on this phone · cloud sync pending': 'Guardado en este móvil · pendiente de sincronizar', 'Done. Your career is back.': 'Hecho. Has recuperado tu carrera.', 'That code was not found. Check it and try again.': 'No se encontró ese código. Revísalo e inténtalo de nuevo.',
   'Install: tap Share, then "Add to Home Screen".': 'Instalar: toca Compartir y luego "Añadir a pantalla de inicio".', '← Back to match': '← Volver al partido',
   'Venue': 'Escenario', 'Stadium': 'Estadio', 'Rooftop': 'Azotea',
+  'Three wins in a row without losing a game.': 'Tres victorias seguidas sin perder un juego.',
+  'Play safe, deep shots down the middle and let them make the mistakes.': 'Juega seguro, bolas profundas al centro y deja que fallen ellos.',
+  'Mix your serves: wide into the corner of the box, then straight at the T.': 'Varía el saque: abierto a la esquina del cuadro y luego a la T.',
+  'Wait for a ball near the net, then a short soft swipe so it drops just over the net.': 'Espera una bola cerca de la red y desliza corto y suave para que caiga justo pasada la red.',
+  'When both opponents are at the net, swipe down to lob over them.': 'Cuando los dos rivales estén en la red, desliza hacia abajo para pasarles con un globo.',
+  'Get under a high ball and flick hard when it drops to head height.': 'Colócate bajo la bola alta y golpea fuerte cuando baje a la altura de la cabeza.',
+  'On a high ball, swipe at an angle across the court.': 'En bola alta, desliza en diagonal cruzando la pista.',
+  'On a high ball, swipe straight and controlled towards their back glass.': 'En bola alta, desliza recto y controlado hacia su cristal de fondo.',
+  'Serve to the body and keep every ball deep.': 'Saca al cuerpo y mantén todas las bolas profundas.',
+  'Return low and cross-court, then lob when they rush the net.': 'Resta bajo y cruzado, y tira un globo cuando suban a la red.',
+  'Take fewer risks: keep the ball in play and wait for an easy ball to finish.': 'Arriesga menos: mantén la bola en juego y espera una fácil para definir.',
+  'Do not go for winners early; keep the ball deep until the rally is long enough.': 'No busques el golpe ganador pronto; mantén la bola profunda hasta que el punto sea largo.',
+  'Let deep balls pass you, then hit them after they come off the glass.': 'Deja pasar las bolas profundas y golpéalas cuando salgan del cristal.',
+  'Smash a high ball near the net as hard as you can so it bounces out over the glass.': 'Remata una bola alta cerca de la red con toda tu fuerza para que salga por encima del cristal.',
+  'Practise at a lower level in Play now first, then come back.': 'Practica primero en un nivel más bajo en Jugar ya y luego vuelve.',
   // settings help (the bold labels are separate pieces)
   'Simple': 'Simple', 'Serve:': 'Saque:', 'Console:': 'Consola:', 'Timing:': 'Ritmo:', 'Touch:': 'Táctil:', 'Keyboard:': 'Teclado:',
   '(default): with Footwork Help Me, tap or swipe anywhere to hit. With You Run, drag on the left to move. Swipe towards your target for a drive, flick hard for pace, swipe down for a lob, or use a short soft swipe for a drop shot. On a high ball, a straight swipe plays a bandeja, a hard flick smashes, and an angled swipe plays a víbora.': '(por defecto): con Desplazamiento Ayúdame, toca o desliza donde sea para golpear. Con Corres tú, arrastra a la izquierda para moverte. Desliza hacia tu objetivo para un drive, golpe seco para más potencia, desliza abajo para un globo, o corto y suave para una dejada. En bola alta, deslizar recto es bandeja, golpe fuerte es remate y cruzado es víbora.',
@@ -6280,6 +6316,7 @@ const ES = {
 };
 // Phrases built from parts
 const ES_PAT = [
+  [/^Tip: (.+)$/, (m, x) => 'Consejo: ' + tr(x)], [/^Ready for (.+)\?$/, (m, x) => '¿Listo para ' + tr(x) + '?'], [/^Try (Beginner|Intermediate|Professional|World Class)$/, (m, x) => 'Prueba ' + tr(x)],
   [/^🎯 (.+)$/, (m, x) => '🎯 ' + tr(x)], [/^Points (\d+)\/(\d+) · they have (\d+)\/(\d+)$/, (m, a, b, c, d) => `Puntos ${a}/${b} · ellos ${c}/${d}`],
   [/^Serve winners (\d+)\/(\d+)(?: · (\d+) points left)?$/, (m, a, b, l) => `Puntos de saque ${a}/${b}` + (l ? ` · quedan ${l} puntos` : '')],
   [/^In a row (\d+)\/(\d+) · best (\d+)(?: · (\d+) points left)?$/, (m, a, b, c, l) => `Seguidos ${a}/${b} · mejor ${c}` + (l ? ` · quedan ${l} puntos` : '')],

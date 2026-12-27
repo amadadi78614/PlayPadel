@@ -28,7 +28,7 @@ async function sb(path, body) {
 // version, portrait/landscape and a short detail (score or where the match was started from). No names.
 function playDevice() { let d = store.get('play_dev', ''); if (!/^[0-9a-f-]{36}$/.test(d)) { d = crypto.randomUUID ? crypto.randomUUID() : ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)); store.set('play_dev', d); } return d; }
 function logEvent(event, mode, detail) {
-  if (!online.on) return;
+  if (!online.on) { try { (window.__playLog = window.__playLog || []).push([event, mode, String(detail || '')]); if (window.__playLog.length > 40) window.__playLog.shift(); } catch (e) {} return; }   // local and test builds: keep the last events for tests, send nothing
   try { sb('/rest/v1/rpc/game_play_event', { p_device: playDevice(), p_event: event, p_mode: String(mode || 'match'), p_platform: PLATFORM, p_version: APP_VERSION, p_screen: innerWidth > innerHeight ? 'landscape' : 'portrait', p_detail: String(detail || '').slice(0, 60) }).catch(() => {}); } catch (e) {}
 }
 function logPlay(mode, detail) { logEvent('start', mode, detail); }

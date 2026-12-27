@@ -45,10 +45,13 @@ function advanceTour(won, score) {
 }
 
 // ------------------------------------------------------------------ rewards
+let nudgeUp = null;
 function finishMatch(forfeit) {
   if (S.settled || !S.ctx) return;                                 // settled exactly once (no double rewards); nothing to settle without a match context
-  S.settled = true;
-  if (typeof logEvent === 'function' && S.ctx) logEvent(forfeit ? 'quit' : (S.matchWinner === 'P' ? 'won' : 'lost'), S.ctx.mode, S.gP + '-' + S.gC + (S.ctx.src ? ' ' + S.ctx.src : ''));
+  S.settled = true; nudgeUp = null;
+  if (typeof logEvent === 'function' && S.ctx) { const chal = S.ctx.mode === 'challenge' && typeof CH !== 'undefined' && CH;   // challenges: done counts as won; detail names the challenge, points won-lost and stars (owner 27 Dec)
+    logEvent(forfeit ? 'quit' : chal ? (CH.done ? 'won' : 'lost') : (S.matchWinner === 'P' ? 'won' : 'lost'), S.ctx.mode,
+      chal ? 'ch:' + CH.d.id + ' ' + CH.won + '-' + CH.lost + ' ' + (CH.stars || 0) + 'star' : S.gP + '-' + S.gC + (S.ctx.src ? ' ' + S.ctx.src : '')); }
   if (S.ctx && S.ctx.mode === 'challenge') { if (forfeit && CH) { CH.done = false; CH.stars = 0; } return finishChallenge(); }
   $('hud').hidden = true; prompt(''); ring.visible = boxHL.visible = reticle.visible = false;
   if (S.ctx && S.ctx.mode === 'career' && !career.tour) S.ctx = { ...S.ctx, mode: 'quick' };   // championship already over: settle it as a friendly, never crash
@@ -70,7 +73,11 @@ function finishMatch(forfeit) {
   }
   if (won) career.record.w++; else career.record.l++;
   if (ctx.mode === 'quick') { const k = settings.diff in DIFF ? settings.diff : 'intermediate'; career.recordBy = career.recordBy || {}; const r = career.recordBy[k] = career.recordBy[k] || { w: 0, l: 0 }; if (won) r.w++; else r.l++;
-    extra = (extra ? extra + ' ' : '') + 'Your record at ' + DIFF[k].label + ': ' + r.w + ' won, ' + r.l + ' lost.'; }
+    extra = (extra ? extra + ' ' : '') + 'Your record at ' + DIFF[k].label + ': ' + r.w + ' won, ' + r.l + ' lost.';
+    // three wins in a row without dropping a game at this level: suggest the next level (owner 27 Dec)
+    const run = String(store.get('easyRun', '')).split(':'), n = won && !forfeit && S.gC === 0 ? (run[0] === k ? (+run[1] || 0) : 0) + 1 : 0;
+    store.set('easyRun', k + ':' + n); const keys = Object.keys(DIFF), up = keys[keys.indexOf(k) + 1];
+    if (n >= 3 && up) { nudgeUp = up; extra += ' Three wins in a row without losing a game. Ready for ' + DIFF[up].label + '?'; } }
   career.coins += coins; const ups = gainXp(xp);
   saveCareer();
   $('resEyebrow').textContent = eyebrow; $('resTitle').innerHTML = won ? headline.replace(/(won|Champions!)/, '<em>$1</em>') : headline;
@@ -79,8 +86,9 @@ function finishMatch(forfeit) {
   const rows = [['XP', '+' + xp, 'lime'], ['Coins', '+' + coins, 'gold'], ['Your winners', st.winners], ['Your errors', st.errors], ['Smashes', st.smashes],
     ['Bandejas', st.bandejas], ['Víboras', st.viboras], ['Drop shots', st.drops], ['Chiquitas', st.chiquitas], ['Longest rally', st.longest]];
   $('resStats').innerHTML = rows.map(([k, v, c]) => `<div class="stat ${c || ''}"><b>${v}</b><span>${k}</span></div>`).join('');
-  $('btnResNext').textContent = ctx.mode === 'career' ? (career.tour ? 'Back to the draw' : 'Championships') : 'Play again';
-  $('btnResNext').onclick = () => { if (ctx.mode === 'career') { career.tour ? showBracket() : showChamps(); } else showToss({ ...ctx, opp: makeOpp(diffBand()) }); };
+  $('btnResNext').textContent = ctx.mode === 'career' ? (career.tour ? 'Back to the draw' : 'Championships') : nudgeUp ? 'Try ' + DIFF[nudgeUp].label : 'Play again';
+  const upTo = nudgeUp;
+  $('btnResNext').onclick = () => { if (ctx.mode === 'career') { career.tour ? showBracket() : showChamps(); } else if (upTo) { store.set('easyRun', ''); playNowAt(upTo); } else showToss({ ...ctx, opp: makeOpp(diffBand()) }); };
   if (typeof dailyMatch === 'function') dailyMatch(ctx.mode, won, forfeit);
   showScreen('result');
   if (typeof noteFinishedMatch === 'function') noteFinishedMatch(ctx.mode);

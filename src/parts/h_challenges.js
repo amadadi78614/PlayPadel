@@ -39,7 +39,7 @@ function startChallenge(id) {
   const d = CHALLENGES.find(c => c.id === id); if (!d) return;
   CH = { d, pts: 0, won: 0, lost: 0, count: 0, games: 0, gameLost: 0, streak: 0, best: 0, done: null, stars: 0 };
   const opp = makeOpp(d.band || [.2, .5]);
-  startMatch({ mode: 'challenge', id, level: d.level || null, partner: career.partner, games: d.games || 6, opp, label: 'Challenge · ' + d.name });
+  startMatch({ mode: 'challenge', id, level: d.level || null, partner: career.partner, games: d.games || 6, opp, label: 'Challenge · ' + d.name, src: 'ch:' + id });
   const su = d.setup || {};
   Object.assign(S, { pP: su.pP || 0, pC: su.pC || 0, gP: su.gP || 0, gC: su.gC || 0, tie: !!su.tie });
   if (su.server) S.serverIdx = su.server === 'Player' ? S.order.indexOf('Player') : S.order.findIndex(k => players[k].team === 'C');
@@ -85,6 +85,17 @@ function challengeAfterPoint(o, r, srvTeam, servedBy, gBefore) {
   }
   chBanner();
 }
+// a tip after three failed tries at the same challenge (owner 27 Dec)
+const CH_TIPS = { points: 'Play safe, deep shots down the middle and let them make the mistakes.', ace: 'Mix your serves: wide into the corner of the box, then straight at the T.',
+  drop: 'Wait for a ball near the net, then a short soft swipe so it drops just over the net.', lob: 'When both opponents are at the net, swipe down to lob over them.',
+  smash: 'Get under a high ball and flick hard when it drops to head height.', vibora: 'On a high ball, swipe at an angle across the court.',
+  bandeja: 'On a high ball, swipe straight and controlled towards their back glass.', hold: 'Serve to the body and keep every ball deep.',
+  brk: 'Return low and cross-court, then lob when they rush the net.', streak: 'Take fewer risks: keep the ball in play and wait for an easy ball to finish.',
+  rally: 'Do not go for winners early; keep the ball deep until the rally is long enough.', glass: 'Let deep balls pass you, then hit them after they come off the glass.',
+  cuatro: 'Smash a high ball near the net as hard as you can so it bounces out over the glass.', set: 'Practise at a lower level in Play now first, then come back.' };
+function chTip(d) { const g = d.goal, k = (g.kinds || [])[0];
+  return g.type === 'kind' ? CH_TIPS[k === 'chiquita' ? 'drop' : k === 'kick' || k === 'supersmash' ? 'smash' : k] : g.type === 'game' ? CH_TIPS[g.serving ? 'hold' : 'brk'] : g.type === 'love' ? CH_TIPS.hold
+    : g.type === 'reason' ? CH_TIPS.cuatro : CH_TIPS[g.type] || ''; }
 function finishChallenge() {
   $('hud').hidden = true; $('chal').hidden = true; prompt(''); ring.visible = boxHL.visible = reticle.visible = false;
   const d = CH.d, prev = (career.challenges || {})[d.id] || 0, gain = Math.max(0, CH.stars - prev);
@@ -93,7 +104,9 @@ function finishChallenge() {
   const coins = gain * 30, xp = 20 + gain * 25 + (CH.done ? 15 : 0); career.coins += coins; const ups = gainXp(xp); saveCareer();
   $('resEyebrow').textContent = 'Challenge · ' + CH_TIER[d.tier];
   $('resTitle').innerHTML = CH.done ? `<em>${'★'.repeat(CH.stars)}</em>${'☆'.repeat(3 - CH.stars)}` : 'Not this time';
-  $('resSub').textContent = d.name + ': ' + (CH.done ? 'challenge complete.' : 'challenge failed. ' + d.desc) + (gain ? ` New best: ${CH.stars} stars.` : '');
+  career.chFails = career.chFails || {}; career.chFails[d.id] = CH.done ? 0 : (career.chFails[d.id] || 0) + 1; saveCareer();
+  const tip = !CH.done && career.chFails[d.id] >= 3 ? chTip(d) : '';
+  $('resSub').textContent = d.name + ': ' + (CH.done ? 'challenge complete.' : 'challenge failed. ' + d.desc) + (gain ? ` New best: ${CH.stars} stars.` : '') + (tip ? ' Tip: ' + tip : '');
   $('resLevel').hidden = !ups; $('resLevel').textContent = 'Level ' + career.level + ' reached · +' + ups * 2 + ' skill points';
   const rows = [['XP', '+' + xp, 'lime'], ['Coins', '+' + coins, 'gold'], ['Points played', CH.pts], ['Won', CH.won], ['Lost', CH.lost], ['Total stars', chStars() + ' / ' + CHALLENGES.length * 3]];
   $('resStats').innerHTML = rows.map(([k, v, c]) => `<div class="stat ${c || ''}"><b>${v}</b><span>${k}</span></div>`).join('');
@@ -158,4 +171,4 @@ function dailyRender() { if (!DAILY_READY) return; const st = dailyState(), el =
 $('dailyChip').addEventListener('click', e => { e.stopPropagation(); audio(); $('dailyBox').hidden = false; dailyRender(); });
 $('dailyClose').addEventListener('click', () => { $('dailyBox').hidden = true; });
 DAILY_READY = true; dailyRender();
-if (window.__padel) Object.assign(window.__padel, { dailyState, dailyAdd, dailyPick, DAILY_POOL, CHALLENGES, CH_UNLOCK, startChallenge, chStars, chState: () => CH && { id: CH.d.id, pts: CH.pts, count: CH.count, streak: CH.streak, done: CH.done } });
+if (window.__padel) Object.assign(window.__padel, { dailyState, dailyAdd, dailyPick, DAILY_POOL, CHALLENGES, CH_UNLOCK, startChallenge, challengeAfterPoint, playNowAt, chStars, chState: () => CH && { id: CH.d.id, pts: CH.pts, count: CH.count, streak: CH.streak, done: CH.done } });

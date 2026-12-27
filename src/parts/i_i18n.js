@@ -102,6 +102,21 @@ const ES = {
   'Saved on this phone · cloud sync pending': 'Guardado en este móvil · pendiente de sincronizar', 'Done. Your career is back.': 'Hecho. Has recuperado tu carrera.', 'That code was not found. Check it and try again.': 'No se encontró ese código. Revísalo e inténtalo de nuevo.',
   'Install: tap Share, then "Add to Home Screen".': 'Instalar: toca Compartir y luego "Añadir a pantalla de inicio".', '← Back to match': '← Volver al partido',
   'Venue': 'Escenario', 'Stadium': 'Estadio', 'Rooftop': 'Azotea',
+  'Three wins in a row without losing a game.': 'Tres victorias seguidas sin perder un juego.',
+  'Play safe, deep shots down the middle and let them make the mistakes.': 'Juega seguro, bolas profundas al centro y deja que fallen ellos.',
+  'Mix your serves: wide into the corner of the box, then straight at the T.': 'Varía el saque: abierto a la esquina del cuadro y luego a la T.',
+  'Wait for a ball near the net, then a short soft swipe so it drops just over the net.': 'Espera una bola cerca de la red y desliza corto y suave para que caiga justo pasada la red.',
+  'When both opponents are at the net, swipe down to lob over them.': 'Cuando los dos rivales estén en la red, desliza hacia abajo para pasarles con un globo.',
+  'Get under a high ball and flick hard when it drops to head height.': 'Colócate bajo la bola alta y golpea fuerte cuando baje a la altura de la cabeza.',
+  'On a high ball, swipe at an angle across the court.': 'En bola alta, desliza en diagonal cruzando la pista.',
+  'On a high ball, swipe straight and controlled towards their back glass.': 'En bola alta, desliza recto y controlado hacia su cristal de fondo.',
+  'Serve to the body and keep every ball deep.': 'Saca al cuerpo y mantén todas las bolas profundas.',
+  'Return low and cross-court, then lob when they rush the net.': 'Resta bajo y cruzado, y tira un globo cuando suban a la red.',
+  'Take fewer risks: keep the ball in play and wait for an easy ball to finish.': 'Arriesga menos: mantén la bola en juego y espera una fácil para definir.',
+  'Do not go for winners early; keep the ball deep until the rally is long enough.': 'No busques el golpe ganador pronto; mantén la bola profunda hasta que el punto sea largo.',
+  'Let deep balls pass you, then hit them after they come off the glass.': 'Deja pasar las bolas profundas y golpéalas cuando salgan del cristal.',
+  'Smash a high ball near the net as hard as you can so it bounces out over the glass.': 'Remata una bola alta cerca de la red con toda tu fuerza para que salga por encima del cristal.',
+  'Practise at a lower level in Play now first, then come back.': 'Practica primero en un nivel más bajo en Jugar ya y luego vuelve.',
   // settings help (the bold labels are separate pieces)
   'Simple': 'Simple', 'Serve:': 'Saque:', 'Console:': 'Consola:', 'Timing:': 'Ritmo:', 'Touch:': 'Táctil:', 'Keyboard:': 'Teclado:',
   '(default): with Footwork Help Me, tap or swipe anywhere to hit. With You Run, drag on the left to move. Swipe towards your target for a drive, flick hard for pace, swipe down for a lob, or use a short soft swipe for a drop shot. On a high ball, a straight swipe plays a bandeja, a hard flick smashes, and an angled swipe plays a víbora.': '(por defecto): con Desplazamiento Ayúdame, toca o desliza donde sea para golpear. Con Corres tú, arrastra a la izquierda para moverte. Desliza hacia tu objetivo para un drive, golpe seco para más potencia, desliza abajo para un globo, o corto y suave para una dejada. En bola alta, deslizar recto es bandeja, golpe fuerte es remate y cruzado es víbora.',
@@ -176,6 +191,7 @@ const ES = {
 };
 // Phrases built from parts
 const ES_PAT = [
+  [/^Tip: (.+)$/, (m, x) => 'Consejo: ' + tr(x)], [/^Ready for (.+)\?$/, (m, x) => '¿Listo para ' + tr(x) + '?'], [/^Try (Beginner|Intermediate|Professional|World Class)$/, (m, x) => 'Prueba ' + tr(x)],
   [/^🎯 (.+)$/, (m, x) => '🎯 ' + tr(x)], [/^Points (\d+)\/(\d+) · they have (\d+)\/(\d+)$/, (m, a, b, c, d) => `Puntos ${a}/${b} · ellos ${c}/${d}`],
   [/^Serve winners (\d+)\/(\d+)(?: · (\d+) points left)?$/, (m, a, b, l) => `Puntos de saque ${a}/${b}` + (l ? ` · quedan ${l} puntos` : '')],
   [/^In a row (\d+)\/(\d+) · best (\d+)(?: · (\d+) points left)?$/, (m, a, b, c, l) => `Seguidos ${a}/${b} · mejor ${c}` + (l ? ` · quedan ${l} puntos` : '')],

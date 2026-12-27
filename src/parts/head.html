@@ -470,6 +470,14 @@ body.srv-me #proPad { opacity:.8; }
 @keyframes rateIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 /* Play now level picker */
 .levelList { display: grid; gap: 8px; }
+.dailyChip { font: 700 12px/1 inherit; font-family: inherit; color: #0b1528; background: #c8f04a; border: 0; border-radius: 99px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
+.dailyChip.done { background: #ffffff1f; color: #c8f04a; }
+.dailyList { display: grid; gap: 8px; margin: 10px 0 6px; }
+.dailyRow { position: relative; overflow: hidden; display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 14px; border: 1px solid #ffffff26; background: #ffffff0d; text-align: left; }
+.dailyRow i { position: absolute; left: 0; bottom: 0; height: 3px; background: #c8f04a; }
+.dailyRow .dTick { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #ffffff40; display: grid; place-items: center; font-weight: 800; color: #0b1528; flex: none; }
+.dailyRow.ok .dTick { background: #c8f04a; border-color: #c8f04a; }
+.dailyRow b { display: block; font-size: 15px; } .dailyRow small { opacity: .7; font-size: 12px; }
 .levelBtn { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid #ffffff26; background: #ffffff0d; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .levelBtn b { font-size: 17px; display: block; } .levelBtn small { opacity: .7; font-size: 12px; }
 .levelBtn .rec { font-size: 13px; opacity: .85; white-space: nowrap; text-align: right; }

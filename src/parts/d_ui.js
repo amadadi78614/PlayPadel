@@ -81,6 +81,7 @@ function finishMatch(forfeit) {
   $('resStats').innerHTML = rows.map(([k, v, c]) => `<div class="stat ${c || ''}"><b>${v}</b><span>${k}</span></div>`).join('');
   $('btnResNext').textContent = ctx.mode === 'career' ? (career.tour ? 'Back to the draw' : 'Championships') : 'Play again';
   $('btnResNext').onclick = () => { if (ctx.mode === 'career') { career.tour ? showBracket() : showChamps(); } else showToss({ ...ctx, opp: makeOpp(diffBand()) }); };
+  if (typeof dailyMatch === 'function') dailyMatch(ctx.mode, won, forfeit);
   showScreen('result');
   if (typeof noteFinishedMatch === 'function') noteFinishedMatch(ctx.mode);
 }
@@ -109,7 +110,7 @@ function renderHome() {
   $('leadHint').textContent = `${careerPoints(career)} ranking points · ${career.week.key === weekKey() ? career.week.xp : 0} XP this week`;
   renderSaveState();
 }
-function goHome() { showScreen('home'); renderHome(); rebuildMenuScene(); const pn = $('playNowSub'); if (pn) pn.textContent = career.record.w + career.record.l ? 'Choose your level · ' + career.record.w + ' won, ' + career.record.l + ' lost' : 'Choose your level and play'; }
+function goHome() { showScreen('home'); renderHome(); if (typeof dailyRender === 'function') dailyRender(); rebuildMenuScene(); const pn = $('playNowSub'); if (pn) pn.textContent = career.record.w + career.record.l ? 'Choose your level · ' + career.record.w + ' won, ' + career.record.l + ' lost' : 'Choose your level and play'; }
 function tierState(t) {
   const lv = career.level >= t.minLevel, prev = !t.needs || career.titles[t.needs];
   return { open: lv || (t.needs && career.titles[t.needs]) || !t.needs, why: !t.needs ? '' : `Reach level ${t.minLevel} or win the ${TIER[t.needs].name}` , lv, prev };

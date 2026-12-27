@@ -1,6 +1,6 @@
 // Scenario matrix: every way of playing, played to the end, checked for errors, stuck states and impossible scores.
 // Quick match x 4 difficulty levels x golden/advantage x serve/receive; Play now; championship (all 4 tournaments,
-// every round); all 15 challenges; all training drills. Human-like player (the game runs him to the ball, timing noise,
+// every round); all challenges (30); all training drills. Human-like player (the game runs him to the ball, timing noise,
 // some missed swings). Emulated Chromium, simulation stepped in the page; not a phone test.
 const { chromium } = require('playwright'); const fs = require('fs');
 (async () => { const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });

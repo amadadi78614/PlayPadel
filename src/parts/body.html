@@ -61,7 +61,7 @@
         <div class="xpbar"><i id="homeXp" style="width:0%"></i></div>
         <div class="trophies" id="homeTrophies" style="margin-top:6px"></div>
       </div>
-      <div style="display:grid;gap:4px;justify-items:end"><span class="coins" id="homeCoins">0</span><span class="save" id="saveState">Saved on this device</span></div>
+      <div style="display:grid;gap:4px;justify-items:end"><span class="coins" id="homeCoins">0</span><button class="dailyChip" id="dailyChip" type="button" aria-label="Today's goals">Today 0/3</button><span class="save" id="saveState">Saved on this device</span></div>
     </div>
     <button class="playnow" id="goPlayNow"><b>▶ Play now</b><span id="playNowSub">Choose your level and play</span></button>
     <div class="tiles">
@@ -69,7 +69,7 @@
       <button class="tile" id="goQuick"><b>Quick match</b><span>Pick a partner and a level, play one set.</span></button>
       <button class="tile" id="goPlayer"><b>My player</b><span id="playerHint">Skills and look.</span><i class="badge" id="spBadge" hidden></i></button>
       <button class="tile" id="goPartners"><b>Partners</b><span id="partnerHint">Choose who plays beside you.</span></button>
-      <button class="tile" id="goChallenges"><b>Challenges</b><span>15 padel missions. Earn up to 3 stars each.</span></button>
+      <button class="tile" id="goChallenges"><b>Challenges</b><span>30 padel missions. Earn up to 3 stars each.</span></button>
       <button class="tile" id="goTraining"><b>Training</b><span id="trainHint">Ball-machine drills that earn XP.</span></button>
       <button class="tile" id="goLeaders"><b>Leaderboard</b><span id="leadHint">See how you rank against friends.</span></button>
     </div>
@@ -96,6 +96,15 @@
     <p class="sub" id="levelPickSub">You can change it any time.</p>
     <div class="levelList" id="levelList"></div>
     <button class="btn ghost small" id="levelPickClose">Back</button>
+  </div>
+</div>
+<div id="dailyBox" class="rateAsk" hidden role="dialog" aria-labelledby="dailyTitle">
+  <div class="card rateAskCard levelCard">
+    <h2 id="dailyTitle">Today's goals</h2>
+    <p class="sub">New goals every day.</p>
+    <div class="dailyList" id="dailyList"></div>
+    <p class="sub" id="dailyBonus"></p>
+    <button class="btn ghost small" id="dailyClose">Back</button>
   </div>
 </div>
 <div id="rateAsk" class="rateAsk" hidden role="dialog" aria-labelledby="rateAskTitle">

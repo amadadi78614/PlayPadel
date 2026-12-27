@@ -148,12 +148,13 @@ const isSuperKind = k => k === 'superdrive' || k === 'supersmash';
 function shot(who, aim) {
   const p = players[who], team = p.team, dir = team === 'P' ? -1 : 1;
   if (OUTSIDE_PLAY && Math.abs(ball.x)>COURT_X) prompt('');
-  S.prevShot = { who: S.rally.hitter, kind: S.lastKind };          // the shot before this one (forced errors)
+  S.prevShot = { who: S.rally.hitter, kind: S.lastKind, glass: !!S.lastGlass };          // the shot before this one (forced errors)
   if (who === 'Partner') S.stats.partnerShots++; if (who === 'Player') S.rally.youHit = true;
   S.rally.hits = S.rally.hits || {}; S.rally.hits[who] = (S.rally.hits[who] || 0) + 1;
   if (p.human) (S.rally.q = S.rally.q || []).push(aim && aim.quality || 'good');
   for (const q of PLIST) q.contraTried = false;
   const incomingBounces = S.rally.bounces || 0, incomingServe = S.rally.serveState > 0;   // read before the reset: tells the animation a volley from a groundstroke
+  S.lastGlass = !!S.rally.glassSince; S.rally.glassSince = false; if (S.lastGlass && who === 'Player') S.rally.youGlass = true;   /* challenges: was this shot played off the glass? */
   const r = S.rally; r.lastHit = team; r.hitter = who; r.unforced = false; r.bounces = 0; r.serveState = 0; r.shots++; r.netTouch = false; p.cy = ball.y;   // contact height drives the arm pose
   if (!(p.swing > 0) || p.swing > .17) p.swing = .17;
   { const cf = S.forceKind === 'contrapared' ? contraFit(p, FIT) : null;                // contrapared: same model, body turned to the glass
@@ -328,6 +329,7 @@ function rules(evs) {
         if (r.serveState === 1) { if (inBox(ball)) r.serveState = 2; else { endRally(null, 'Fault · outside the service box', true); continue; } }
         if (r.bounces >= 2) pointLast(r.serveState === 2 ? 'Ace!' : S.lastKind === 'drop' ? 'Drop shot winner' : S.lastKind === 'bandeja' ? 'Bandeja winner' : S.lastKind === 'vibora' ? 'Víbora winner' : S.lastKind === 'chiquita' ? 'Chiquita winner' : 'Double bounce'); }
     } else if (e.t === 'wall') {
+      if (e.kind === 'glass' && r.bounces >= 1 && side !== r.lastHit) r.glassSince = true;   // a ball off your own glass, still playable
       if (r.bounces === 0 && side !== r.lastHit) serveAware('Fault · serve hit the ' + (e.kind === 'glass' ? 'glass' : 'fence') + ' first', 'Out · hit the ' + (e.kind === 'glass' ? 'glass' : 'fence') + ' before bouncing');
       else if (r.serveState === 2 && e.kind === 'mesh') endRally(null, 'Fault · serve hit the fence', true);
     } else if (e.t === 'sideExit') {
@@ -1101,6 +1103,7 @@ function afterRally() {
   const srvTeam = players[S.server].team, servedBy = S.server, gBefore = [S.gP, S.gC];
   const msg = awardPoint(o.winner);
   if (S.ctx && S.ctx.mode === 'challenge') challengeAfterPoint(o, r, srvTeam, servedBy, gBefore);
+  if (typeof dailyPoint === 'function') dailyPoint(o, r, servedBy);
   sfx(o.winner === 'P' ? 'cheer' : 'groan', /Game/.test(msg) ? 1.3 : .9); buzz(o.winner === 'P' ? [30, 50, 30] : 70);
   for (const q of Object.values(players)) { q.celebrate = 1; q.celeType = q.team === o.winner ? 'win' : 'lose'; }
   { const h = r.hitter, opp = ((S.ctx && S.ctx.opp && S.ctx.opp.name) || '').split(' / ');   /* say whose shot decided the point, so a winner from a ball off the glass is never a mystery */
@@ -1144,7 +1147,7 @@ function startMatch(ctx) {
   Object.assign(ball, { x: 0, y: 1, z: 5, vx: 0, vy: 0, vz: 0, out: false, spin: null, spinUsed: true });
   cancelStageGestures();
   Object.assign(input, { mx: 0, mz: 0, swingT: 0, aim: { x: 0, power: 0, kind: 'auto' }, tap: false });
-  S.rally = { active: false, lastHit: 'P', hitter: null, bounces: 0, serveState: 0, shots: 0 }; S.simT = 0; S.toss = null; S.prevShot = null; S.lastKind = null;
+  S.rally = { active: false, lastHit: 'P', hitter: null, bounces: 0, serveState: 0, shots: 0 }; S.simT = 0; S.toss = null; S.prevShot = null; S.lastKind = null; S.lastGlass = false;
   acc = 0; simAcc = 0; planT = 0;
   $('nameP').textContent = (career.name || 'You') + ' + ' + PART[ctx.partner].short; $('nameC').textContent = ctx.opp.name;
   $('chipP').style.background = career.look.shirt; $('chipC').style.background = ctx.opp.kit;

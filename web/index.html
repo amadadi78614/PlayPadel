@@ -90,9 +90,11 @@ button { font-family: inherit; }
 .shotbtn:active, .shotbtn.hot { background: #f3f6fb55; }
 #btnLob { right: calc(max(18px, env(safe-area-inset-right, 0px)) + 116px); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
 #btnDrop { right: calc(max(18px, env(safe-area-inset-right, 0px)) + 128px); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }   /* clears SWING (110px) and LOB */
-#shotTag { position: absolute; left: 50%; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
-  font: 800 clamp(20px, 3.4vw, 30px) var(--display); letter-spacing: .14em; text-transform: uppercase; opacity: 0; transition: opacity .25s;
-  text-shadow: 0 2px 12px #000d; pointer-events: none; white-space: nowrap; }
+/* shot and partner calls: small, at the top of the screen, above the players' eye line (owner 27 Dec: the big call in mid-court was in the way) */
+#shotTag { position: absolute; left: 50%; top: calc(10px + env(safe-area-inset-top, 0px)); bottom: auto; transform: translateX(-50%);
+  font: 800 clamp(12px, 1.7vw, 16px) var(--display); letter-spacing: .1em; text-transform: uppercase; opacity: 0; transition: opacity .25s;
+  padding: 3px 10px; border-radius: 999px; background: rgba(6, 14, 28, .55); text-shadow: 0 1px 4px #000c; pointer-events: none; white-space: nowrap; }
+@media (orientation: portrait) { #shotTag { top: calc(96px + env(safe-area-inset-top, 0px)); } }
 #shotTag.show { opacity: 1; transition: none; }
 .touchonly { display: none; }
 @media (pointer: coarse) { .touchonly { display: grid; } .shotbtn.touchonly { display: grid; } .keysonly { display: none !important; } }
@@ -271,7 +273,7 @@ body.stick #joy.active { display: grid !important; opacity: .85; }
   body.pro #joy:not(.active) { opacity: .55; } body.pro #joy span { display: none; }
   body.pro #legend { max-width: 46vw; text-align: center; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
   body.pro #prompt { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); font-size: clamp(14px, 2.2vw, 22px); white-space: normal; text-align: center; width: 46vw; }
-  body.pro #shotTag { bottom: auto; top: 38%; } }
+  }
 body.srv-me .pb:not(#pbDrive), body.srv-them .pb { opacity: .25; pointer-events: none; }
 @media (pointer: coarse) and (orientation: portrait) {
   #proPad { transform: scale(.82); transform-origin: 100% 100%; }
@@ -388,7 +390,6 @@ body:not(.rallying) #shotBar { opacity: .45; }
 #result .rateComment { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 0 0 10px; }
 #result .rateComment[hidden] { display: none; }
 #result .rateComment textarea { width: 100%; border-radius: 10px; border: 1px solid #ffffff33; background: #0a1120; color: #fff; padding: 8px; font: 14px system-ui, sans-serif; resize: none; }
-body.swipeplay #shotTag { bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }   /* sits above the shot buttons */
 /* home fits one screen on phones and laptops (no scrolling on the landing screen) */
 @media (orientation: landscape) and (min-width: 640px) and (max-height: 900px) {
   .card.home { width: min(980px, 100%); grid-template-columns: 1fr 1.25fr; align-items: start; gap: 10px 22px;

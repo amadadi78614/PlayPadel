@@ -246,7 +246,7 @@ function fxTick(dt) {
   if (typeof S !== 'undefined' && S.stats) { const pts = S.stats.ptsWon + S.stats.ptsLost; if (CROWD.lastPts >= 0 && pts > CROWD.lastPts) CROWD.hype = 1.6; CROWD.lastPts = pts; }
   CROWD.hype = Math.max(0, CROWD.hype - dt * .55);
   const stride = low ? 4 : (typeof qLevel !== 'undefined' && qLevel === 'medium' ? 2 : 1);
-  if (!CROWD.fans || CROWD.frame++ % stride) return;
+  if (!CROWD.fans || CROWD.frozen || CROWD.frame++ % stride) return;   // frozen: self-adjusting graphics on a struggling device
   const d = CROWD.dummy, h = Math.min(1, CROWD.hype), cam = camera.position; let cellsChanged = false;
   for (let i = 0; i < CROWD.n; i++) { const s = CROWD.seeds[i], wave = Math.sin(t * s.sp + s.ph), up = s.fan ? h * (.22 + .1 * Math.max(0, wave)) : h * .08;
     const cheer = s.fan && h > .35 ? 1 : 0; if (cheer !== s.up) { s.up = cheer; CROWD.cellAttr.setX(i, s.base + cheer * CROWD.half); cellsChanged = true; }   // arms up while cheering

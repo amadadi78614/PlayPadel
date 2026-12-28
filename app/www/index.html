@@ -888,7 +888,7 @@ const DIFF = {
   beginner:     { label: 'Beginner',     shift: -.14, err: 1.45, react: 1.30, speed: .92, help: 1.0, spread: .65, games: 3 },
   intermediate: { label: 'Intermediate', shift: .17,  err: .66,  react: .80,  speed: 1.06, help: .7, spread: .9,  games: 3 },
   professional: { label: 'Professional', shift: .22,  err: .55,  react: .72,  speed: 1.08, help: .45, spread: 1.0, games: 4 },
-  worldclass:   { label: 'World Class',  shift: .32,  err: .38,  react: .58,  speed: 1.12, help: 0,  spread: 1.15, games: 6 } };   // spread: your own shot scatter
+  worldclass:   { label: 'World Class',  shift: .38,  err: .24,  react: .50,  speed: 1.16, help: 0,  spread: 1.15, games: 6 } };   // owner 28 Dec: was too easy (safe play won 4/8); fewer errors, faster   // spread: your own shot scatter
 const diffCfg = () => DIFF[(typeof S !== 'undefined' && S.ctx && S.ctx.mode === 'challenge' && S.ctx.level) || settings.diff] || DIFF.intermediate;   // level challenges fix the opponents' level
 const TIERS = [
   { id: 'club',     name: 'Lowveld Club Open',      size: 4, minLevel: 1,  needs: null,       band: [.12, .38], prize: 150,  xp: 1.0, stars: 1 },
@@ -1802,7 +1802,7 @@ function fxTick(dt) {
   if (typeof S !== 'undefined' && S.stats) { const pts = S.stats.ptsWon + S.stats.ptsLost; if (CROWD.lastPts >= 0 && pts > CROWD.lastPts) CROWD.hype = 1.6; CROWD.lastPts = pts; }
   CROWD.hype = Math.max(0, CROWD.hype - dt * .55);
   const stride = low ? 4 : (typeof qLevel !== 'undefined' && qLevel === 'medium' ? 2 : 1);
-  if (!CROWD.fans || CROWD.frame++ % stride) return;
+  if (!CROWD.fans || CROWD.frozen || CROWD.frame++ % stride) return;   // frozen: self-adjusting graphics on a struggling device
   const d = CROWD.dummy, h = Math.min(1, CROWD.hype), cam = camera.position; let cellsChanged = false;
   for (let i = 0; i < CROWD.n; i++) { const s = CROWD.seeds[i], wave = Math.sin(t * s.sp + s.ph), up = s.fan ? h * (.22 + .1 * Math.max(0, wave)) : h * .08;
     const cheer = s.fan && h > .35 ? 1 : 0; if (cheer !== s.up) { s.up = cheer; CROWD.cellAttr.setX(i, s.base + cheer * CROWD.half); cellsChanged = true; }   // arms up while cheering
@@ -4472,7 +4472,7 @@ let VENUE_LINE = 'LOWVELD ROOFTOP';
 function setVenueLine(ctx) { const champ = ctx && ctx.mode !== 'quick' && ctx.mode !== 'challenge' && ctx.label ? String(ctx.label).split(' · ')[0] : '';
   VENUE_LINE = (champ || (VENUE === 'arena' ? 'Lowveld Stadium' : 'Lowveld Rooftop')).toUpperCase(); const el = $('venueName'); if (el) el.textContent = VENUE_LINE; }
 function showShotSpeed() { const el = $('venueName'); if (!el || !inMatch()) return; const kmh = Math.round(Math.hypot(ball.vx, ball.vy, ball.vz) * 3.6);
-  el.innerHTML = ''; el.append(document.createTextNode(VENUE_LINE + ' '), Object.assign(document.createElement('b'), { className: 'kmh', textContent: kmh + ' km/h' })); }
+  try { el.innerHTML = ''; el.append(document.createTextNode(VENUE_LINE + ' '), Object.assign(document.createElement('b'), { className: 'kmh', textContent: kmh + ' km/h' })); } catch (e) {} }
 function startMatch(ctx) {
   if(!ensureMatchRig(()=>startMatch(ctx)))return;
   $('legend').classList.remove('gone');
@@ -4942,7 +4942,7 @@ const STEP = 1 / 120;
 function frame(now) {
   requestAnimationFrame(frame);
   const rawDt = (now - last) / 1000, dt = Math.min(MAX_CATCHUP, rawDt); last = now;
-  sampleRenderTiming(rawDt);
+  sampleRenderTiming(rawDt); liteTick(rawDt);
   if (PROF) { const t0 = performance.now(), pr0 = renderer.info.programs ? renderer.info.programs.length : 0; stepFrame(dt); const t1 = performance.now(); draw(dt); const t2 = performance.now(); renderer.render(scene, camera); const t3 = performance.now(); drawPreview(dt);
     const gap = now - PROF.prev; PROF.prev = now; const pr1 = renderer.info.programs ? renderer.info.programs.length : 0, i = PROF.n++ % PROF.N, vis = document.visibilityState === 'visible';
     PROF.gap[i] = gap; PROF.sim[i] = t1 - t0; PROF.anim[i] = t2 - t1; PROF.sub[i] = t3 - t2; PROF.vis[i] = vis ? 1 : 0; PROF.play[i] = inMatch() ? 1 : 0;
@@ -5108,9 +5108,34 @@ const Q_STEPS=[1.5,1.75,2,2.25,2.5,2.75,3,3.25,3.5];
 let qAutoIndex=2,qPendingIndex=null,qLastChange=-Infinity;
 const Q_TIMING={n:0,total:0,over20:0,over33:0,over50:0,wall:0,fps:0,last:{fps:0,over20:0,over33:0,over50:0,n:0}};
 function qualityRenderRatio(q,w=innerWidth,h=innerHeight){
-  const limit=renderRatio(q,w,h);
-  return mobile&&settings.quality==='auto'&&!SHARP_MOBILE?Math.min(limit,Q_STEPS[qAutoIndex]):limit;
+  const limit=renderRatio(q,w,h), base=mobile&&settings.quality==='auto'&&!SHARP_MOBILE?Math.min(limit,Q_STEPS[qAutoIndex]):limit;
+  return Math.max(.5,base*((LITE_RES||[1])[liteLevel()]||1));
 }
+// Self-adjusting graphics (owner 28 Dec, "how does Netflix do it?"): during rallies the game watches its own frame rate. When a device
+// cannot keep up it steps detail down between points (never mid-rally), and back up when it copes again. Level 0 is the full picture.
+//   1: 85% resolution, crowd animates less often · 2: 72% resolution, crowd and floodlight glow still · 3: 60% resolution, no seat detail
+// Only with Graphics on Auto. The level is remembered on the device so the next match starts where this one settled.
+var LITE_RES=[1,.85,.72,.6];   // var: resize() can run before this line
+var LITE={level:(()=>{try{const v=+localStorage.getItem('padel3d.lite');return v>=0&&v<=3?v|0:0;}catch(e){return 0;}})(),n:0,t:0,slow:0,pending:null,since:0,good:0};
+function liteLevel(){ return LITE&&settings.quality==='auto'?LITE.level:0; }
+function applyLite(){ const L=liteLevel();
+  if(typeof CROWD!=='undefined'){CROWD.frozen=L>=2;}
+  scene.traverse(o=>{ if(o.name==='arena-flood-glow')o.visible=L<2; if(o.name==='arena-seat-cushions'||o.name==='arena-seat-backs')o.visible=L<3; });
+  const q=renderer.userData?.qualityPixelBudget; if(q)renderer.setPixelRatio(qualityRenderRatio(q));
+  try{localStorage.setItem('padel3d.lite',String(LITE.level));}catch(e){} }
+function liteTick(dt){
+  if(settings.quality!=='auto'||document.hidden||S.paused||!inMatch()||!(dt>0)||dt>2){LITE.n=LITE.t=LITE.slow=0;return;}
+  LITE.since+=dt;
+  if(LITE.pending!==null&&(S.phase==='between'||S.phase==='after')){LITE.level=LITE.pending;LITE.pending=null;LITE.since=0;LITE.good=0;applyLite();return;}
+  if(S.phase!=='rally')return;
+  LITE.n++;LITE.t+=dt;if(dt>.05)LITE.slow++;
+  if(LITE.t<3)return;
+  const fps=LITE.n/LITE.t,slowShare=LITE.slow/LITE.n;LITE.n=LITE.t=LITE.slow=0;LITE.last={fps:+fps.toFixed(1),slowShare:+slowShare.toFixed(2),level:LITE.level};
+  if((fps<40||slowShare>.15)&&LITE.level<3&&LITE.since>=4)LITE.pending=LITE.level+1;
+  else if(fps>=56&&slowShare<.03&&LITE.level>0){LITE.good+=3;if(LITE.good>=20&&LITE.since>=20)LITE.pending=LITE.level-1;}
+  else LITE.good=0;
+}
+window.__lite={get level(){return LITE.level;},get pending(){return LITE.pending;},get last(){return LITE.last;},set level(v){LITE.level=v;applyLite();},tick:liteTick};
 function clearRenderTiming(){Q_TIMING.n=Q_TIMING.total=Q_TIMING.over20=Q_TIMING.over33=Q_TIMING.over50=0;}
 function sampleRenderTiming(dt){
   if(document.hidden||S.paused||!inMatch()||!(dt>0)||!Number.isFinite(dt)){clearRenderTiming();qPendingIndex=null;return;}
@@ -5154,6 +5179,7 @@ function autoQuality(dt) {
 }   // settle quality on the menu; a change mid-match rebuilds the shadows (about 1 s on a laptop)
 const weakGPU = (() => { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return /intel|hd graphics|uhd|mali|adreno|powervr|swiftshader/i.test(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch (x) { return false; } })();
 applyQuality(SHARP_MOBILE?'high':settings.quality === 'auto' ? (mobile || weakGPU ? 'medium' : 'high') : settings.quality);
+applyLite();   // start where this device settled last time
 
 
 // ------------------------------------------------------------------ training drills (ball machine)
@@ -5395,7 +5421,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '7d9bf6a', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '528e2e8', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -5882,7 +5908,7 @@ for (const seg of document.querySelectorAll('.seg[data-key]')) {
   const sync = () => seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(String(settings[key]) === b.dataset.v)));
   seg._sync = sync;
   seg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.getAttribute('aria-disabled') === 'true') return;
-    settings[key] = key === 'games' ? +b.dataset.v : b.dataset.v; if (key !== 'start') store.set(key === 'controls' ? 'controls_v3' : key === 'cam' ? 'cam_v2' : key, b.dataset.v); document.querySelectorAll('.seg[data-key="' + key + '"]').forEach(s2 => s2._sync ? s2._sync() : 0); if (key === 'side') applySides(); if (key === 'players') { loadRealPlayers(realArrived); rebuildMenuScene(); } if (key === 'quality') applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality); if (key === 'voice' && settings.voice === '1') speak('Fifteen love'); renderSettingsHint(); if (key === 'controls') applyControlsClass(); if (key === 'roster') applyRoster(); if (key === 'court') setCourtColour(settings.court); });
+    settings[key] = key === 'games' ? +b.dataset.v : b.dataset.v; if (key !== 'start') store.set(key === 'controls' ? 'controls_v3' : key === 'cam' ? 'cam_v2' : key, b.dataset.v); document.querySelectorAll('.seg[data-key="' + key + '"]').forEach(s2 => s2._sync ? s2._sync() : 0); if (key === 'side') applySides(); if (key === 'players') { loadRealPlayers(realArrived); rebuildMenuScene(); } if (key === 'quality') { applyQuality(settings.quality === 'auto' ? (mobile ? 'medium' : 'high') : settings.quality); if (typeof applyLite === 'function') applyLite(); } if (key === 'voice' && settings.voice === '1') speak('Fifteen love'); renderSettingsHint(); if (key === 'controls') applyControlsClass(); if (key === 'roster') applyRoster(); if (key === 'court') setCourtColour(settings.court); });
   sync();
 }
 document.querySelectorAll('[data-go="home"]').forEach(b => b.addEventListener('click', goHome));

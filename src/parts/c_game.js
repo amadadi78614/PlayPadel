@@ -1139,7 +1139,7 @@ let VENUE_LINE = 'LOWVELD ROOFTOP';
 function setVenueLine(ctx) { const champ = ctx && ctx.mode !== 'quick' && ctx.mode !== 'challenge' && ctx.label ? String(ctx.label).split(' · ')[0] : '';
   VENUE_LINE = (champ || (VENUE === 'arena' ? 'Lowveld Stadium' : 'Lowveld Rooftop')).toUpperCase(); const el = $('venueName'); if (el) el.textContent = VENUE_LINE; }
 function showShotSpeed() { const el = $('venueName'); if (!el || !inMatch()) return; const kmh = Math.round(Math.hypot(ball.vx, ball.vy, ball.vz) * 3.6);
-  el.innerHTML = ''; el.append(document.createTextNode(VENUE_LINE + ' '), Object.assign(document.createElement('b'), { className: 'kmh', textContent: kmh + ' km/h' })); }
+  try { el.innerHTML = ''; el.append(document.createTextNode(VENUE_LINE + ' '), Object.assign(document.createElement('b'), { className: 'kmh', textContent: kmh + ' km/h' })); } catch (e) {} }
 function startMatch(ctx) {
   if(!ensureMatchRig(()=>startMatch(ctx)))return;
   $('legend').classList.remove('gone');
@@ -1609,7 +1609,7 @@ const STEP = 1 / 120;
 function frame(now) {
   requestAnimationFrame(frame);
   const rawDt = (now - last) / 1000, dt = Math.min(MAX_CATCHUP, rawDt); last = now;
-  sampleRenderTiming(rawDt);
+  sampleRenderTiming(rawDt); liteTick(rawDt);
   if (PROF) { const t0 = performance.now(), pr0 = renderer.info.programs ? renderer.info.programs.length : 0; stepFrame(dt); const t1 = performance.now(); draw(dt); const t2 = performance.now(); renderer.render(scene, camera); const t3 = performance.now(); drawPreview(dt);
     const gap = now - PROF.prev; PROF.prev = now; const pr1 = renderer.info.programs ? renderer.info.programs.length : 0, i = PROF.n++ % PROF.N, vis = document.visibilityState === 'visible';
     PROF.gap[i] = gap; PROF.sim[i] = t1 - t0; PROF.anim[i] = t2 - t1; PROF.sub[i] = t3 - t2; PROF.vis[i] = vis ? 1 : 0; PROF.play[i] = inMatch() ? 1 : 0;
@@ -1775,9 +1775,34 @@ const Q_STEPS=[1.5,1.75,2,2.25,2.5,2.75,3,3.25,3.5];
 let qAutoIndex=2,qPendingIndex=null,qLastChange=-Infinity;
 const Q_TIMING={n:0,total:0,over20:0,over33:0,over50:0,wall:0,fps:0,last:{fps:0,over20:0,over33:0,over50:0,n:0}};
 function qualityRenderRatio(q,w=innerWidth,h=innerHeight){
-  const limit=renderRatio(q,w,h);
-  return mobile&&settings.quality==='auto'&&!SHARP_MOBILE?Math.min(limit,Q_STEPS[qAutoIndex]):limit;
+  const limit=renderRatio(q,w,h), base=mobile&&settings.quality==='auto'&&!SHARP_MOBILE?Math.min(limit,Q_STEPS[qAutoIndex]):limit;
+  return Math.max(.5,base*((LITE_RES||[1])[liteLevel()]||1));
 }
+// Self-adjusting graphics (owner 28 Dec, "how does Netflix do it?"): during rallies the game watches its own frame rate. When a device
+// cannot keep up it steps detail down between points (never mid-rally), and back up when it copes again. Level 0 is the full picture.
+//   1: 85% resolution, crowd animates less often · 2: 72% resolution, crowd and floodlight glow still · 3: 60% resolution, no seat detail
+// Only with Graphics on Auto. The level is remembered on the device so the next match starts where this one settled.
+var LITE_RES=[1,.85,.72,.6];   // var: resize() can run before this line
+var LITE={level:(()=>{try{const v=+localStorage.getItem('padel3d.lite');return v>=0&&v<=3?v|0:0;}catch(e){return 0;}})(),n:0,t:0,slow:0,pending:null,since:0,good:0};
+function liteLevel(){ return LITE&&settings.quality==='auto'?LITE.level:0; }
+function applyLite(){ const L=liteLevel();
+  if(typeof CROWD!=='undefined'){CROWD.frozen=L>=2;}
+  scene.traverse(o=>{ if(o.name==='arena-flood-glow')o.visible=L<2; if(o.name==='arena-seat-cushions'||o.name==='arena-seat-backs')o.visible=L<3; });
+  const q=renderer.userData?.qualityPixelBudget; if(q)renderer.setPixelRatio(qualityRenderRatio(q));
+  try{localStorage.setItem('padel3d.lite',String(LITE.level));}catch(e){} }
+function liteTick(dt){
+  if(settings.quality!=='auto'||document.hidden||S.paused||!inMatch()||!(dt>0)||dt>2){LITE.n=LITE.t=LITE.slow=0;return;}
+  LITE.since+=dt;
+  if(LITE.pending!==null&&(S.phase==='between'||S.phase==='after')){LITE.level=LITE.pending;LITE.pending=null;LITE.since=0;LITE.good=0;applyLite();return;}
+  if(S.phase!=='rally')return;
+  LITE.n++;LITE.t+=dt;if(dt>.05)LITE.slow++;
+  if(LITE.t<3)return;
+  const fps=LITE.n/LITE.t,slowShare=LITE.slow/LITE.n;LITE.n=LITE.t=LITE.slow=0;LITE.last={fps:+fps.toFixed(1),slowShare:+slowShare.toFixed(2),level:LITE.level};
+  if((fps<40||slowShare>.15)&&LITE.level<3&&LITE.since>=4)LITE.pending=LITE.level+1;
+  else if(fps>=56&&slowShare<.03&&LITE.level>0){LITE.good+=3;if(LITE.good>=20&&LITE.since>=20)LITE.pending=LITE.level-1;}
+  else LITE.good=0;
+}
+window.__lite={get level(){return LITE.level;},get pending(){return LITE.pending;},get last(){return LITE.last;},set level(v){LITE.level=v;applyLite();},tick:liteTick};
 function clearRenderTiming(){Q_TIMING.n=Q_TIMING.total=Q_TIMING.over20=Q_TIMING.over33=Q_TIMING.over50=0;}
 function sampleRenderTiming(dt){
   if(document.hidden||S.paused||!inMatch()||!(dt>0)||!Number.isFinite(dt)){clearRenderTiming();qPendingIndex=null;return;}
@@ -1821,3 +1846,4 @@ function autoQuality(dt) {
 }   // settle quality on the menu; a change mid-match rebuilds the shadows (about 1 s on a laptop)
 const weakGPU = (() => { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return /intel|hd graphics|uhd|mali|adreno|powervr|swiftshader/i.test(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch (x) { return false; } })();
 applyQuality(SHARP_MOBILE?'high':settings.quality === 'auto' ? (mobile || weakGPU ? 'medium' : 'high') : settings.quality);
+applyLite();   // start where this device settled last time

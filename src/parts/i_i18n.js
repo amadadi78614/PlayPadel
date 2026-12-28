@@ -207,6 +207,7 @@ const ES_PAT = [
   [/^([^:]{2,40}): (\d+)\/(\d+)(?: · (\d+) points left)?$/, (m, x, a, b, l) => `${tr(x)}: ${a}/${b}` + (l ? ` · quedan ${l} puntos` : '')],
   [/^You and (.+?) (beat|lost to) (.+?) (\d+[–-]\d+)\.(?: (.*))?$/, (m, a, v, b, s, rest) => `${v === 'beat' ? 'Victoria' : 'Derrota'} con ${a} ante ${b} ${s}.` + (rest ? ' ' + tr(rest) : '')],
   [/^Partner: (.+)$/, (m, x) => 'Compañero: ' + x], [/^(\d+) ranking points · (\d+) XP this week$/, (m, a, b) => `${a} puntos de ranking · ${b} XP esta semana`],
+  [/^Opponents: (.+) or harder$/, (m, x) => 'Rivales: ' + tr(x) + ' o más'],
   [/^(\d+) teams · winner's prize (\d+) coins · opponents rated (\d+)–(\d+)(.*)$/, (m, n, p, a, b, r) => `${n} parejas · premio al campeón ${p} monedas · rivales de nivel ${a}–${b}` + r.replace(' · won ×', ' · ganado ×')],
   [/^Reach level (\d+) or win the (.+)$/, (m, l, t) => `Llega al nivel ${l} o gana el ${tr(t)}`], [/^(Club|Pro|Legend) · 🔒 needs (\d+) ★$/, (m, t, n) => `${tr(t)} · 🔒 necesitas ${n} ★`],
   [/^(\d+) games$/, (m, n) => n + ' juegos'], [/^A (\d+) games$/, (m, n) => 'A ' + n + ' juegos'], [/^vs (.+) · A (\d+) games$/, (m, x, n) => `vs ${x} · A ${n} juegos`],

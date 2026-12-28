@@ -72,12 +72,17 @@ const DIFF = {
   intermediate: { label: 'Intermediate', shift: .17,  err: .66,  react: .80,  speed: 1.06, help: .7, spread: .9,  games: 3 },
   professional: { label: 'Professional', shift: .22,  err: .55,  react: .72,  speed: 1.08, help: .45, spread: 1.0, games: 4 },
   worldclass:   { label: 'World Class',  shift: .38,  err: .24,  react: .50,  speed: 1.16, help: 0,  spread: 1.15, games: 6 } };   // owner 28 Dec: was too easy (safe play won 4/8); fewer errors, faster   // spread: your own shot scatter
-const diffCfg = () => DIFF[(typeof S !== 'undefined' && S.ctx && S.ctx.mode === 'challenge' && S.ctx.level) || settings.diff] || DIFF.intermediate;   // level challenges fix the opponents' level
+const DIFF_ORDER = ['beginner', 'intermediate', 'professional', 'worldclass'];
+// Career tours set a floor (owner 28 Dec): Masters at least Intermediate, Nationals at least Professional, World Finals World Class.
+const atLeast = (a, b) => !b ? a : DIFF_ORDER.indexOf(a) >= DIFF_ORDER.indexOf(b) ? a : b;
+const diffId = () => { const c = typeof S !== 'undefined' && S.ctx; if (c && c.mode === 'challenge' && c.level) return c.level;
+  if (c && c.mode === 'career' && c.tier && typeof TIER !== 'undefined' && TIER[c.tier]) return atLeast(DIFF[settings.diff] ? settings.diff : 'intermediate', TIER[c.tier].minDiff); return settings.diff; };
+const diffCfg = () => DIFF[diffId()] || DIFF.intermediate;   // level challenges fix the opponents' level
 const TIERS = [
-  { id: 'club',     name: 'Lowveld Club Open',      size: 4, minLevel: 1,  needs: null,       band: [.12, .38], prize: 150,  xp: 1.0, stars: 1 },
-  { id: 'regional', name: 'Mpumalanga Masters',     size: 8, minLevel: 4,  needs: 'club',     band: [.30, .58], prize: 350,  xp: 1.4, stars: 2 },
-  { id: 'national', name: 'SA National Championship', size: 8, minLevel: 8, needs: 'regional', band: [.50, .78], prize: 750,  xp: 1.9, stars: 3 },
-  { id: 'world',    name: 'World Padel Finals',     size: 8, minLevel: 12, needs: 'national', band: [.70, .95], prize: 1600, xp: 2.6, stars: 4 },
+  { id: 'club',     name: 'Lowveld Club Open',      size: 4, minLevel: 1,  needs: null,       band: [.12, .38], prize: 150,  xp: 1.0, stars: 1, minDiff: null,           games: 3 },
+  { id: 'regional', name: 'Mpumalanga Masters',     size: 8, minLevel: 4,  needs: 'club',     band: [.30, .58], prize: 350,  xp: 1.4, stars: 2, minDiff: 'intermediate', games: 3 },
+  { id: 'national', name: 'SA National Championship', size: 8, minLevel: 8, needs: 'regional', band: [.50, .78], prize: 750,  xp: 1.9, stars: 3, minDiff: 'professional', games: 4 },
+  { id: 'world',    name: 'World Padel Finals',     size: 8, minLevel: 12, needs: 'national', band: [.70, .95], prize: 1600, xp: 2.6, stars: 4, minDiff: 'worldclass',   games: 6 },   // owner 28 Dec: World Tour must be properly competitive
 ];
 const TIER = Object.fromEntries(TIERS.map(t => [t.id, t]));
 const SURNAMES = ['Mokoena', 'Smit', 'Naidoo', 'Botha', 'Molefe', 'Pillay', 'Venter', 'Ndlovu', 'Fourie', 'Khoza', 'Garcia', 'Rossi', 'Silva', 'Moreno',

@@ -129,6 +129,7 @@ function showChamps() {
     const btn = active ? `<button class="btn small" data-tier="${t.id}">Continue</button>` : st.open ? `<button class="btn small" data-tier="${t.id}" ${busy ? 'disabled' : ''}>Enter</button>` : `<button class="btn small ghost" disabled>Locked</button>`;
     return `<div class="tier ${st.open ? '' : 'locked'}"><div><h3>${t.name} <span class="stars">${'★'.repeat(t.stars)}</span></h3>
       <p>${t.size} teams · winner's prize ${t.prize} coins · opponents rated ${Math.round(t.band[0] * 100)}–${Math.round(t.band[1] * 100)}${career.titles[t.id] ? ' · won ×' + career.titles[t.id] : ''}</p>
+      ${t.minDiff ? `<p class="tierDiff">Opponents: ${DIFF[t.minDiff].label} or harder</p>` : ''}
       ${st.open ? (busy ? '<p>Finish your current championship first.</p>' : '') : `<p>${st.why}</p>`}</div>${btn}</div>`; }).join('');
   showScreen('champs');
 }
@@ -154,8 +155,11 @@ function showBracket() {
 }
 $('btnPlayNext').addEventListener('click', () => { const T = career.tour, m = ourMatch(); if (!m) return;
   const opp = T.teams[m.a === 0 ? m.b : m.a].opp, t = TIER[T.tier];
-  const last = T.round === Math.log2(t.size) - 1, ramp = T.round * .05 + (last ? .05 : 0);   /* each round tougher than the last; the final is the hardest match of the event */
-  showToss({ mode: 'career', partner: career.partner, games: 3, opp, ramp, label: t.name + ' · ' + ROUND_NAMES[t.size][T.round] }); });
+  const last = T.round === Math.log2(t.size) - 1;
+  // each round tougher than the last; the final is the hardest match of the event. World Finals (owner 28 Dec): the
+  // opponents also grow with your own level, so a built-up level-19 player still has to fight for the title.
+  const grow = T.tier === 'world' ? clamp(((career.level || 1) - 12) * .004, 0, .04) : 0, ramp = T.round * .05 + (last ? .05 : 0) + grow;
+  showToss({ mode: 'career', tier: T.tier, partner: career.partner, games: t.games || 3, opp, ramp, label: t.name + ' · ' + ROUND_NAMES[t.size][T.round] }); });
 $('btnRetire').addEventListener('click', e => { const b = e.currentTarget;
   if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Tap again to withdraw (no prize money)'; return; }
   career.tour = null; saveCareer(); showChamps(); });

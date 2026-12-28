@@ -897,12 +897,17 @@ const DIFF = {
   intermediate: { label: 'Intermediate', shift: .17,  err: .66,  react: .80,  speed: 1.06, help: .7, spread: .9,  games: 3 },
   professional: { label: 'Professional', shift: .22,  err: .55,  react: .72,  speed: 1.08, help: .45, spread: 1.0, games: 4 },
   worldclass:   { label: 'World Class',  shift: .38,  err: .24,  react: .50,  speed: 1.16, help: 0,  spread: 1.15, games: 6 } };   // owner 28 Dec: was too easy (safe play won 4/8); fewer errors, faster   // spread: your own shot scatter
-const diffCfg = () => DIFF[(typeof S !== 'undefined' && S.ctx && S.ctx.mode === 'challenge' && S.ctx.level) || settings.diff] || DIFF.intermediate;   // level challenges fix the opponents' level
+const DIFF_ORDER = ['beginner', 'intermediate', 'professional', 'worldclass'];
+// Career tours set a floor (owner 28 Dec): Masters at least Intermediate, Nationals at least Professional, World Finals World Class.
+const atLeast = (a, b) => !b ? a : DIFF_ORDER.indexOf(a) >= DIFF_ORDER.indexOf(b) ? a : b;
+const diffId = () => { const c = typeof S !== 'undefined' && S.ctx; if (c && c.mode === 'challenge' && c.level) return c.level;
+  if (c && c.mode === 'career' && c.tier && typeof TIER !== 'undefined' && TIER[c.tier]) return atLeast(DIFF[settings.diff] ? settings.diff : 'intermediate', TIER[c.tier].minDiff); return settings.diff; };
+const diffCfg = () => DIFF[diffId()] || DIFF.intermediate;   // level challenges fix the opponents' level
 const TIERS = [
-  { id: 'club',     name: 'Lowveld Club Open',      size: 4, minLevel: 1,  needs: null,       band: [.12, .38], prize: 150,  xp: 1.0, stars: 1 },
-  { id: 'regional', name: 'Mpumalanga Masters',     size: 8, minLevel: 4,  needs: 'club',     band: [.30, .58], prize: 350,  xp: 1.4, stars: 2 },
-  { id: 'national', name: 'SA National Championship', size: 8, minLevel: 8, needs: 'regional', band: [.50, .78], prize: 750,  xp: 1.9, stars: 3 },
-  { id: 'world',    name: 'World Padel Finals',     size: 8, minLevel: 12, needs: 'national', band: [.70, .95], prize: 1600, xp: 2.6, stars: 4 },
+  { id: 'club',     name: 'Lowveld Club Open',      size: 4, minLevel: 1,  needs: null,       band: [.12, .38], prize: 150,  xp: 1.0, stars: 1, minDiff: null,           games: 3 },
+  { id: 'regional', name: 'Mpumalanga Masters',     size: 8, minLevel: 4,  needs: 'club',     band: [.30, .58], prize: 350,  xp: 1.4, stars: 2, minDiff: 'intermediate', games: 3 },
+  { id: 'national', name: 'SA National Championship', size: 8, minLevel: 8, needs: 'regional', band: [.50, .78], prize: 750,  xp: 1.9, stars: 3, minDiff: 'professional', games: 4 },
+  { id: 'world',    name: 'World Padel Finals',     size: 8, minLevel: 12, needs: 'national', band: [.70, .95], prize: 1600, xp: 2.6, stars: 4, minDiff: 'worldclass',   games: 6 },   // owner 28 Dec: World Tour must be properly competitive
 ];
 const TIER = Object.fromEntries(TIERS.map(t => [t.id, t]));
 const SURNAMES = ['Mokoena', 'Smit', 'Naidoo', 'Botha', 'Molefe', 'Pillay', 'Venter', 'Ndlovu', 'Fourie', 'Khoza', 'Garcia', 'Rossi', 'Silva', 'Moreno',
@@ -5456,7 +5461,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '1de72c9', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '9d76c07', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -5781,6 +5786,7 @@ function showChamps() {
     const btn = active ? `<button class="btn small" data-tier="${t.id}">Continue</button>` : st.open ? `<button class="btn small" data-tier="${t.id}" ${busy ? 'disabled' : ''}>Enter</button>` : `<button class="btn small ghost" disabled>Locked</button>`;
     return `<div class="tier ${st.open ? '' : 'locked'}"><div><h3>${t.name} <span class="stars">${'★'.repeat(t.stars)}</span></h3>
       <p>${t.size} teams · winner's prize ${t.prize} coins · opponents rated ${Math.round(t.band[0] * 100)}–${Math.round(t.band[1] * 100)}${career.titles[t.id] ? ' · won ×' + career.titles[t.id] : ''}</p>
+      ${t.minDiff ? `<p class="tierDiff">Opponents: ${DIFF[t.minDiff].label} or harder</p>` : ''}
       ${st.open ? (busy ? '<p>Finish your current championship first.</p>' : '') : `<p>${st.why}</p>`}</div>${btn}</div>`; }).join('');
   showScreen('champs');
 }
@@ -5806,8 +5812,11 @@ function showBracket() {
 }
 $('btnPlayNext').addEventListener('click', () => { const T = career.tour, m = ourMatch(); if (!m) return;
   const opp = T.teams[m.a === 0 ? m.b : m.a].opp, t = TIER[T.tier];
-  const last = T.round === Math.log2(t.size) - 1, ramp = T.round * .05 + (last ? .05 : 0);   /* each round tougher than the last; the final is the hardest match of the event */
-  showToss({ mode: 'career', partner: career.partner, games: 3, opp, ramp, label: t.name + ' · ' + ROUND_NAMES[t.size][T.round] }); });
+  const last = T.round === Math.log2(t.size) - 1;
+  // each round tougher than the last; the final is the hardest match of the event. World Finals (owner 28 Dec): the
+  // opponents also grow with your own level, so a built-up level-19 player still has to fight for the title.
+  const grow = T.tier === 'world' ? clamp(((career.level || 1) - 12) * .004, 0, .04) : 0, ramp = T.round * .05 + (last ? .05 : 0) + grow;
+  showToss({ mode: 'career', tier: T.tier, partner: career.partner, games: t.games || 3, opp, ramp, label: t.name + ' · ' + ROUND_NAMES[t.size][T.round] }); });
 $('btnRetire').addEventListener('click', e => { const b = e.currentTarget;
   if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Tap again to withdraw (no prize money)'; return; }
   career.tour = null; saveCareer(); showChamps(); });
@@ -6449,6 +6458,7 @@ const ES_PAT = [
   [/^([^:]{2,40}): (\d+)\/(\d+)(?: · (\d+) points left)?$/, (m, x, a, b, l) => `${tr(x)}: ${a}/${b}` + (l ? ` · quedan ${l} puntos` : '')],
   [/^You and (.+?) (beat|lost to) (.+?) (\d+[–-]\d+)\.(?: (.*))?$/, (m, a, v, b, s, rest) => `${v === 'beat' ? 'Victoria' : 'Derrota'} con ${a} ante ${b} ${s}.` + (rest ? ' ' + tr(rest) : '')],
   [/^Partner: (.+)$/, (m, x) => 'Compañero: ' + x], [/^(\d+) ranking points · (\d+) XP this week$/, (m, a, b) => `${a} puntos de ranking · ${b} XP esta semana`],
+  [/^Opponents: (.+) or harder$/, (m, x) => 'Rivales: ' + tr(x) + ' o más'],
   [/^(\d+) teams · winner's prize (\d+) coins · opponents rated (\d+)–(\d+)(.*)$/, (m, n, p, a, b, r) => `${n} parejas · premio al campeón ${p} monedas · rivales de nivel ${a}–${b}` + r.replace(' · won ×', ' · ganado ×')],
   [/^Reach level (\d+) or win the (.+)$/, (m, l, t) => `Llega al nivel ${l} o gana el ${tr(t)}`], [/^(Club|Pro|Legend) · 🔒 needs (\d+) ★$/, (m, t, n) => `${tr(t)} · 🔒 necesitas ${n} ★`],
   [/^(\d+) games$/, (m, n) => n + ' juegos'], [/^A (\d+) games$/, (m, n) => 'A ' + n + ' juegos'], [/^vs (.+) · A (\d+) games$/, (m, x, n) => `vs ${x} · A ${n} juegos`],

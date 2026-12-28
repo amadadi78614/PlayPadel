@@ -117,6 +117,7 @@ const ES = {
   'Let deep balls pass you, then hit them after they come off the glass.': 'Deja pasar las bolas profundas y golpéalas cuando salgan del cristal.',
   'Smash a high ball near the net as hard as you can so it bounces out over the glass.': 'Remata una bola alta cerca de la red con toda tu fuerza para que salga por encima del cristal.',
   'Practise at a lower level in Play now first, then come back.': 'Practica primero en un nivel más bajo en Jugar ya y luego vuelve.',
+  'Eish! Body shot': '¡Eish! Pelotazo',
   // settings help (the bold labels are separate pieces)
   'Simple': 'Simple', 'Serve:': 'Saque:', 'Console:': 'Consola:', 'Timing:': 'Ritmo:', 'Touch:': 'Táctil:', 'Keyboard:': 'Teclado:',
   '(default): with Footwork Help Me, tap or swipe anywhere to hit. With You Run, drag on the left to move. Swipe towards your target for a drive, flick hard for pace, swipe down for a lob, or use a short soft swipe for a drop shot. On a high ball, a straight swipe plays a bandeja, a hard flick smashes, and an angled swipe plays a víbora.': '(por defecto): con Desplazamiento Ayúdame, toca o desliza donde sea para golpear. Con Corres tú, arrastra a la izquierda para moverte. Desliza hacia tu objetivo para un drive, golpe seco para más potencia, desliza abajo para un globo, o corto y suave para una dejada. En bola alta, deslizar recto es bandeja, golpe fuerte es remate y cruzado es víbora.',

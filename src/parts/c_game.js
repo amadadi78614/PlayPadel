@@ -155,7 +155,7 @@ function shot(who, aim) {
   for (const q of PLIST) q.contraTried = false;
   const incomingBounces = S.rally.bounces || 0, incomingServe = S.rally.serveState > 0;   // read before the reset: tells the animation a volley from a groundstroke
   S.lastGlass = !!S.rally.glassSince; S.rally.glassSince = false; if (S.lastGlass && who === 'Player') S.rally.youGlass = true;   /* challenges: was this shot played off the glass? */
-  const r = S.rally; r.lastHit = team; r.hitter = who; r.unforced = false; r.bounces = 0; r.serveState = 0; r.shots++; r.netTouch = false; p.cy = ball.y;   // contact height drives the arm pose
+  const r = S.rally; r.lastHit = team; r.hitter = who; r.unforced = false; r.bounces = 0; r.serveState = 0; r.shots++; r.hitT = S.simT; r.netTouch = false; p.cy = ball.y;   // contact height drives the arm pose
   if (!(p.swing > 0) || p.swing > .17) p.swing = .17;
   { const cf = S.forceKind === 'contrapared' ? contraFit(p, FIT) : null;                // contrapared: same model, body turned to the glass
     let f = cf || contactFit(p, ball.x, ball.y, ball.z, FIT_B), cx = ball.x, cy = ball.y, cz = ball.z;   // the same solution the hit test used
@@ -304,6 +304,14 @@ function endRally(winner, reason, isFault) {
 }
 const pointOther = reason => endRally(other(S.rally.lastHit), reason);
 const pointLast = reason => endRally(S.rally.lastHit, reason);
+// Body shot (owner 28 Dec): in padel a ball that hits a player before it bounces is a point to the side that hit it. "Eish!"
+const BODY = { r2: .025, v: 12.5 }; window.__body = BODY;   // a hard ball (>= 45 km/h) within ~16 cm of the body; slower balls players get out of the way of
+function bodyShot() { const r = S.rally;
+  if (S.mode !== 'match' || S.phase !== 'rally' || !r.active || r.bounces > 0 || r.serveState === 1 || ball.out || S.simT - (r.hitT || 0) < .15) return;
+  const side = sideOf(ball.z); if (side === r.lastHit) return;
+  for (const q of Object.values(players)) { if (q.team !== side || q.swing > 0) continue; const dx = ball.x - q.x, dz = ball.z - q.z;
+    if (dx * dx + dz * dz < BODY.r2 && ball.y > .3 && ball.y < 1.7 && Math.hypot(ball.vx, ball.vy, ball.vz) >= BODY.v) { q.flinch = .7; ball.vx *= -.25; ball.vz *= -.25; ball.vy = Math.min(ball.vy, 1);
+      S.stats.bodyShots = (S.stats.bodyShots || 0) + 1; sfx('groan', 1); endRally(r.lastHit, 'Eish! Body shot'); return; } } }
 const serveAware = (fr, pr) => (S.rally.serveState > 0 ? endRally(null, fr, true) : pointOther(pr));
 function inBox(b) { return b.x * S.serveX <= .025 && Math.abs(b.z) <= SVC_Z + .025 && Math.abs(b.x) <= COURT_X; } // 5 cm service lines are in
 function rules(evs) {
@@ -1105,7 +1113,8 @@ function afterRally() {
   if (S.ctx && S.ctx.mode === 'challenge') challengeAfterPoint(o, r, srvTeam, servedBy, gBefore);
   if (typeof dailyPoint === 'function') dailyPoint(o, r, servedBy);
   sfx(o.winner === 'P' ? 'cheer' : 'groan', /Game/.test(msg) ? 1.3 : .9); buzz(o.winner === 'P' ? [30, 50, 30] : 70);
-  for (const q of Object.values(players)) { q.celebrate = 1; q.celeType = q.team === o.winner ? 'win' : 'lose'; }
+  { const bigPoint = /Game|Set|Match/.test(msg);   // point dance (owner 28 Dec): winners jiggle; a game or set point gets a breakdance-style spin first
+    for (const q of Object.values(players)) { q.celebrate = 1; q.celeType = q.team === o.winner ? 'win' : 'lose'; q.dance = q.team === o.winner ? (bigPoint ? 'spin' : 'jiggle') : null; q.danceT = 0; } }
   { const h = r.hitter, opp = ((S.ctx && S.ctx.opp && S.ctx.opp.name) || '').split(' / ');   /* say whose shot decided the point, so a winner from a ball off the glass is never a mystery */
     const who = o.fault || !r.shots && !/Ace/.test(o.reason || '') ? '' : h === 'Player' ? 'Your shot' : h === 'Partner' ? ((PART[S.ctx.partner] || {}).short || 'Partner') + "'s shot" : h === 'CPU Left' ? (opp[0] || 'Opponent') + "'s shot" : h === 'CPU Right' ? (opp[1] || opp[0] || 'Opponent') + "'s shot" : '';
     call((who ? who + ' · ' : '') + o.reason, msg, 2.4); }
@@ -1315,7 +1324,7 @@ function computeHumanContact() {
   hc.ttc = bt; hc.dist = bd; hc.x = bx; hc.z = bz; hc.y = by; hc.type = btype; hc.dyaw = bdy;
   const T = strokeTarget(P, bx, by, bz); hc.tx = T[0]; hc.tz = T[1];                // where to stand for a clean contact (used by the assist)
 }
-const MOVE_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'], WASD = ['a', 'd', 'w', 's'], TIMERS = ['split', 'lunge', 'celebrate', 'react'];
+const MOVE_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'], WASD = ['a', 'd', 'w', 's'], TIMERS = ['split', 'lunge', 'celebrate', 'react', 'flinch'];
 function anyKey(list) { for (let i = 0; i < list.length; i++) if (input.keys.has(list[i])) return true; return false; }
 // Each team has its own opening to either side of the net. A finite wall
 // band prevents players passing through solid glass or mesh.
@@ -1664,7 +1673,7 @@ function update(dt, realDt) {
   } else if (S.phase === 'aiServe') { S.wait -= dt; if (S.wait <= 0 && !S.toss) { const srv=players[S.server]; const near = !srv.target || Math.hypot(srv.x-srv.target[0],srv.z-srv.target[1]) < (australianServe() ? .16 : .3); if (servePositionReady(srv) && (near || S.wait < -2.5) && (allBackOnCourt() || S.wait < -8)) S.toss = { t: 0, auto: true }; } }   /* nobody serves while a player is still outside the court after a run-out (tester report 26 Dec) */
   if (S.mode === 'drill') drillTick(dt, realDt);
   if (['rally', 'after', 'between', 'over', 'drillWait'].includes(S.phase) && !(S.mode === 'drill' && D && D.park)) {   // tutorial run-to-spot: ball parked
-    acc += dt; while (acc >= STEP) { acc -= STEP; const evs = []; ball.px = ball.x; ball.py = ball.y; ball.pz = ball.z; stepBall(ball, STEP, evs); if (evs.length) { if (S.phase === 'rally' || S.phase === 'after') ballImpactEvents(evs); rules(evs); if (evs.some(e => e.t !== 'cross')) replan(); }
+    acc += dt; while (acc >= STEP) { acc -= STEP; const evs = []; ball.px = ball.x; ball.py = ball.y; ball.pz = ball.z; stepBall(ball, STEP, evs); if (evs.length) { if (S.phase === 'rally' || S.phase === 'after') ballImpactEvents(evs); rules(evs); if (evs.some(e => e.t !== 'cross')) replan(); } bodyShot();
       if (S.phase === 'rally') tryHits(); }
   } else acc = 0;
   planT -= dt; if (planT <= 0) { plan(); planT = .18; }
@@ -1720,6 +1729,13 @@ function draw(dt) {
       const want = S.phase === 'rally' && !stroke && back > 2.3 && back > side * .8 ? (ball.x > p.x ? -1 : 1) * (p.team === 'P' ? 1 : -1) * 2.6 : 0;
       J.turnFx = (J.turnFx || 0) + (want - (J.turnFx || 0)) * Math.min(1, dt * (want ? 7 : 12)); if (Math.abs(J.turnFx) < .01) J.turnFx = 0; }
     g.rotation.y = (p.yaw != null ? p.yaw : (p.team === 'P' ? Math.PI : 0)) + (p.mesh.J.yawFx || 0) + (p.mesh.J.turnFx || 0);   // facing comes from the simulation
+    g.rotation.x = 0;
+    if (p.dance && S.phase === 'between') { const t = p.danceT = (p.danceT || 0) + dt;   // render only: never moves the simulated player
+      const spin = p.dance === 'spin' ? Math.min(1, t / .85) : 1, e = spin < 1 ? spin * spin * (3 - 2 * spin) : 1;
+      if (spin < 1) { g.rotation.y += e * Math.PI * 2; g.position.y = Math.sin(spin * Math.PI) * .22; }
+      else { const k = t - (p.dance === 'spin' ? .85 : 0); g.position.y = Math.abs(Math.sin(k * 11)) * .07; g.rotation.y += Math.sin(k * 8) * .32; g.rotation.x = Math.sin(k * 11) * .05; } }
+    else if (p.dance && S.phase !== 'between') { p.dance = null; g.position.y = 0; }
+    if (p.flinch > 0) g.rotation.x = -.32 * Math.min(1, p.flinch / .35);   // body shot: rocks back
     if (!inMatch()) { p.vx = p.vz = 0; }
     animatePlayer(p, dt);
   }

@@ -5395,7 +5395,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '53944ae', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '7d9bf6a', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -6434,6 +6434,24 @@ try { const box = document.getElementById('optLang'); if (box) { box.querySelect
   box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v === LANG) return; try { localStorage.setItem('padel3d.lang', b.dataset.v); } catch (er) {} location.reload(); }); } } catch (e) {}
 try { const vb = document.getElementById('optVenue'); if (vb) { vb.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === VENUE)));
   vb.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v === VENUE) return; try { localStorage.setItem('padel3d.venue', b.dataset.v); } catch (x) {} location.reload(); }); } } catch (e) {}
+
+// Test-only recorder (owner 28 Dec, to show the staggering): add ?rec=1 to the link. Records the game picture
+// (not the buttons) with the browser's own MediaRecorder and downloads a .webm. Nothing is uploaded anywhere.
+try { if (/[?&]rec=1\b/.test(location.search) && window.MediaRecorder && renderer.domElement.captureStream) {
+  const btn = document.createElement('button'); btn.id = 'recBtn'; btn.textContent = '● REC';
+  btn.style.cssText = 'position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:99999;padding:8px 16px;border-radius:999px;border:0;font:800 14px system-ui;background:#e0263a;color:#fff;box-shadow:0 2px 10px #0008;cursor:pointer';
+  document.body.appendChild(btn); let rec = null, chunks = [], t0 = 0, tick = null;
+  btn.onclick = () => {
+    if (rec) { rec.stop(); return; }
+    const stream = renderer.domElement.captureStream(30), type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+    rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 6e6 } : undefined); chunks = [];
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = () => { clearInterval(tick); const blob = new Blob(chunks, { type: 'video/webm' }), a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'PlayPadel-recording-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.webm'; document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); rec = null; btn.textContent = '● REC'; btn.style.background = '#e0263a'; };
+    rec.start(1000); t0 = Date.now(); btn.style.background = '#222'; tick = setInterval(() => { btn.textContent = '■ STOP ' + Math.round((Date.now() - t0) / 1000) + 's'; }, 500); btn.textContent = '■ STOP 0s';
+  };
+} } catch (e) {}
 
 })();
 </script>

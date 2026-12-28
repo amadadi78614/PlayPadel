@@ -92,6 +92,10 @@ button { font-family: inherit; }
   font: 800 clamp(12px, 1.7vw, 16px) var(--display); letter-spacing: .1em; text-transform: uppercase; opacity: 0; transition: opacity .25s;
   padding: 3px 10px; border-radius: 999px; background: rgba(6, 14, 28, .55); text-shadow: 0 1px 4px #000c; pointer-events: none; white-space: nowrap; }
 @media (orientation: portrait) { #shotTag { top: calc(96px + env(safe-area-inset-top, 0px)); } }
+#goldenPick { position: absolute; left: 50%; top: calc(56px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 30; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 10px 14px; border-radius: 14px; background: rgba(6, 14, 28, .86); border: 1px solid #d8f23a66; color: #fff; font: 700 14px var(--display, system-ui); letter-spacing: .04em; text-transform: uppercase; }
+#goldenPick[hidden] { display: none; } #goldenPick .goldenBtns { display: flex; gap: 8px; } #goldenPick .btn { min-width: 96px; }
+@media (orientation: portrait) { #goldenPick { top: calc(132px + env(safe-area-inset-top, 0px)); } }
 #shotTag.show { opacity: 1; transition: none; }
 .touchonly { display: none; }
 @media (pointer: coarse) { .touchonly { display: grid; } .shotbtn.touchonly { display: grid; } .keysonly { display: none !important; } }

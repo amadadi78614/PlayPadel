@@ -137,7 +137,7 @@ const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 const lerp = (a, b, t) => a + (b - a) * t;
 // Routine points return to normal footwork. Save the restrained one-shot
 // celebration for the end of a won match; keep simulation timers unchanged.
-function matchCelebration(p) { return p.celebrate > 0 && p.celeType === 'win' && (S.phase === 'over' || (S.phase === 'between' && !!p.dance)); }   // also the point dance
+function matchCelebration(p) { return p.celebrate > 0 && p.celeType === 'win' && S.phase === 'over'; }
 // pose solver: swing types fore / back / over / serve, plus ready crouch and run cycle
 function animatePlayer(p, dt) {
   if (p.mesh.J.real) return animateReal(p, dt);

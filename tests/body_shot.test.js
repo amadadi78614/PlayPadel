@@ -1,4 +1,4 @@
-// Owner 28 Dec: a ball that hits a player before bouncing wins the point for the hitter ("Eish! Body shot"); point winners dance.
+// Owner 28 Dec: a ball that hits a player before bouncing wins the point for the hitter ("Eish! Body shot"). The point dance was removed the same day.
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }); const fails = []; const ok = (c, m) => { if (!c) fails.push(m); console.log((c ? 'ok   ' : 'FAIL ') + m); };
   const p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
@@ -16,7 +16,7 @@ const { chromium } = require('playwright');
     console.log(lvl, JSON.stringify(r));
     ok(r.done && r.pts >= 12, lvl + ' match finished (' + r.pts + ' points)');
     allPts += r.pts; allBody += r.body;
-    ok(r.danced + r.spun > 0, lvl + ' point winners danced (' + r.danced + ' jiggles, ' + r.spun + ' spins)');
+    ok(r.danced + r.spun === 0, lvl + ' no point dance (removed 28 Dec): ' + (r.danced + r.spun));
   }
   ok(allBody / allPts <= .1, 'body shots rare across both matches: ' + allBody + ' of ' + allPts);
   // 2) forced body shot: ball flies straight into an opponent before bouncing -> point to the hitter, "Eish!"

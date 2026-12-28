@@ -1,0 +1,25 @@
+// Owner 28 Dec: at golden point the receiving pair chooses who receives.
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }); const fails = []; const ok = (c, m) => { if (!c) fails.push(m); console.log((c ? 'ok   ' : 'FAIL ') + m); };
+  const p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.route(u => !/127\.0\.0\.1/.test(u.host), r => r.abort());
+  await p.addInitScript(() => { localStorage.clear(); localStorage.setItem('padel3d.diffPicked', '1'); localStorage.setItem('padel3d.rated', '1'); localStorage.setItem('padel3d.deuce', 'golden'); });
+  await p.goto('http://127.0.0.1:8765/index.html'); await p.waitForFunction(() => window.__padel); await p.waitForTimeout(1500);
+  const setup = async serverTeam => p.evaluate(t => { const P = __padel, S = P.S; P.settings.deuce = 'golden';
+    P.startMatch({ mode: 'quick', partner: P.career.partner, games: 3, opp: P.makeOpp([.4, .5]), label: 'gp' });
+    S.serverIdx = S.order.findIndex(n => P.players[n].team === t); S.pP = 3; S.pC = 3; P.newPoint();
+    return { ask: !!S.goldenAsk, shown: !document.getElementById('goldenPick').hidden, recv: P.receiverName(), server: S.server, phase: S.phase }; }, serverTeam);
+  const a = await setup('C');
+  ok(a.ask && a.shown, 'opponents serve at 40-40: you are asked who receives ' + JSON.stringify(a));
+  await p.waitForTimeout(1500); const blocked = await p.evaluate(() => ({ phase: __padel.S.phase, toss: !!__padel.S.toss }));
+  ok(!blocked.toss, 'they wait for your choice: ' + JSON.stringify(blocked));
+  const pr = await p.evaluate(() => { document.getElementById('goldenPartner').click(); return { recv: __padel.receiverName(), hidden: document.getElementById('goldenPick').hidden, call: document.getElementById('call').textContent }; });
+  ok(pr.recv === 'Partner' && pr.hidden, 'choosing your partner makes him receive: ' + JSON.stringify(pr));
+  const b2 = await setup('C'); const me = await p.evaluate(() => { document.getElementById('goldenMe').click(); return __padel.receiverName(); });
+  ok(me === 'Player', 'choosing yourself: you receive (' + me + ')');
+  const c = await setup('P');
+  ok(!c.ask && !c.shown && /^CPU/.test(c.recv), 'your pair serves: the opponents pick themselves ' + JSON.stringify(c));
+  const normal = await p.evaluate(() => { const P = __padel, S = P.S; S.pP = 2; S.pC = 3; P.newPoint(); return { ask: !!S.goldenAsk, shown: !document.getElementById('goldenPick').hidden }; });
+  ok(!normal.ask && !normal.shown, 'not asked at 30-40');
+  ok(!errs.length, 'no page errors ' + errs.join(' | '));
+  console.log(fails.length ? 'FAIL golden choice' : 'PASS golden choice'); await b.close(); process.exit(fails.length ? 1 : 0); })();

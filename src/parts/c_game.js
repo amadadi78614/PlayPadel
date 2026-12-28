@@ -1023,10 +1023,24 @@ function allBackOnCourt() {
   for (const q of Object.values(players)) if (Math.abs(q.x) > COURT_X - BODY_RADIUS + .05) return false;
   const rc = players[receiverName()]; return !rc || !rc.target || Math.hypot(rc.x - rc.target[0], rc.z - rc.target[1]) < 1.2;
 }
+// Golden point (owner 28 Dec): at 40-40 with golden point on, the receiving pair chooses who receives. Your pair: you pick on
+// screen (8 s, then you receive). The opponents pick too, and the call says who. The serve then goes to that player's box.
+function isGoldenPoint() { return S.mode === 'match' && settings.deuce === 'golden' && !S.tie && S.pP === 3 && S.pC === 3; }
+function setReceiver(name) { const q = players[name]; if (!q) return; S.serveX = -Math.sign(q.home[0] || 1); placeForServe(); }
+function goldenPick(name) { const el = $('goldenPick'); if (el) el.hidden = true; if (!S.goldenAsk) return;
+  S.goldenAsk = false; setReceiver(name); const who = name === 'Player' ? 'You receive' : ((PART[S.ctx && S.ctx.partner] || {}).short || 'Partner') + ' receives';
+  call('Golden point', who, 1.6); if (players[S.server].human) prompt(serveHelp()); }
+function goldenPointSetup() { S.goldenAsk = false; const el = $('goldenPick'); if (el) el.hidden = true; if (!isGoldenPoint()) return;
+  if (players[S.server].team === 'P') {   // the opponents receive: they pick (their stronger returner, or either if even)
+    const opp = (S.ctx && S.ctx.opp && S.ctx.opp.name ? S.ctx.opp.name : '').split(' / '), r = S.ctx && S.ctx.opp && S.ctx.opp.ratings, pick = r && r[1] > r[0] ? 'CPU Right' : r && r[0] > r[1] ? 'CPU Left' : (Math.random() < .5 ? 'CPU Left' : 'CPU Right');
+    setReceiver(pick); call('Golden point', (pick === 'CPU Left' ? opp[0] : opp[1]) || 'They choose', 2.2); return; }
+  S.goldenAsk = true;
+  S.goldenT = 8; if (!el) { goldenPick('Player'); return; }   // no answer within 8 s of game time: you receive
+  $('goldenPartner').textContent = (PART[S.ctx && S.ctx.partner] || {}).short || 'Partner'; $('goldenMe').onclick = () => goldenPick('Player'); $('goldenPartner').onclick = () => goldenPick('Partner'); el.hidden = false; }
 function newPoint() {
   resetBallFX();
   S.hitstop = 0; S.slowmo = 0;
-  setupServer(); renderBoard(); placeForServe(); pressureBadge();
+  setupServer(); renderBoard(); placeForServe(); pressureBadge(); goldenPointSetup();
   { const el = $('pressure'); if (el && !el.hidden && settings.voice === '1' && el.dataset.k === 'mp') speak(el.textContent.startsWith('MATCH POINT') ? 'Match point' : ''); }
   S.phase = 'serveWait'; S.rally.active = false; S.rally.serveState = 0; S.rally.youHit = false; S.rally.hits = {}; S.rally.swings = 0; S.rally.q = []; S.rally.toYou = 0; S.rally.toMate = 0; input.tap = false; S.autoServe = S.server === 'Partner' ? 3.2 : 2.2; S.serveStart = performance.now(); PRO.id = null; $('pwr').classList.remove('on'); document.querySelectorAll('.pb.hot').forEach(b => b.classList.remove('hot'));
   prompt(S.server === 'Player' ? serveHelp() : (mobile ? (pro() || stick() ? (S.server === 'Partner' ? PART[career.partner].short + ' serves' : 'Opponents serve') : 'Tap swing when ready') : 'Press space when ready'));
@@ -1113,8 +1127,7 @@ function afterRally() {
   if (S.ctx && S.ctx.mode === 'challenge') challengeAfterPoint(o, r, srvTeam, servedBy, gBefore);
   if (typeof dailyPoint === 'function') dailyPoint(o, r, servedBy);
   sfx(o.winner === 'P' ? 'cheer' : 'groan', /Game/.test(msg) ? 1.3 : .9); buzz(o.winner === 'P' ? [30, 50, 30] : 70);
-  { const bigPoint = /Game|Set|Match/.test(msg);   // point dance (owner 28 Dec): winners jiggle; a game or set point gets a breakdance-style spin first
-    for (const q of Object.values(players)) { q.celebrate = 1; q.celeType = q.team === o.winner ? 'win' : 'lose'; q.dance = q.team === o.winner ? (bigPoint ? 'spin' : 'jiggle') : null; q.danceT = 0; } }
+  for (const q of Object.values(players)) { q.celebrate = 1; q.celeType = q.team === o.winner ? 'win' : 'lose'; q.dance = null; }   // point dance removed (owner 28 Dec: "the celebration I hate")
   { const h = r.hitter, opp = ((S.ctx && S.ctx.opp && S.ctx.opp.name) || '').split(' / ');   /* say whose shot decided the point, so a winner from a ball off the glass is never a mystery */
     const who = o.fault || !r.shots && !/Ace/.test(o.reason || '') ? '' : h === 'Player' ? 'Your shot' : h === 'Partner' ? ((PART[S.ctx.partner] || {}).short || 'Partner') + "'s shot" : h === 'CPU Left' ? (opp[0] || 'Opponent') + "'s shot" : h === 'CPU Right' ? (opp[1] || opp[0] || 'Opponent') + "'s shot" : '';
     call((who ? who + ' · ' : '') + o.reason, msg, 2.4); }
@@ -1672,7 +1685,7 @@ function update(dt, realDt) {
     if ((pro() || stick()) && S.server !== 'Player' && (S.autoServe -= realDt) <= 0 && !(stick() && (GS.mode === 'walk' || input.joyId !== null))) input.tap = true;
     if (input.tap) { input.tap = false; if (S.server === 'Player') { if (!servePositionReady(players.Player)) { S.pendingServe=null; prompt('Move behind the service line on your side to serve'); } else { S.pendingServe=null; S.phase = 'humanServe'; S.wait = stick() && input.swId !== null ? 4 : .35; if (!stick() || input.swId === null) S.toss = { t: 0, auto: true }; } } else { S.phase = 'aiServe'; S.wait = .55; prompt(''); } }
   } else if (S.phase === 'humanServe') { S.wait -= realDt; if (!(S.toss && S.toss.auto) && (input.swId === null || S.wait <= 0)) doServe();
-  } else if (S.phase === 'aiServe') { S.wait -= dt; if (S.wait <= 0 && !S.toss) { const srv=players[S.server]; const near = !srv.target || Math.hypot(srv.x-srv.target[0],srv.z-srv.target[1]) < (australianServe() ? .16 : .3); if (servePositionReady(srv) && (near || S.wait < -2.5) && (allBackOnCourt() || S.wait < -8)) S.toss = { t: 0, auto: true }; } }   /* nobody serves while a player is still outside the court after a run-out (tester report 26 Dec) */
+  } else if (S.phase === 'aiServe') { S.wait -= dt; if (S.goldenAsk && (S.goldenT -= dt) <= 0) goldenPick('Player'); if (S.wait <= 0 && !S.toss) { const srv=players[S.server]; const near = !srv.target || Math.hypot(srv.x-srv.target[0],srv.z-srv.target[1]) < (australianServe() ? .16 : .3); if (!S.goldenAsk && servePositionReady(srv) && (near || S.wait < -2.5) && (allBackOnCourt() || S.wait < -8)) S.toss = { t: 0, auto: true }; } }   /* nobody serves while a player is still outside the court after a run-out (tester report 26 Dec) */
   if (S.mode === 'drill') drillTick(dt, realDt);
   if (['rally', 'after', 'between', 'over', 'drillWait'].includes(S.phase) && !(S.mode === 'drill' && D && D.park)) {   // tutorial run-to-spot: ball parked
     acc += dt; while (acc >= STEP) { acc -= STEP; const evs = []; ball.px = ball.x; ball.py = ball.y; ball.pz = ball.z; stepBall(ball, STEP, evs); if (evs.length) { if (S.phase === 'rally' || S.phase === 'after') ballImpactEvents(evs); rules(evs); if (evs.some(e => e.t !== 'cross')) replan(); } bodyShot();

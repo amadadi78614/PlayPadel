@@ -4461,10 +4461,12 @@ function afterRally() {
 // back/front flip that marks them changed each time: 28 material rebuilds a frame and ~13 MB/s of
 // garbage, which showed up as stutters. One pass looks the same for these thin planes.
 function singlePassTransparents() { scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { if (m.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true; }); }); }
-function warmShaders() { try { singlePassTransparents(); const hidden = []; scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } }); renderer.compile(scene, camera);
-  // one hidden draw into a tiny offscreen target also builds the shadow-pass shaders (compile() does not)
-  const rt = warmShaders.rt || (warmShaders.rt = new THREE.WebGLRenderTarget(16, 16)); renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
-  hidden.forEach(o => o.visible = false); } catch (e) { renderer.setRenderTarget(null); } }
+function warmShaders() { const culled = []; try { singlePassTransparents(); const hidden = []; scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } }); renderer.compile(scene, camera);
+  // one hidden draw into a tiny offscreen target also builds the shadow-pass shaders (compile() does not). Force the shadow pass and
+  // switch culling off so every player body (each rig has its own skinned depth shader) is drawn into it once. Without this the first
+  // shadow refresh after a point built them mid-match: a 1-7 s freeze between points (owner 28 Dec, "freezing in between").
+  const rt = warmShaders.rt || (warmShaders.rt = new THREE.WebGLRenderTarget(16, 16)); renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
+  renderer.shadowMap.needsUpdate = true; hidden.forEach(o => o.visible = false); } catch (e) { renderer.setRenderTarget(null); } culled.forEach(o => o.frustumCulled = true); }
 // TV scoreboard line: venue or tournament, plus the speed of the last shot (owner 27 Dec, after Padel Legends)
 let VENUE_LINE = 'LOWVELD ROOFTOP';
 function setVenueLine(ctx) { const champ = ctx && ctx.mode !== 'quick' && ctx.mode !== 'challenge' && ctx.label ? String(ctx.label).split(' · ')[0] : '';
@@ -5062,12 +5064,14 @@ function draw(dt) {
       const want = S.phase === 'rally' && !stroke && back > 2.3 && back > side * .8 ? (ball.x > p.x ? -1 : 1) * (p.team === 'P' ? 1 : -1) * 2.6 : 0;
       J.turnFx = (J.turnFx || 0) + (want - (J.turnFx || 0)) * Math.min(1, dt * (want ? 7 : 12)); if (Math.abs(J.turnFx) < .01) J.turnFx = 0; }
     g.rotation.y = (p.yaw != null ? p.yaw : (p.team === 'P' ? Math.PI : 0)) + (p.mesh.J.yawFx || 0) + (p.mesh.J.turnFx || 0);   // facing comes from the simulation
-    g.rotation.x = 0;
-    if (p.dance && S.phase === 'between') { const t = p.danceT = (p.danceT || 0) + dt;   // render only: never moves the simulated player
-      const spin = p.dance === 'spin' ? Math.min(1, t / .85) : 1, e = spin < 1 ? spin * spin * (3 - 2 * spin) : 1;
-      if (spin < 1) { g.rotation.y += e * Math.PI * 2; g.position.y = Math.sin(spin * Math.PI) * .22; }
-      else { const k = t - (p.dance === 'spin' ? .85 : 0); g.position.y = Math.abs(Math.sin(k * 11)) * .07; g.rotation.y += Math.sin(k * 8) * .32; g.rotation.x = Math.sin(k * 11) * .05; } }
-    else if (p.dance && S.phase !== 'between') { p.dance = null; g.position.y = 0; }
+    g.rotation.x = 0; g.rotation.z = 0;
+    if (p.dance && S.phase === 'between' && Math.hypot(p.vx || 0, p.vz || 0) < .25) { const t = p.danceT = (p.danceT || 0) + dt;   // render only, and only standing still:
+      // a dance while walking read as stumbling (owner 28 Dec, "players stagger"). Gentle bounce and a side sway, no body twist.
+      const fade = Math.min(1, t / .2), spin = p.dance === 'spin' ? Math.min(1, t / .8) : 1, e = spin * spin * (3 - 2 * spin);
+      if (spin < 1) { g.rotation.y += e * Math.PI * 2; g.position.y = Math.sin(spin * Math.PI) * .18; }
+      else { const k = t - (p.dance === 'spin' ? .8 : 0); g.position.y = Math.abs(Math.sin(k * 8)) * .045 * fade; g.rotation.z = Math.sin(k * 8) * .07 * fade; } }
+    else if (p.dance && S.phase !== 'between') p.dance = null;
+    else if (p.dance) p.danceT = Math.max(p.danceT || 0, p.dance === 'spin' ? .8 : 0);   // walking: pause the dance, never restart a spin mid-walk
     if (p.flinch > 0) g.rotation.x = -.32 * Math.min(1, p.flinch / .35);   // body shot: rocks back
     if (!inMatch()) { p.vx = p.vz = 0; }
     animatePlayer(p, dt);
@@ -5391,7 +5395,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '7a781f8', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '53944ae', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

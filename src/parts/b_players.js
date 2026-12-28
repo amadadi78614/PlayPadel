@@ -101,7 +101,7 @@ function makePlayer(look, num, marker, slot, name) {
       arm.racket = rk; }
     J.arms.push(arm);
   }
-  g.traverse(o => { if (o.isMesh) { o.castShadow = dynShadows(); o.userData.caster = true; } });
+  g.traverse(o => { if (o.isMesh) { o.castShadow = dynShadows() && !(typeof liteLevel === 'function' && liteLevel() >= 1); o.userData.caster = true; o.userData.castWas = dynShadows(); } });
   const contact = new THREE.Mesh(GEO.contact, CONTACT_MAT); contact.rotation.x = -Math.PI / 2; contact.position.y = .009; g.add(contact);   // soft shadow that grounds the feet
   const lefty = look.hand === 'L';
   if (lefty) { g.scale.x = -1; const t = shirtM.map; t.wrapS = THREE.RepeatWrapping; t.repeat.x = -1; t.needsUpdate = true; }   // mirror the body; keep the shirt number readable
@@ -489,7 +489,7 @@ function makeRealPlayer(look, num, marker, slot, name) {
   let hand = null;
   const garments=new Map();src.scene.traverse(o=>{if(o.isSkinnedMesh&&REAL_SHIRT.test(o.name))garments.set(o.name,o);});
   m.traverse(o => { if (o.isBone && o.name === 'mixamorigRightHand') hand = o; if (o.isBone && o.name === 'mixamorigLeftHand') J.freeHand = o; if (o.isBone && o.name === 'mixamorigLeftHandMiddle1') J.freeFinger = o;   // free hand holds the ball before the serve
-    if (o.isMesh) { o.castShadow = dynShadows(); o.userData.caster = true; o.frustumCulled = false;
+    if (o.isMesh) { o.castShadow = dynShadows() && !(typeof liteLevel === 'function' && liteLevel() >= 1); o.userData.caster = true; o.userData.castWas = dynShadows(); o.frustumCulled = false;
       if (REAL_SHIRT.test(o.name)) {
         const source=garments.get(o.name), custom=source?makeJerseyTexture(source,look,num,name):null;
         o.material = addRim(new THREE.MeshStandardMaterial({color:custom?0xffffff:srgb(look.shirt),map:custom||realFabric,roughness:.78}));

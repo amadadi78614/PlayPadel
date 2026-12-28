@@ -2359,7 +2359,7 @@ function makePlayer(look, num, marker, slot, name) {
       arm.racket = rk; }
     J.arms.push(arm);
   }
-  g.traverse(o => { if (o.isMesh) { o.castShadow = dynShadows(); o.userData.caster = true; } });
+  g.traverse(o => { if (o.isMesh) { o.castShadow = dynShadows() && !(typeof liteLevel === 'function' && liteLevel() >= 1); o.userData.caster = true; o.userData.castWas = dynShadows(); } });
   const contact = new THREE.Mesh(GEO.contact, CONTACT_MAT); contact.rotation.x = -Math.PI / 2; contact.position.y = .009; g.add(contact);   // soft shadow that grounds the feet
   const lefty = look.hand === 'L';
   if (lefty) { g.scale.x = -1; const t = shirtM.map; t.wrapS = THREE.RepeatWrapping; t.repeat.x = -1; t.needsUpdate = true; }   // mirror the body; keep the shirt number readable
@@ -2747,7 +2747,7 @@ function makeRealPlayer(look, num, marker, slot, name) {
   let hand = null;
   const garments=new Map();src.scene.traverse(o=>{if(o.isSkinnedMesh&&REAL_SHIRT.test(o.name))garments.set(o.name,o);});
   m.traverse(o => { if (o.isBone && o.name === 'mixamorigRightHand') hand = o; if (o.isBone && o.name === 'mixamorigLeftHand') J.freeHand = o; if (o.isBone && o.name === 'mixamorigLeftHandMiddle1') J.freeFinger = o;   // free hand holds the ball before the serve
-    if (o.isMesh) { o.castShadow = dynShadows(); o.userData.caster = true; o.frustumCulled = false;
+    if (o.isMesh) { o.castShadow = dynShadows() && !(typeof liteLevel === 'function' && liteLevel() >= 1); o.userData.caster = true; o.userData.castWas = dynShadows(); o.frustumCulled = false;
       if (REAL_SHIRT.test(o.name)) {
         const source=garments.get(o.name), custom=source?makeJerseyTexture(source,look,num,name):null;
         o.material = addRim(new THREE.MeshStandardMaterial({color:custom?0xffffff:srgb(look.shirt),map:custom||realFabric,roughness:.78}));
@@ -3645,7 +3645,7 @@ function endRally(winner, reason, isFault) {
   if (GS.mode === 'move') { stopSteer(); GS.mode = 'done'; }
   ++DIAG.rallies;   // automatic reports are opt-in only: ?diag=1 or settings.diag === '1' (the pause-menu report button is unaffected)
   if (diagOptIn() && (DIAG.rallies === 3 || DIAG.rallies === 10)) diagSend('auto after ' + DIAG.rallies + ' points');
-  input.contraT=0; input.swingT=0; S.outcome = { winner, reason, fault: !!isFault }; S.phase = 'after'; S.wait = .9; ring.visible = false; boxHL.visible = false;
+  input.contraT=0; input.swingT=0; S.outcome = { winner, reason, fault: !!isFault }; S.phase = 'after'; S.wait = .5;   /* owner 28 Dec "delay in scoring": score and call 0.5 s after the point ends (was 0.9) */ ring.visible = false; boxHL.visible = false;
 }
 const pointOther = reason => endRally(other(S.rally.lastHit), reason);
 const pointLast = reason => endRally(S.rally.lastHit, reason);
@@ -5146,10 +5146,14 @@ function qualityRenderRatio(q,w=innerWidth,h=innerHeight){
 //   1: 85% resolution, crowd animates less often · 2: 72% resolution, crowd and floodlight glow still · 3: 60% resolution, no seat detail
 // Only with Graphics on Auto. The level is remembered on the device so the next match starts where this one settled.
 var LITE_RES=[1,.85,.72,.6];   // var: resize() can run before this line
-var LITE={level:(()=>{try{const v=+localStorage.getItem('padel3d.lite');return v>=0&&v<=3?v|0:0;}catch(e){return 0;}})(),n:0,t:0,slow:0,pending:null,since:0,good:0};
+var LITE={level:(()=>{try{const r=localStorage.getItem('padel3d.lite');if(r===null)return null;const v=+r;return v>=0&&v<=3?v|0:0;}catch(e){return 0;}})(),n:0,t:0,slow:0,pending:null,since:0,good:0};
 function liteLevel(){ return LITE&&settings.quality==='auto'?LITE.level:0; }
 function applyLite(){ const L=liteLevel();
   if(typeof CROWD!=='undefined'){CROWD.frozen=L>=2;}
+  // owner 28 Dec stutter on Intel HD 620: the four players are most of the picture's cost, and each one is drawn a
+  // second time for its shadow. From level 1 players stop casting shadows (court, glass and the ground rings stay).
+  scene.traverse(o=>{ if(o.isMesh&&o.userData.caster){ if(o.userData.castWas===undefined)o.userData.castWas=o.castShadow; o.castShadow=L>=1?false:o.userData.castWas; } });
+  renderer.shadowMap.needsUpdate=true;
   scene.traverse(o=>{ if(o.name==='arena-flood-glow')o.visible=L<2; if(o.name==='arena-seat-cushions'||o.name==='arena-seat-backs')o.visible=L<3; });
   const q=renderer.userData?.qualityPixelBudget; if(q)renderer.setPixelRatio(qualityRenderRatio(q));
   try{localStorage.setItem('padel3d.lite',String(LITE.level));}catch(e){} }
@@ -5159,9 +5163,9 @@ function liteTick(dt){
   if(LITE.pending!==null&&(S.phase==='between'||S.phase==='after')){LITE.level=LITE.pending;LITE.pending=null;LITE.since=0;LITE.good=0;applyLite();return;}
   if(S.phase!=='rally')return;
   LITE.n++;LITE.t+=dt;if(dt>.05)LITE.slow++;
-  if(LITE.t<3)return;
+  if(LITE.t<2)return;
   const fps=LITE.n/LITE.t,slowShare=LITE.slow/LITE.n;LITE.n=LITE.t=LITE.slow=0;LITE.last={fps:+fps.toFixed(1),slowShare:+slowShare.toFixed(2),level:LITE.level};
-  if((fps<40||slowShare>.15)&&LITE.level<3&&LITE.since>=4)LITE.pending=LITE.level+1;
+  if((fps<40||slowShare>.15)&&LITE.level<3&&LITE.since>=2)LITE.pending=Math.min(3,LITE.level+(fps<25?2:1));
   else if(fps>=56&&slowShare<.03&&LITE.level>0){LITE.good+=3;if(LITE.good>=20&&LITE.since>=20)LITE.pending=LITE.level-1;}
   else LITE.good=0;
 }
@@ -5209,6 +5213,7 @@ function autoQuality(dt) {
 }   // settle quality on the menu; a change mid-match rebuilds the shadows (about 1 s on a laptop)
 const weakGPU = (() => { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return /intel|hd graphics|uhd|mali|adreno|powervr|swiftshader/i.test(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch (x) { return false; } })();
 applyQuality(SHARP_MOBILE?'high':settings.quality === 'auto' ? (mobile || weakGPU ? 'medium' : 'high') : settings.quality);
+if(LITE.level===null)LITE.level=weakGPU?1:0;   // first visit on a weak laptop/phone chip: start one step lighter
 applyLite();   // start where this device settled last time
 
 
@@ -5451,7 +5456,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '52c808f', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '1de72c9', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -6508,6 +6513,32 @@ try { if (/[?&]rec=1\b/.test(location.search) && window.MediaRecorder && rendere
       setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); rec = null; btn.textContent = '● REC'; btn.style.background = '#e0263a'; };
     rec.start(1000); t0 = Date.now(); btn.style.background = '#222'; tick = setInterval(() => { btn.textContent = '■ STOP ' + Math.round((Date.now() - t0) / 1000) + 's'; }, 500); btn.textContent = '■ STOP 0s';
   };
+} } catch (e) {}
+
+// Test-only speed check (owner 28 Dec, stutter on an Intel HD 620 laptop): add ?bench=1 to the link. Plays a computer-vs-computer
+// match and times each part of the picture on this device's own graphics chip, then shows a table to screenshot. Nothing is sent anywhere.
+try { if (/[?&]bench=1\b/.test(location.search)) {
+  const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99999;background:#061224ee;color:#fff;font:600 13px/1.45 system-ui;padding:10px 14px;border-radius:10px;max-width:92vw;white-space:pre;border:1px solid #d8f23a';
+  box.textContent = 'Speed check: starting a match…'; document.body.appendChild(box);
+  const frames = secs => new Promise(res => { const d = []; let lt = performance.now(), end = lt + secs * 1000; const f = t => { d.push(t - lt); lt = t; if (t < end) requestAnimationFrame(f); else { d.sort((a, b) => a - b); res({ fps: 1000 / (d.reduce((a, b) => a + b, 0) / d.length), p90: d[Math.floor(d.length * .9)] }); } }; requestAnimationFrame(f); });
+  const vis = (test, on) => { scene.traverse(o => { if (test(o)) { if (on === false) { o.userData.bvis = o.visible; o.visible = false; } else if (o.userData.bvis !== undefined) { o.visible = o.userData.bvis; delete o.userData.bvis; } } }); };
+  setTimeout(async () => {
+    try { settings.quality = 'high'; applyQuality('high'); LITE.level = 0; applyLite(); playNowAt('intermediate'); } catch (e) { box.textContent = 'Speed check failed to start: ' + e.message; return; }
+    await new Promise(r => setTimeout(r, 4000)); S.lvl = { ...S.lvl, auto: true }; const tap = setInterval(() => { if (S.phase === 'serveWait' && S.server === 'Player') input.tap = true; }, 100);
+    const rows = [], gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'), gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '?';
+    const test = async (label, setup, undo) => { box.textContent = 'Speed check: ' + label + ' …\n' + rows.join('\n'); setup(); await frames(1); const r = await frames(4); undo(); rows.push(label.padEnd(26) + r.fps.toFixed(0).padStart(4) + ' fps   (slow frames ' + r.p90.toFixed(0) + ' ms)'); };
+    const base = renderer.getPixelRatio();
+    await test('Full picture', () => {}, () => {});
+    await test('Resolution 72%', () => renderer.setPixelRatio(base * .72), () => renderer.setPixelRatio(base));
+    await test('Resolution 50%', () => renderer.setPixelRatio(base * .5), () => renderer.setPixelRatio(base));
+    await test('No players', () => vis(o => o.isSkinnedMesh, false), () => vis(o => o.isSkinnedMesh));
+    await test('No crowd or seats', () => vis(o => o.isInstancedMesh, false), () => vis(o => o.isInstancedMesh));
+    await test('No glass', () => vis(o => o.isMesh && o.material && o.material.transparent, false), () => vis(o => o.isMesh && o.material && o.material.transparent));
+    await test('No stadium', () => vis(o => /^arena-/.test(o.name), false), () => vis(o => /^arena-/.test(o.name)));
+    const sh = sun.castShadow; await test('Shadows frozen', () => { renderer.shadowMap.autoUpdate = false; }, () => { renderer.shadowMap.autoUpdate = true; });
+    clearInterval(tap); box.textContent = 'Speed check done · screenshot this for Claude\n' + gpu + '\n' + innerWidth + '×' + innerHeight + ' · pixel ratio ' + base.toFixed(2) + '\n\n' + rows.join('\n');
+    settings.quality = store.get('quality', 'auto'); applyQuality(settings.quality === 'auto' ? (mobile || weakGPU ? 'medium' : 'high') : settings.quality); applyLite();
+  }, 2500);
 } } catch (e) {}
 
 })();

@@ -300,7 +300,7 @@ function endRally(winner, reason, isFault) {
   if (GS.mode === 'move') { stopSteer(); GS.mode = 'done'; }
   ++DIAG.rallies;   // automatic reports are opt-in only: ?diag=1 or settings.diag === '1' (the pause-menu report button is unaffected)
   if (diagOptIn() && (DIAG.rallies === 3 || DIAG.rallies === 10)) diagSend('auto after ' + DIAG.rallies + ' points');
-  input.contraT=0; input.swingT=0; S.outcome = { winner, reason, fault: !!isFault }; S.phase = 'after'; S.wait = .9; ring.visible = false; boxHL.visible = false;
+  input.contraT=0; input.swingT=0; S.outcome = { winner, reason, fault: !!isFault }; S.phase = 'after'; S.wait = .5;   /* owner 28 Dec "delay in scoring": score and call 0.5 s after the point ends (was 0.9) */ ring.visible = false; boxHL.visible = false;
 }
 const pointOther = reason => endRally(other(S.rally.lastHit), reason);
 const pointLast = reason => endRally(S.rally.lastHit, reason);
@@ -1801,10 +1801,14 @@ function qualityRenderRatio(q,w=innerWidth,h=innerHeight){
 //   1: 85% resolution, crowd animates less often · 2: 72% resolution, crowd and floodlight glow still · 3: 60% resolution, no seat detail
 // Only with Graphics on Auto. The level is remembered on the device so the next match starts where this one settled.
 var LITE_RES=[1,.85,.72,.6];   // var: resize() can run before this line
-var LITE={level:(()=>{try{const v=+localStorage.getItem('padel3d.lite');return v>=0&&v<=3?v|0:0;}catch(e){return 0;}})(),n:0,t:0,slow:0,pending:null,since:0,good:0};
+var LITE={level:(()=>{try{const r=localStorage.getItem('padel3d.lite');if(r===null)return null;const v=+r;return v>=0&&v<=3?v|0:0;}catch(e){return 0;}})(),n:0,t:0,slow:0,pending:null,since:0,good:0};
 function liteLevel(){ return LITE&&settings.quality==='auto'?LITE.level:0; }
 function applyLite(){ const L=liteLevel();
   if(typeof CROWD!=='undefined'){CROWD.frozen=L>=2;}
+  // owner 28 Dec stutter on Intel HD 620: the four players are most of the picture's cost, and each one is drawn a
+  // second time for its shadow. From level 1 players stop casting shadows (court, glass and the ground rings stay).
+  scene.traverse(o=>{ if(o.isMesh&&o.userData.caster){ if(o.userData.castWas===undefined)o.userData.castWas=o.castShadow; o.castShadow=L>=1?false:o.userData.castWas; } });
+  renderer.shadowMap.needsUpdate=true;
   scene.traverse(o=>{ if(o.name==='arena-flood-glow')o.visible=L<2; if(o.name==='arena-seat-cushions'||o.name==='arena-seat-backs')o.visible=L<3; });
   const q=renderer.userData?.qualityPixelBudget; if(q)renderer.setPixelRatio(qualityRenderRatio(q));
   try{localStorage.setItem('padel3d.lite',String(LITE.level));}catch(e){} }
@@ -1814,9 +1818,9 @@ function liteTick(dt){
   if(LITE.pending!==null&&(S.phase==='between'||S.phase==='after')){LITE.level=LITE.pending;LITE.pending=null;LITE.since=0;LITE.good=0;applyLite();return;}
   if(S.phase!=='rally')return;
   LITE.n++;LITE.t+=dt;if(dt>.05)LITE.slow++;
-  if(LITE.t<3)return;
+  if(LITE.t<2)return;
   const fps=LITE.n/LITE.t,slowShare=LITE.slow/LITE.n;LITE.n=LITE.t=LITE.slow=0;LITE.last={fps:+fps.toFixed(1),slowShare:+slowShare.toFixed(2),level:LITE.level};
-  if((fps<40||slowShare>.15)&&LITE.level<3&&LITE.since>=4)LITE.pending=LITE.level+1;
+  if((fps<40||slowShare>.15)&&LITE.level<3&&LITE.since>=2)LITE.pending=Math.min(3,LITE.level+(fps<25?2:1));
   else if(fps>=56&&slowShare<.03&&LITE.level>0){LITE.good+=3;if(LITE.good>=20&&LITE.since>=20)LITE.pending=LITE.level-1;}
   else LITE.good=0;
 }
@@ -1864,4 +1868,5 @@ function autoQuality(dt) {
 }   // settle quality on the menu; a change mid-match rebuilds the shadows (about 1 s on a laptop)
 const weakGPU = (() => { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return /intel|hd graphics|uhd|mali|adreno|powervr|swiftshader/i.test(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch (x) { return false; } })();
 applyQuality(SHARP_MOBILE?'high':settings.quality === 'auto' ? (mobile || weakGPU ? 'medium' : 'high') : settings.quality);
+if(LITE.level===null)LITE.level=weakGPU?1:0;   // first visit on a weak laptop/phone chip: start one step lighter
 applyLite();   // start where this device settled last time

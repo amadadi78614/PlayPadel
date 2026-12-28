@@ -272,3 +272,29 @@ try { if (/[?&]rec=1\b/.test(location.search) && window.MediaRecorder && rendere
     rec.start(1000); t0 = Date.now(); btn.style.background = '#222'; tick = setInterval(() => { btn.textContent = '■ STOP ' + Math.round((Date.now() - t0) / 1000) + 's'; }, 500); btn.textContent = '■ STOP 0s';
   };
 } } catch (e) {}
+
+// Test-only speed check (owner 28 Dec, stutter on an Intel HD 620 laptop): add ?bench=1 to the link. Plays a computer-vs-computer
+// match and times each part of the picture on this device's own graphics chip, then shows a table to screenshot. Nothing is sent anywhere.
+try { if (/[?&]bench=1\b/.test(location.search)) {
+  const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99999;background:#061224ee;color:#fff;font:600 13px/1.45 system-ui;padding:10px 14px;border-radius:10px;max-width:92vw;white-space:pre;border:1px solid #d8f23a';
+  box.textContent = 'Speed check: starting a match…'; document.body.appendChild(box);
+  const frames = secs => new Promise(res => { const d = []; let lt = performance.now(), end = lt + secs * 1000; const f = t => { d.push(t - lt); lt = t; if (t < end) requestAnimationFrame(f); else { d.sort((a, b) => a - b); res({ fps: 1000 / (d.reduce((a, b) => a + b, 0) / d.length), p90: d[Math.floor(d.length * .9)] }); } }; requestAnimationFrame(f); });
+  const vis = (test, on) => { scene.traverse(o => { if (test(o)) { if (on === false) { o.userData.bvis = o.visible; o.visible = false; } else if (o.userData.bvis !== undefined) { o.visible = o.userData.bvis; delete o.userData.bvis; } } }); };
+  setTimeout(async () => {
+    try { settings.quality = 'high'; applyQuality('high'); LITE.level = 0; applyLite(); playNowAt('intermediate'); } catch (e) { box.textContent = 'Speed check failed to start: ' + e.message; return; }
+    await new Promise(r => setTimeout(r, 4000)); S.lvl = { ...S.lvl, auto: true }; const tap = setInterval(() => { if (S.phase === 'serveWait' && S.server === 'Player') input.tap = true; }, 100);
+    const rows = [], gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'), gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '?';
+    const test = async (label, setup, undo) => { box.textContent = 'Speed check: ' + label + ' …\n' + rows.join('\n'); setup(); await frames(1); const r = await frames(4); undo(); rows.push(label.padEnd(26) + r.fps.toFixed(0).padStart(4) + ' fps   (slow frames ' + r.p90.toFixed(0) + ' ms)'); };
+    const base = renderer.getPixelRatio();
+    await test('Full picture', () => {}, () => {});
+    await test('Resolution 72%', () => renderer.setPixelRatio(base * .72), () => renderer.setPixelRatio(base));
+    await test('Resolution 50%', () => renderer.setPixelRatio(base * .5), () => renderer.setPixelRatio(base));
+    await test('No players', () => vis(o => o.isSkinnedMesh, false), () => vis(o => o.isSkinnedMesh));
+    await test('No crowd or seats', () => vis(o => o.isInstancedMesh, false), () => vis(o => o.isInstancedMesh));
+    await test('No glass', () => vis(o => o.isMesh && o.material && o.material.transparent, false), () => vis(o => o.isMesh && o.material && o.material.transparent));
+    await test('No stadium', () => vis(o => /^arena-/.test(o.name), false), () => vis(o => /^arena-/.test(o.name)));
+    const sh = sun.castShadow; await test('Shadows frozen', () => { renderer.shadowMap.autoUpdate = false; }, () => { renderer.shadowMap.autoUpdate = true; });
+    clearInterval(tap); box.textContent = 'Speed check done · screenshot this for Claude\n' + gpu + '\n' + innerWidth + '×' + innerHeight + ' · pixel ratio ' + base.toFixed(2) + '\n\n' + rows.join('\n');
+    settings.quality = store.get('quality', 'auto'); applyQuality(settings.quality === 'auto' ? (mobile || weakGPU ? 'medium' : 'high') : settings.quality); applyLite();
+  }, 2500);
+} } catch (e) {}

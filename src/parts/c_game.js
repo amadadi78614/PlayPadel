@@ -1728,8 +1728,13 @@ function draw(dt) {
     { // Turn and run (render only): retreating fast for a lob, a person turns and runs back over his shoulder
       // instead of a fast tiny-step backpedal. Turns back square before the stroke, which sets its own facing.
       const J = p.mesh.J, back = p.vz * (p.team === 'P' ? 1 : -1), side = Math.abs(p.vx), stroke = p.prep || p.swing > 0 || (p.human && S.hc && S.hc.ttc < .45);
-      const want = S.phase === 'rally' && !stroke && back > 2.3 && back > side * .8 ? (ball.x > p.x ? -1 : 1) * (p.team === 'P' ? 1 : -1) * 2.6 : 0;
-      J.turnFx = (J.turnFx || 0) + (want - (J.turnFx || 0)) * Math.min(1, dt * (want ? 7 : 12)); if (Math.abs(J.turnFx) < .01) J.turnFx = 0; }
+      // Owner 28 Dec "players stagger": the old version eased 40% of the gap per frame (up to 70 degrees in one frame) and flipped
+      // sides whenever the ball crossed the player, so the body snapped and the legs flickered between jog, shuffle and backpedal.
+      // Now: start only on a real retreat, stop with hysteresis, keep the chosen side, and turn at a human rate (about 0.4 s).
+      const go = S.phase === 'rally' && !stroke && (J.turnOn ? back > 1.6 : back > 2.6 && back > side * .8);
+      if (go && !J.turnOn) J.turnSide = (ball.x > p.x ? -1 : 1) * (p.team === 'P' ? 1 : -1);
+      J.turnOn = go; const want = go ? J.turnSide * 2.6 : 0, cur = J.turnFx || 0, maxStep = dt * (want ? 6.5 : 8.5);
+      J.turnFx = cur + clamp(want - cur, -maxStep, maxStep); if (!want && Math.abs(J.turnFx) < .01) J.turnFx = 0; }
     g.rotation.y = (p.yaw != null ? p.yaw : (p.team === 'P' ? Math.PI : 0)) + (p.mesh.J.yawFx || 0) + (p.mesh.J.turnFx || 0);   // facing comes from the simulation
     g.rotation.x = 0; g.rotation.z = 0;
     if (p.dance && S.phase === 'between' && Math.hypot(p.vx || 0, p.vz || 0) < .25) { const t = p.danceT = (p.danceT || 0) + dt;   // render only, and only standing still:

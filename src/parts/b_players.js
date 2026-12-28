@@ -894,12 +894,16 @@ function gaitFor(J, p, sp) {
   const gy = p.mesh.g.rotation.y, fwd = p.vx * Math.sin(gy) + p.vz * Math.cos(gy), lat = p.vx * Math.cos(gy) - p.vz * Math.sin(gy);
   const moving = sp > (J.gaitMoving ? .36 : .62);
   J.gaitMoving = moving;
-  if (!moving) return 'idle';
+  if (!moving) { J.gaitShown = 'idle'; return 'idle'; }
   const lateral = Math.abs(lat) > Math.abs(fwd) * (J.gait === 'side' || (J.gait || '').startsWith('shuffle_') ? .85 : 1.22);
   if (lateral) {
     const shuffle = lat * (p.mesh.lefty ? -1 : 1) >= 0 ? 'shuffle_pos' : 'shuffle_neg';
     J.gait = MOCAP_MODE !== 'cmu' && MOCAP_MODE !== 'cmu-side' && J.act[shuffle] ? shuffle : 'side';
   } else J.gait = fwd < -.2 && J.act.backpedal ? 'backpedal' : 'jog';
+  // hold each running style for at least 0.2 s (owner 28 Dec, "players stagger": styles flickered for a frame or two)
+  const now = performance.now() / 1000;
+  if (J.gaitShown && J.gait !== J.gaitShown && J.gaitShown !== 'idle' && now - (J.gaitSince || 0) < .2) return J.gaitShown;
+  if (J.gait !== J.gaitShown) { J.gaitShown = J.gait; J.gaitSince = now; }
   return J.gait;
 }
 function playCourtGait(J, p, sp) {

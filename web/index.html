@@ -3144,12 +3144,16 @@ function gaitFor(J, p, sp) {
   const gy = p.mesh.g.rotation.y, fwd = p.vx * Math.sin(gy) + p.vz * Math.cos(gy), lat = p.vx * Math.cos(gy) - p.vz * Math.sin(gy);
   const moving = sp > (J.gaitMoving ? .36 : .62);
   J.gaitMoving = moving;
-  if (!moving) return 'idle';
+  if (!moving) { J.gaitShown = 'idle'; return 'idle'; }
   const lateral = Math.abs(lat) > Math.abs(fwd) * (J.gait === 'side' || (J.gait || '').startsWith('shuffle_') ? .85 : 1.22);
   if (lateral) {
     const shuffle = lat * (p.mesh.lefty ? -1 : 1) >= 0 ? 'shuffle_pos' : 'shuffle_neg';
     J.gait = MOCAP_MODE !== 'cmu' && MOCAP_MODE !== 'cmu-side' && J.act[shuffle] ? shuffle : 'side';
   } else J.gait = fwd < -.2 && J.act.backpedal ? 'backpedal' : 'jog';
+  // hold each running style for at least 0.2 s (owner 28 Dec, "players stagger": styles flickered for a frame or two)
+  const now = performance.now() / 1000;
+  if (J.gaitShown && J.gait !== J.gaitShown && J.gaitShown !== 'idle' && now - (J.gaitSince || 0) < .2) return J.gaitShown;
+  if (J.gait !== J.gaitShown) { J.gaitShown = J.gait; J.gaitSince = now; }
   return J.gait;
 }
 function playCourtGait(J, p, sp) {
@@ -5061,8 +5065,13 @@ function draw(dt) {
     { // Turn and run (render only): retreating fast for a lob, a person turns and runs back over his shoulder
       // instead of a fast tiny-step backpedal. Turns back square before the stroke, which sets its own facing.
       const J = p.mesh.J, back = p.vz * (p.team === 'P' ? 1 : -1), side = Math.abs(p.vx), stroke = p.prep || p.swing > 0 || (p.human && S.hc && S.hc.ttc < .45);
-      const want = S.phase === 'rally' && !stroke && back > 2.3 && back > side * .8 ? (ball.x > p.x ? -1 : 1) * (p.team === 'P' ? 1 : -1) * 2.6 : 0;
-      J.turnFx = (J.turnFx || 0) + (want - (J.turnFx || 0)) * Math.min(1, dt * (want ? 7 : 12)); if (Math.abs(J.turnFx) < .01) J.turnFx = 0; }
+      // Owner 28 Dec "players stagger": the old version eased 40% of the gap per frame (up to 70 degrees in one frame) and flipped
+      // sides whenever the ball crossed the player, so the body snapped and the legs flickered between jog, shuffle and backpedal.
+      // Now: start only on a real retreat, stop with hysteresis, keep the chosen side, and turn at a human rate (about 0.4 s).
+      const go = S.phase === 'rally' && !stroke && (J.turnOn ? back > 1.6 : back > 2.6 && back > side * .8);
+      if (go && !J.turnOn) J.turnSide = (ball.x > p.x ? -1 : 1) * (p.team === 'P' ? 1 : -1);
+      J.turnOn = go; const want = go ? J.turnSide * 2.6 : 0, cur = J.turnFx || 0, maxStep = dt * (want ? 6.5 : 8.5);
+      J.turnFx = cur + clamp(want - cur, -maxStep, maxStep); if (!want && Math.abs(J.turnFx) < .01) J.turnFx = 0; }
     g.rotation.y = (p.yaw != null ? p.yaw : (p.team === 'P' ? Math.PI : 0)) + (p.mesh.J.yawFx || 0) + (p.mesh.J.turnFx || 0);   // facing comes from the simulation
     g.rotation.x = 0; g.rotation.z = 0;
     if (p.dance && S.phase === 'between' && Math.hypot(p.vx || 0, p.vz || 0) < .25) { const t = p.danceT = (p.danceT || 0) + dt;   // render only, and only standing still:
@@ -5421,7 +5430,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '528e2e8', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '7e81478', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

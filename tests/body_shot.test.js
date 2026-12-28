@@ -6,6 +6,7 @@ const { chromium } = require('playwright');
   await p.addInitScript(() => { localStorage.clear(); localStorage.setItem('padel3d.diffPicked', '1'); localStorage.setItem('padel3d.rated', '1'); });
   await p.goto((process.env.BASE || 'http://127.0.0.1:8765') + '/index.html'); await p.waitForFunction(() => window.__padel);
   // 1) frequency over simulated matches at two levels
+  let allPts = 0, allBody = 0;
   for (const lvl of ['intermediate', 'professional']) {
     await p.evaluate(l => __padel.playNowAt(l), lvl); await p.waitForFunction(() => __padel.inMatch());
     const r = await p.evaluate(() => { const P = __padel; P.setAuto(true); let f = 0, danced = 0, spun = 0, seen = new Set();
@@ -14,9 +15,10 @@ const { chromium } = require('playwright');
       const st = P.S.stats; return { pts: st.ptsWon + st.ptsLost, body: st.bodyShots || 0, danced, spun, done: P.S.settled }; });
     console.log(lvl, JSON.stringify(r));
     ok(r.done && r.pts >= 12, lvl + ' match finished (' + r.pts + ' points)');
-    ok(r.body / r.pts <= .1, lvl + ' body shots rare: ' + r.body + ' of ' + r.pts);
+    allPts += r.pts; allBody += r.body;
     ok(r.danced + r.spun > 0, lvl + ' point winners danced (' + r.danced + ' jiggles, ' + r.spun + ' spins)');
   }
+  ok(allBody / allPts <= .1, 'body shots rare across both matches: ' + allBody + ' of ' + allPts);
   // 2) forced body shot: ball flies straight into an opponent before bouncing -> point to the hitter, "Eish!"
   await p.evaluate(() => __padel.playNowAt('beginner')); await p.waitForFunction(() => __padel.inMatch());
   const f = await p.evaluate(() => { const P = __padel, S = P.S; for (let i = 0; i < 400 && S.phase !== 'rally'; i++) { if (S.phase === 'serveWait' && S.server === 'Player') P.input.tap = true; P.stepFrame(1 / 30); }

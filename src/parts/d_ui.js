@@ -92,12 +92,13 @@ function finishMatch(forfeit) {
   if (typeof dailyMatch === 'function') dailyMatch(ctx.mode, won, forfeit);
   showScreen('result');
   if (typeof noteFinishedMatch === 'function') noteFinishedMatch(ctx.mode);
+  netAfterFinish();
 }
 
 function gainXp(xp) { addWeekXp(xp); career.xp += xp; let ups = 0;
   while (career.xp >= xpNeed(career.level) && career.level < 40) { career.xp -= xpNeed(career.level); career.level++; career.sp += 2; ups++; } return ups; }
 // ------------------------------------------------------------------ screens
-const SCREENS = ['home', 'challenges', 'champs', 'bracketView', 'player', 'partners', 'quick', 'toss', 'pause', 'result', 'training', 'leaders', 'settings', 'feedback'];
+const SCREENS = ['home', 'challenges', 'champs', 'bracketView', 'player', 'partners', 'quick', 'toss', 'pause', 'result', 'training', 'leaders', 'settings', 'feedback', 'friend'];
 function showScreen(id) {
   if (id === 'result' && typeof resetRate === 'function') resetRate();
   SCREENS.forEach(s => { $(s).hidden = s !== id; }); if (id !== 'result' && $('rateAsk')) $('rateAsk').hidden = true;
@@ -118,7 +119,7 @@ function renderHome() {
   $('leadHint').textContent = `${careerPoints(career)} ranking points · ${career.week.key === weekKey() ? career.week.xp : 0} XP this week`;
   renderSaveState();
 }
-function goHome() { showScreen('home'); renderHome(); if (typeof dailyRender === 'function') dailyRender(); rebuildMenuScene(); const pn = $('playNowSub'); if (pn) pn.textContent = career.record.w + career.record.l ? 'Choose your level · ' + career.record.w + ' won, ' + career.record.l + ' lost' : 'Choose your level and play'; }
+function goHome() { if (netActive()) netClose(true); showScreen('home'); renderHome(); if (typeof dailyRender === 'function') dailyRender(); rebuildMenuScene(); const pn = $('playNowSub'); if (pn) pn.textContent = career.record.w + career.record.l ? 'Choose your level · ' + career.record.w + ' won, ' + career.record.l + ' lost' : 'Choose your level and play'; }
 function tierState(t) {
   const lv = career.level >= t.minLevel, prev = !t.needs || career.titles[t.needs];
   return { open: lv || (t.needs && career.titles[t.needs]) || !t.needs, why: !t.needs ? '' : `Reach level ${t.minLevel} or win the ${TIER[t.needs].name}` , lv, prev };
@@ -415,5 +416,5 @@ window.__padel = { CAMC, gfx: { COURT_COLOURS, setCourtColour, court, apron, sce
   setStepHook(fn) { STEP_HOOK = fn || null; },
   stepFrame, draw, timeScale, simScore, isValidMatchScore, simMatch, finishMatch, togglePause, inMatch,
   setAuto(on) { S.lvl = { ...S.lvl, auto: on }; }, gesture(dx, dy) { input.aim = { x: 0, power: 0, kind: 'auto' }; swingStart(); aimFromSwipeStick(dx, dy); }, swing(aim) { input.aim = aim || { x: 0, power: .3, kind: 'auto' }; swingStart(); },
-  flick(dx, dy, ms) { input.aim = aimFromFlick(dx, dy, ms); swingStart(); return input.aim; }, GS: () => GS, me, startMatch, makeOpp: makeOpp };
+  flick(dx, dy, ms) { input.aim = aimFromFlick(dx, dy, ms); swingStart(); return input.aim; }, GS: () => GS, me, startMatch, makeOpp: makeOpp, NET, newPoint };
 })();

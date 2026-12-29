@@ -71,11 +71,36 @@
       <button class="tile" id="goPartners"><b>Partners</b><span id="partnerHint">Choose who plays beside you.</span></button>
       <button class="tile" id="goChallenges"><b>Challenges</b><span>30 padel missions. Earn up to 3 stars each.</span></button>
       <button class="tile" id="goTraining"><b>Training</b><span id="trainHint">Ball-machine drills that earn XP.</span></button>
+      <button class="tile net-only" id="goFriend"><b>Play a friend</b><span>Send a link. You against your friend, online.</span></button>
       <button class="tile" id="goLeaders"><b>Leaderboard</b><span id="leadHint">See how you rank against friends.</span></button>
     </div>
     <div class="prefs"><div class="row2" style="gap:8px"><button class="btn ghost small" id="goSettings">Settings</button><button class="btn ghost small online-only" id="goFeedback" hidden>Send feedback</button><button class="btn small" id="btnInstall" hidden>Install app</button></div><p class="sub" id="installHint" hidden style="font-size:13px"></p><span id="settingsHint"></span><span class="save" id="verTag"></span></div>
     <p id="rotate">Turn your phone sideways for the widest view.</p>
     <p class="credit">Designed by Nomz, part of <a href="https://oravond.com/" target="_blank" rel="noopener">Oravond</a></p>
+  </div>
+</div>
+
+<!-- PLAY A FRIEND (online, invite link) -->
+<div class="overlay" id="friend" hidden>
+  <div class="card">
+    <div class="topbar"><button class="back" id="friendBack">← Home</button></div>
+    <p class="eyebrow">Online</p><h2 class="h2">Play a friend</h2>
+    <p class="sub" id="friendIntro">You play against your friend. The computer plays as both partners. No sign-up needed.</p>
+    <div id="friendStart"><button class="btn" id="friendInvite">Invite a friend</button></div>
+    <div id="friendWait" hidden>
+      <p class="sub" id="friendCodeLine">Match code <b id="friendCode"></b></p>
+      <div class="friendLink"><input id="friendLink" readonly aria-label="Invite link"></div>
+      <div class="row2" style="gap:8px"><button class="btn" id="friendWa">Share on WhatsApp</button><button class="btn ghost" id="friendCopy">Copy link</button></div>
+    </div>
+    <p class="friendStatus" id="friendStatus" aria-live="polite"></p>
+    <div class="row2" id="friendEndRow" hidden><button class="btn ghost" id="friendCancel">Cancel</button></div>
+  </div>
+</div>
+<div id="netLost" class="rateAsk" hidden role="dialog" aria-labelledby="netLostTitle">
+  <div class="card rateAskCard">
+    <h2 id="netLostTitle">Connection lost</h2>
+    <p class="sub" id="netLostSub">Waiting for your friend to reconnect…</p>
+    <div class="row2" style="gap:8px"><button class="btn ghost" id="netLostEnd">End match</button></div>
   </div>
 </div>
 

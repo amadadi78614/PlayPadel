@@ -5500,7 +5500,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '077971b', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '39e87fa', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -5712,6 +5712,8 @@ const NET = { role: '', code: '', tr: null, id: Math.random().toString(36).slice
 const netCode = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; const r = crypto.getRandomValues(new Uint8Array(6)); for (const x of r) s += a[x % a.length]; return s; };
 const netRoomFromUrl = () => { try { const c = (new URLSearchParams(location.search).get('room') || '').toUpperCase(); return /^[A-Z0-9]{4,8}$/.test(c) ? c : ''; } catch (e) { return ''; } };
 const netActive = () => !!NET.role && !!NET.tr;
+// owner 29 Dec: two default players both showed as "You" ("Online · vs You"). The other phone sees 'Friend' instead.
+const netMyName = () => { const n = String(career.name || '').trim(); return !n || /^(you|tú|player)$/i.test(n) ? (LANG === 'es' ? 'Amigo' : 'Friend') : n; };
 
 // --- transports: { send(obj), close() }, calling onMsg(obj) for every message from the other phone
 function netBroadcastChannel(code, onMsg) {
@@ -5774,7 +5776,7 @@ function netJoin(code) {
   netClose(false); NET.role = 'guest'; netOpen(code); NET.joinT = performance.now();
   showScreen('friend'); $('friendStart').hidden = true; $('friendWait').hidden = true; $('friendEndRow').hidden = false; $('friendIntro').hidden = false;
   netStatus(netT('Joining your friend’s match…'));
-  const hello = () => { if (NET.role !== 'guest' || NET.started || NET.peer) return; netSend({ t: 'join', name: career.name || 'Player', look: career.look, num: career.num });
+  const hello = () => { if (NET.role !== 'guest' || NET.started || NET.peer) return; netSend({ t: 'join', name: netMyName(), look: career.look, num: career.num });
     if (performance.now() - NET.joinT > 12000) { netStatus(netT('Could not find that match. Ask your friend to send a new link.')); return; } setTimeout(hello, 1000); };
   hello();
 }
@@ -5821,8 +5823,8 @@ function netHostCtx(m) {
 }
 function netGuestCtx(ctx) {                       // what the guest needs to draw the same four players
   const pa = PART[ctx.partner];
-  return { games: ctx.games, hostName: career.name || 'Player', looks: {
-    Player: { look: career.look, num: career.num, name: career.name || 'Player' }, Partner: { look: pa.look, num: pa.look.num, name: pa.short },
+  return { games: ctx.games, hostName: netMyName(), looks: {
+    Player: { look: career.look, num: career.num, name: netMyName() }, Partner: { look: pa.look, num: pa.look.num, name: pa.short },
     'CPU Left': { look: ctx.opp.looks[0], num: ctx.opp.nums[0], name: ctx.opp.name.split(' / ')[0] } } };
 }
 function netOnMatchStart() {                      // called by startMatch on the host: equal partners and a fair player for the friend
@@ -5868,7 +5870,7 @@ function netHostTick(dt) {
 
 // --- guest side
 function netGuestStart(g) {
-  const L = g.looks, looks = { Player: { look: career.look, num: career.num, marker: 0xff8a3d, name: career.name || 'Player' }, Partner: L['CPU Left'], 'CPU Left': L.Partner, 'CPU Right': L.Player };
+  const L = g.looks, looks = { Player: { look: career.look, num: career.num, marker: 0xff8a3d, name: career.name || 'You' }, Partner: L['CPU Left'], 'CPU Left': L.Partner, 'CPU Right': L.Player };
   const ctx = { mode: 'online', games: g.games, partner: career.partner, label: 'Online · vs ' + g.hostName, src: 'friend-guest', looksOverride: looks,
     opp: { name: L.Partner.name + ' / ' + g.hostName, short: L.Partner.name + ' & ' + g.hostName, full: null, looks: [L.Partner.look, L.Player.look], nums: [L.Partner.num, L.Player.num], ratings: [.5, .5], styles: ['allround', 'allround'], kit: (L.Player.look && L.Player.look.shirt) || '#e24' } };
   startMatch(ctx);
@@ -5886,6 +5888,7 @@ function netApply(m) {
   S.pP = sc[1]; S.pC = sc[0]; S.gP = sc[3]; S.gC = sc[2]; S.tie = !!sc[4]; S.serverIdx = sc[5]; if (m.ord) S.order = m.ord.map(k => NET_MAP[k]);
   S.server = NET_MAP[m.srv] || S.server; S.serveX = -m.sx; S.rally.hitter = m.hit ? NET_MAP[m.hit] : null; S.lastKind = m.lk || null; S.toss = m.tos ? (S.toss || { t: 0, auto: true }) : null;
   const was = S.phase; S.phase = m.ph === 'done' ? 'over' : m.ph; S.rally.active = S.phase === 'rally';
+  if (S.phase === 'rally') { const lg = $('legend'); if (lg) lg.classList.add('gone'); }   // owner 29 Dec: the how-to box stayed over the court on the friend's phone
   S.hc = m.tt >= 0 ? { ttc: m.tt - NET.rtt, type: players.Player.prep || 'fore' } : null;
   if (S.pP + ',' + S.pC + ',' + S.gP + ',' + S.gC !== prev) { renderBoard(); if (was !== 'menu') { const t = callScore(); call(t, ''); } }
   if (m.mw && !NET.ended) { NET.ended = true; S.matchWinner = m.mw === 'P' ? 'C' : 'P'; setTimeout(netGuestFinish, 2200); }

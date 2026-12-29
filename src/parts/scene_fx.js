@@ -81,13 +81,14 @@ if (VENUE === 'arena') {
     g.fillStyle='#d8f23a';g.fillRect(0,0,w,8);g.fillRect(0,h-8,w,8);
     g.textAlign='center';g.textBaseline='middle';g.font='800 120px Arial, sans-serif';
     g.fillStyle='#eaf2fd';g.fillText('PLAY',w*.5-150,h/2+4);g.fillStyle='#d8f23a';g.fillText('PADEL',w*.5+170,h/2+4);
-    g.font='700 64px Arial, sans-serif';g.fillStyle='#7fe3ff';g.fillText('LOWVELD PADEL',w*.16,h/2+4);g.fillText('NOMZ',w*.86,h/2+4);
+    g.font='700 64px Arial, sans-serif';g.fillStyle='#7fe3ff';if(window.PADEL_PORTAL){g.fillText('WORLD FINALS',w*.16,h/2+4);g.fillText('PADEL TOUR',w*.86,h/2+4);}else{g.fillText('LOWVELD PADEL',w*.16,h/2+4);g.fillText('NOMZ',w*.86,h/2+4);}
   });
   const sign=new THREE.Mesh(new THREE.PlaneGeometry(26,1.1),new THREE.MeshBasicMaterial({map:banner,toneMapped:false}));
   sign.name='arena-championship-brand';sign.position.set(0,.64,endZ+.31);scene.add(sign);
   // LED advertising boards on the front of both side stands, facing the court
   const ledTex=canvasTex(2048,128,(g,w,h)=>{ g.fillStyle='#041322';g.fillRect(0,0,w,h);
-    const words=[['PLAYPADEL','#d8f23a'],['LOWVELD PADEL','#7fe3ff'],['NOMZ','#ffffff'],['ORAVOND','#ffb35c']];
+    // game portals (CrazyGames etc.) forbid cross-promotion: no Lowveld Padel / Nomz / Oravond names there (owner 30 Dec)
+    const words=window.PADEL_PORTAL?[['PLAYPADEL','#d8f23a'],['WORLD FINALS','#7fe3ff'],['PLAYPADEL','#ffffff'],['PADEL TOUR','#ffb35c']]:[['PLAYPADEL','#d8f23a'],['LOWVELD PADEL','#7fe3ff'],['NOMZ','#ffffff'],['ORAVOND','#ffb35c']];
     g.textBaseline='middle';g.font='800 72px Arial, sans-serif';let x=40;
     for(let k=0;k<8;k++){const [t,c]=words[k%4];g.fillStyle=c;g.fillText(t,x,h/2+3);x+=g.measureText(t).width+110;}
     g.fillStyle='rgba(0,0,0,.25)';for(let y=0;y<h;y+=4)g.fillRect(0,y,w,1); });
@@ -233,6 +234,7 @@ function blimpTick(dt) {
   B.g.position.set(B.x, 6.1 + Math.sin(t * .35) * .2, -13.4); B.g.rotation.set(Math.sin(t * .5) * .03, B.dir > 0 ? 0 : Math.PI, Math.sin(t * .27) * .02);
   if (Math.abs(B.x) > 70) { B.dir = -B.dir; B.x = Math.sign(B.x) * 70; B.wait = 25; }   // off screen, rests, then comes back the other way
 }
+if (window.PADEL_PORTAL) BLIMP.visible = false;   // owner 30 Dec: no ORAVOND.COM blimp on game portals (cross-promotion rule)
 window.__blimp = BLIMP;
 function fxTick(dt) {
   blimpTick(dt);
@@ -265,7 +267,7 @@ const SB = (() => { const c = document.createElement('canvas'); c.width = 512; c
 function scoreboardDraw(a, b, gP, gC, srvTeam, tie) {
   const g = SB.c.getContext('2d'), w = 512, h = 160; g.fillStyle = '#05080e'; g.fillRect(0, 0, w, h);
   g.fillStyle = 'rgba(120,160,255,.06)'; for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 1);   // LED rows
-  g.font = 'bold 22px system-ui,sans-serif'; g.fillStyle = '#ffb703'; g.textAlign = 'left'; g.fillText(tie ? 'TIE-BREAK' : 'LOWVELD PADEL', 18, 30);
+  g.font = 'bold 22px system-ui,sans-serif'; g.fillStyle = '#ffb703'; g.textAlign = 'left'; g.fillText(tie ? 'TIE-BREAK' : (window.PADEL_PORTAL ? 'PLAYPADEL' : 'LOWVELD PADEL'), 18, 30);
   g.textAlign = 'right'; g.fillStyle = '#8ecae6'; g.fillText('GAMES  PTS', w - 18, 30);
   const row = (name, games, pts, y, srv) => { g.textAlign = 'left'; g.font = 'bold 38px system-ui,sans-serif'; g.fillStyle = '#f3f6fb'; g.fillText(name, 40, y);
     if (srv) { g.fillStyle = '#d8f23a'; g.beginPath(); g.arc(22, y - 13, 8, 0, 7); g.fill(); }

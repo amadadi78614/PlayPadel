@@ -152,7 +152,7 @@ function gfxFail(reason) {
     '<p style="opacity:.85;margin:0 0 18px">Your browser could not start the 3D graphics PlayPadel needs. Try turning on hardware acceleration in your browser settings, updating your browser, or using another device.</p>' +
     '<div style="display:grid;gap:10px"><button id="gfxRetry" style="min-height:48px;border:0;border-radius:12px;background:#c6f432;color:#0b1426;font-weight:800;font-size:16px">Retry</button>' +
     '<button id="gfxLow" style="min-height:48px;border:1px solid #334;border-radius:12px;background:transparent;color:#eef3ff;font-size:15px">Retry with low graphics</button>' +
-    '<a href="https://www.lowveldpadel.co.za/" style="color:#c6f432;padding:10px">Back to Lowveld Padel</a></div>' +
+    (window.PADEL_PORTAL ? '' : '<a href="https://www.lowveldpadel.co.za/" style="color:#c6f432;padding:10px">Back to Lowveld Padel</a>') + '</div>' +
     '<p style="opacity:.5;font-size:12px;margin-top:14px">Your saved progress is safe on this device.</p></div>';
   document.body.appendChild(d);
   d.querySelector('#gfxRetry').onclick = () => location.reload();

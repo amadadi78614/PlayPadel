@@ -1879,5 +1879,5 @@ function autoQuality(dt) {
 }   // settle quality on the menu; a change mid-match rebuilds the shadows (about 1 s on a laptop)
 const weakGPU = (() => { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return /intel|hd graphics|uhd|mali|adreno|powervr|swiftshader/i.test(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch (x) { return false; } })();
 applyQuality(SHARP_MOBILE?'high':settings.quality === 'auto' ? (mobile || weakGPU ? 'medium' : 'high') : settings.quality);
-if(LITE.level===null)LITE.level=weakGPU?1:0;   // first visit on a weak laptop/phone chip: start one step lighter
+if(LITE.level===null)LITE.level=(weakGPU||window.PADEL_PORTAL)?1:0;   // portals: many cheap laptops/Chromebooks, start one step lighter   // first visit on a weak laptop/phone chip: start one step lighter
 applyLite();   // start where this device settled last time

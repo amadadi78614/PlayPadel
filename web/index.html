@@ -5500,7 +5500,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '9a1f1b3', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '077971b', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';
@@ -5719,7 +5719,7 @@ function netBroadcastChannel(code, onMsg) {
   return { kind: 'local', send: o => { try { ch.postMessage(o); } catch (e) {} }, close: () => { try { ch.close(); } catch (e) {} } };
 }
 function netSupabase(code, onMsg, onState) {          // Supabase Realtime (Phoenix protocol over a websocket), broadcast only
-  const topic = 'realtime:playpadel-' + (TEST_BUILD ? 'test-' : '') + code;   // test links use their own rooms: never mixed with live players let ws, ref = 0, hb = null, joined = false, closed = false, queue = [];
+  /* test links use their own rooms: never mixed with live players */ const topic = 'realtime:playpadel-' + (TEST_BUILD ? 'test-' : '') + code; let ws, ref = 0, hb = null, joined = false, closed = false, queue = [];
   const raw = o => { try { ws && ws.readyState === 1 && ws.send(JSON.stringify(o)); } catch (e) {} };
   const open = () => {
     ws = new WebSocket(SB_URL.replace(/^http/, 'ws') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(SB_KEY) + '&vsn=1.0.0');

@@ -23,7 +23,7 @@ function netBroadcastChannel(code, onMsg) {
   return { kind: 'local', send: o => { try { ch.postMessage(o); } catch (e) {} }, close: () => { try { ch.close(); } catch (e) {} } };
 }
 function netSupabase(code, onMsg, onState) {          // Supabase Realtime (Phoenix protocol over a websocket), broadcast only
-  const topic = 'realtime:playpadel-' + (TEST_BUILD ? 'test-' : '') + code;   // test links use their own rooms: never mixed with live players let ws, ref = 0, hb = null, joined = false, closed = false, queue = [];
+  /* test links use their own rooms: never mixed with live players */ const topic = 'realtime:playpadel-' + (TEST_BUILD ? 'test-' : '') + code; let ws, ref = 0, hb = null, joined = false, closed = false, queue = [];
   const raw = o => { try { ws && ws.readyState === 1 && ws.send(JSON.stringify(o)); } catch (e) {} };
   const open = () => {
     ws = new WebSocket(SB_URL.replace(/^http/, 'ws') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(SB_KEY) + '&vsn=1.0.0');

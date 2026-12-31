@@ -1903,7 +1903,7 @@ function rainSetup() {
   RAIN.splash.name = 'rain-splash'; RAIN.splash.frustumCulled = false; RAIN.sp = []; for (let i = 0; i < SN; i++) RAIN.sp.push({ x: 0, z: 0, t: rnd() * .35 });
   scene.add(RAIN.splash);
   court.material.color.setRGB(.6, .65, .78);                           // wet turf reads darker
-  turfSheen.material.roughness = .12; turfSheen.material.normalScale.set(.3, .3); turfSheen.visible = true;   // puddle shine
+  turfSheen.material.roughness = .5; turfSheen.material.normalScale.set(.8, .8); turfSheen.material.opacity = .45; turfSheen.material.transparent = true; turfSheen.visible = true;   // puddle shine
   hemi.intensity *= .72; sun.intensity *= .5;                          // overcast
   if (scene.fog && scene.fog.color) scene.fog.color.setRGB(.32, .35, .4);
   if (typeof drawBackdrop === 'function') drawBackdrop();

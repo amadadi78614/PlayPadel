@@ -5290,7 +5290,7 @@ function rainSetup() {
   RAIN.splash.name = 'rain-splash'; RAIN.splash.frustumCulled = false; RAIN.sp = []; for (let i = 0; i < SN; i++) RAIN.sp.push({ x: 0, z: 0, t: rnd() * .35 });
   scene.add(RAIN.splash);
   court.material.color.setRGB(.6, .65, .78);                           // wet turf reads darker
-  turfSheen.material.roughness = .12; turfSheen.material.normalScale.set(.3, .3); turfSheen.visible = true;   // puddle shine
+  turfSheen.material.roughness = .5; turfSheen.material.normalScale.set(.8, .8); turfSheen.material.opacity = .45; turfSheen.material.transparent = true; turfSheen.visible = true;   // puddle shine
   hemi.intensity *= .72; sun.intensity *= .5;                          // overcast
   if (scene.fog && scene.fog.color) scene.fog.color.setRGB(.32, .35, .4);
   if (typeof drawBackdrop === 'function') drawBackdrop();
@@ -5609,7 +5609,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '85653eb', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '7e015cd', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

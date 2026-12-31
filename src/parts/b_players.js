@@ -206,6 +206,10 @@ function animatePlayer(p, dt) {
 // Loaded in the background. The menu may preview classic figures, but matches wait for real rigs unless Classic is deliberately selected.
 const REAL = { ready: false, failed: false, chars: {}, clips: {}, tried: false };
 const REAL_BODIES = ['remy', 'josh', 'sophie'];
+// knit normal map for kits (owner 31 Dec): strength 0 on weaker devices (see richFx), so no shader change when it switches
+const knitNormal=canvasTex(128,128,(g,w,h)=>{const img=g.createImageData(w,h),d=img.data;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,a=Math.sin(x*1.6+(y%4<2?0:1.6)),b=Math.sin(y*1.2);d[i]=128+a*38|0;d[i+1]=128+b*30|0;d[i+2]=240;d[i+3]=255;}g.putImageData(img,0,0);});
+knitNormal.wrapS=knitNormal.wrapT=THREE.RepeatWrapping;knitNormal.repeat.set(6,6);
+function kitFabric(m){m.normalMap=knitNormal;m.normalScale=new THREE.Vector2(0,0);if(typeof RICH!=='undefined'&&RICH.on)m.normalScale.setScalar(.6);m.userData.kitFabric=true;return m;}
 const realFabric=canvasTex(256,256,(g,w,h)=>{
   g.fillStyle='#f4f6fa';g.fillRect(0,0,w,h);const rnd=mulberry32(0x4b4954);
   // Micro-knit mesh, not enlarged checkerboard cloth.
@@ -492,10 +496,10 @@ function makeRealPlayer(look, num, marker, slot, name) {
     if (o.isMesh) { o.castShadow = dynShadows() && !(typeof liteLevel === 'function' && liteLevel() >= 1); o.userData.caster = true; o.userData.castWas = dynShadows(); o.frustumCulled = false;
       if (REAL_SHIRT.test(o.name)) {
         const source=garments.get(o.name), custom=source?makeJerseyTexture(source,look,num,name):null;
-        o.material = addRim(new THREE.MeshStandardMaterial({color:custom?0xffffff:srgb(look.shirt),map:custom||realFabric,roughness:.78}));
+        o.material = addRim(kitFabric(new THREE.MeshStandardMaterial({color:custom?0xffffff:srgb(look.shirt),map:custom||realFabric,roughness:.78})));
       }
       // Proper match kit: team shorts and clean white court sneakers instead of the models' street clothes.
-      else if (/Pants|Bottoms/.test(o.name)) o.material = addRim(new THREE.MeshStandardMaterial({ color: srgb(look.shorts || '#1b2433'), map: realFabric, roughness: .82 }), .3);
+      else if (/Pants|Bottoms/.test(o.name)) o.material = addRim(kitFabric(new THREE.MeshStandardMaterial({ color: srgb(look.shorts || '#1b2433'), map: realFabric, roughness: .82 })), .3);
       else if (/Shoes|Sneakers/.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: srgb(0xf1f3f6), normalMap:o.material?.normalMap||null, roughness: .55 }); }
     if (o.name === 'kitCap') { const h = [...String(look.shirt) + (num || 0) + slot].reduce((a, ch) => a * 31 + ch.charCodeAt(0) | 0, 7);
       o.visible = look.cap !== undefined ? !!look.cap : (Math.abs(h) % 2 === 0);

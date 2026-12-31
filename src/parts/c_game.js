@@ -1822,7 +1822,40 @@ function applyLite(){ const L=liteLevel();
   renderer.shadowMap.needsUpdate=true;
   scene.traverse(o=>{ if(o.name==='arena-flood-glow')o.visible=L<2; if(o.name==='arena-seat-cushions'||o.name==='arena-seat-backs')o.visible=L<3; });
   const q=renderer.userData?.qualityPixelBudget; if(q)renderer.setPixelRatio(qualityRenderRatio(q));
+  richFx();
   try{localStorage.setItem('padel3d.lite',String(LITE.level));}catch(e){} }
+// ---- Rich graphics (owner 31 Dec, from the "name the technique" videos): only on strong devices — high quality and the
+// self-adjusting graphics at full level. Everything is set up once and switched by intensity/opacity/scale, so turning it
+// on or off never recompiles a shader mid-match.
+//  1. Turf sheen: a second court layer that adds only light — the low sun glints off the fibres (procedural normal map).
+//  2. Kit fabric: a fine knit normal map so shirts and shorts catch the light instead of looking printed flat.
+//  3. Bounced light: a soft court-coloured light from below fills the players' undersides, as the turf does in a real hall.
+//  4. Floodlight glow: bigger, brighter halos on the stadium lights.
+const RICH = { on: null };
+const fibreNormal = canvasTex(512, 512, (g, w, h) => {
+  const img = g.createImageData(w, h), d = img.data, rnd = mulberry32(0x46494252);
+  for (let i = 0; i < w * h; i++) { d[i * 4] = 128; d[i * 4 + 1] = 128; d[i * 4 + 2] = 255; d[i * 4 + 3] = 255; }
+  for (let k = 0; k < 26000; k++) {   // short tilted blades: each one bends the surface a little in its own direction
+    const x = rnd() * w | 0, y = rnd() * h | 0, len = 2 + rnd() * 4 | 0, nx = 128 + (rnd() - .5) * 150 | 0, ny = 128 + (rnd() - .5) * 150 | 0;
+    for (let j = 0; j < len; j++) { const yy = (y + j) % h, i = (yy * w + x) * 4; d[i] = nx; d[i + 1] = ny; d[i + 2] = 225; }
+  }
+  g.putImageData(img, 0, 0);
+});
+fibreNormal.wrapS = fibreNormal.wrapT = THREE.RepeatWrapping; fibreNormal.repeat.set(10, 20);
+const turfSheen = new THREE.Mesh(court.geometry, new THREE.MeshStandardMaterial({ color: 0x000000, roughness: .5, metalness: 0, normalMap: fibreNormal,
+  normalScale: new THREE.Vector2(.7, .7), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+turfSheen.name = 'turf-sheen'; turfSheen.rotation.x = -Math.PI / 2; turfSheen.position.y = .001; turfSheen.renderOrder = 1; turfSheen.visible = false; scene.add(turfSheen);
+const bounce = new THREE.DirectionalLight(0x3d7dff, 0); bounce.name = 'court-bounce'; bounce.position.set(0, -6, 2); scene.add(bounce); scene.add(bounce.target);
+function richFx() {
+  const on = qLevel === 'high' && !(liteLevel() >= 1);   // phones and weak laptop chips run Medium by default, so this is strong devices (or a player who picks High)
+  if (RICH.on === on) return; RICH.on = on;
+  turfSheen.visible = on; bounce.intensity = on ? .55 : 0;
+  scene.traverse(o => {
+    if (o.name === 'arena-flood-glow') { o.scale.setScalar(on ? 3.6 : 2.4); o.material.opacity = on ? 1 : .85; }
+    if (o.isMesh && o.material && o.material.userData && o.material.userData.kitFabric) o.material.normalScale.setScalar(on ? .6 : 0);
+  });
+}
+window.__rich = RICH;
 function liteTick(dt){
   if(settings.quality!=='auto'||document.hidden||S.paused||!inMatch()||!(dt>0)||dt>2){LITE.n=LITE.t=LITE.slow=0;return;}
   LITE.since+=dt;

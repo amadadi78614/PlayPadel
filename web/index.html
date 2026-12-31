@@ -2499,6 +2499,10 @@ function animatePlayer(p, dt) {
 // Loaded in the background. The menu may preview classic figures, but matches wait for real rigs unless Classic is deliberately selected.
 const REAL = { ready: false, failed: false, chars: {}, clips: {}, tried: false };
 const REAL_BODIES = ['remy', 'josh', 'sophie'];
+// knit normal map for kits (owner 31 Dec): strength 0 on weaker devices (see richFx), so no shader change when it switches
+const knitNormal=canvasTex(128,128,(g,w,h)=>{const img=g.createImageData(w,h),d=img.data;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,a=Math.sin(x*1.6+(y%4<2?0:1.6)),b=Math.sin(y*1.2);d[i]=128+a*38|0;d[i+1]=128+b*30|0;d[i+2]=240;d[i+3]=255;}g.putImageData(img,0,0);});
+knitNormal.wrapS=knitNormal.wrapT=THREE.RepeatWrapping;knitNormal.repeat.set(6,6);
+function kitFabric(m){m.normalMap=knitNormal;m.normalScale=new THREE.Vector2(0,0);if(typeof RICH!=='undefined'&&RICH.on)m.normalScale.setScalar(.6);m.userData.kitFabric=true;return m;}
 const realFabric=canvasTex(256,256,(g,w,h)=>{
   g.fillStyle='#f4f6fa';g.fillRect(0,0,w,h);const rnd=mulberry32(0x4b4954);
   // Micro-knit mesh, not enlarged checkerboard cloth.
@@ -2785,10 +2789,10 @@ function makeRealPlayer(look, num, marker, slot, name) {
     if (o.isMesh) { o.castShadow = dynShadows() && !(typeof liteLevel === 'function' && liteLevel() >= 1); o.userData.caster = true; o.userData.castWas = dynShadows(); o.frustumCulled = false;
       if (REAL_SHIRT.test(o.name)) {
         const source=garments.get(o.name), custom=source?makeJerseyTexture(source,look,num,name):null;
-        o.material = addRim(new THREE.MeshStandardMaterial({color:custom?0xffffff:srgb(look.shirt),map:custom||realFabric,roughness:.78}));
+        o.material = addRim(kitFabric(new THREE.MeshStandardMaterial({color:custom?0xffffff:srgb(look.shirt),map:custom||realFabric,roughness:.78})));
       }
       // Proper match kit: team shorts and clean white court sneakers instead of the models' street clothes.
-      else if (/Pants|Bottoms/.test(o.name)) o.material = addRim(new THREE.MeshStandardMaterial({ color: srgb(look.shorts || '#1b2433'), map: realFabric, roughness: .82 }), .3);
+      else if (/Pants|Bottoms/.test(o.name)) o.material = addRim(kitFabric(new THREE.MeshStandardMaterial({ color: srgb(look.shorts || '#1b2433'), map: realFabric, roughness: .82 })), .3);
       else if (/Shoes|Sneakers/.test(o.name)) o.material = new THREE.MeshStandardMaterial({ color: srgb(0xf1f3f6), normalMap:o.material?.normalMap||null, roughness: .55 }); }
     if (o.name === 'kitCap') { const h = [...String(look.shirt) + (num || 0) + slot].reduce((a, ch) => a * 31 + ch.charCodeAt(0) | 0, 7);
       o.visible = look.cap !== undefined ? !!look.cap : (Math.abs(h) % 2 === 0);
@@ -5202,7 +5206,40 @@ function applyLite(){ const L=liteLevel();
   renderer.shadowMap.needsUpdate=true;
   scene.traverse(o=>{ if(o.name==='arena-flood-glow')o.visible=L<2; if(o.name==='arena-seat-cushions'||o.name==='arena-seat-backs')o.visible=L<3; });
   const q=renderer.userData?.qualityPixelBudget; if(q)renderer.setPixelRatio(qualityRenderRatio(q));
+  richFx();
   try{localStorage.setItem('padel3d.lite',String(LITE.level));}catch(e){} }
+// ---- Rich graphics (owner 31 Dec, from the "name the technique" videos): only on strong devices — high quality and the
+// self-adjusting graphics at full level. Everything is set up once and switched by intensity/opacity/scale, so turning it
+// on or off never recompiles a shader mid-match.
+//  1. Turf sheen: a second court layer that adds only light — the low sun glints off the fibres (procedural normal map).
+//  2. Kit fabric: a fine knit normal map so shirts and shorts catch the light instead of looking printed flat.
+//  3. Bounced light: a soft court-coloured light from below fills the players' undersides, as the turf does in a real hall.
+//  4. Floodlight glow: bigger, brighter halos on the stadium lights.
+const RICH = { on: null };
+const fibreNormal = canvasTex(512, 512, (g, w, h) => {
+  const img = g.createImageData(w, h), d = img.data, rnd = mulberry32(0x46494252);
+  for (let i = 0; i < w * h; i++) { d[i * 4] = 128; d[i * 4 + 1] = 128; d[i * 4 + 2] = 255; d[i * 4 + 3] = 255; }
+  for (let k = 0; k < 26000; k++) {   // short tilted blades: each one bends the surface a little in its own direction
+    const x = rnd() * w | 0, y = rnd() * h | 0, len = 2 + rnd() * 4 | 0, nx = 128 + (rnd() - .5) * 150 | 0, ny = 128 + (rnd() - .5) * 150 | 0;
+    for (let j = 0; j < len; j++) { const yy = (y + j) % h, i = (yy * w + x) * 4; d[i] = nx; d[i + 1] = ny; d[i + 2] = 225; }
+  }
+  g.putImageData(img, 0, 0);
+});
+fibreNormal.wrapS = fibreNormal.wrapT = THREE.RepeatWrapping; fibreNormal.repeat.set(10, 20);
+const turfSheen = new THREE.Mesh(court.geometry, new THREE.MeshStandardMaterial({ color: 0x000000, roughness: .5, metalness: 0, normalMap: fibreNormal,
+  normalScale: new THREE.Vector2(.7, .7), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+turfSheen.name = 'turf-sheen'; turfSheen.rotation.x = -Math.PI / 2; turfSheen.position.y = .001; turfSheen.renderOrder = 1; turfSheen.visible = false; scene.add(turfSheen);
+const bounce = new THREE.DirectionalLight(0x3d7dff, 0); bounce.name = 'court-bounce'; bounce.position.set(0, -6, 2); scene.add(bounce); scene.add(bounce.target);
+function richFx() {
+  const on = qLevel === 'high' && !(liteLevel() >= 1);   // phones and weak laptop chips run Medium by default, so this is strong devices (or a player who picks High)
+  if (RICH.on === on) return; RICH.on = on;
+  turfSheen.visible = on; bounce.intensity = on ? .55 : 0;
+  scene.traverse(o => {
+    if (o.name === 'arena-flood-glow') { o.scale.setScalar(on ? 3.6 : 2.4); o.material.opacity = on ? 1 : .85; }
+    if (o.isMesh && o.material && o.material.userData && o.material.userData.kitFabric) o.material.normalScale.setScalar(on ? .6 : 0);
+  });
+}
+window.__rich = RICH;
 function liteTick(dt){
   if(settings.quality!=='auto'||document.hidden||S.paused||!inMatch()||!(dt>0)||dt>2){LITE.n=LITE.t=LITE.slow=0;return;}
   LITE.since+=dt;
@@ -5502,7 +5539,7 @@ function showLeaders() { pushLeaderboard(); renderLeaders(); showScreen('leaders
 
 
 // ------------------------------------------------------------------ online (website + Android app): world leaderboard + feedback via Supabase
-const BUILD = '8e040cd', APP_VERSION = '0.9-beta+' + BUILD;
+const BUILD = '0543f70', APP_VERSION = '0.9-beta+' + BUILD;
 const SB_URL = 'https://xkxmnljalxqjovokfmub.supabase.co', SB_KEY = 'sb_publishable_U6nbcH9-z7u_mth63-isbw_QwuVIWyr';   // Lowveld Padel project (game_* tables)
 const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');    // inside Claude the page uses Claude's own storage instead
 const PLATFORM = (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || 'web';

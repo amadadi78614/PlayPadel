@@ -1621,6 +1621,11 @@ function drawBackdrop() { const im = BACKDROP.img; if (!im) return;
   g.fillStyle = sky; g.fillRect(0, 0, w, h); const low = g.createLinearGradient(0, top + ih * .85, 0, h); low.addColorStop(0, '#1d1c10'); low.addColorStop(1, '#07090b'); g.fillStyle = low; g.fillRect(0, top + ih * .85, w, h);
   for (let k = -3; k <= 3; k++) { const x = x0 + k * iw; if (x > w || x + iw < 0) continue;
     g.save(); if (k % 2) { g.translate(x + iw, top); g.scale(-1, 1); g.drawImage(im, 0, 0, iw, ih); } else g.drawImage(im, x, top, iw, ih); g.restore(); }
+  if (WEATHER.rain) { g.globalCompositeOperation = 'saturation'; g.fillStyle = 'rgba(128,128,128,.85)'; g.fillRect(0, 0, w, h);   // storm: grey it out
+    g.globalCompositeOperation = 'multiply'; const st = g.createLinearGradient(0, 0, 0, h); st.addColorStop(0, '#3a4350'); st.addColorStop(.6, '#6b7480'); st.addColorStop(1, '#4a525c');
+    g.fillStyle = st; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over';
+    g.strokeStyle = 'rgba(200,215,235,.18)'; g.lineWidth = Math.max(1, w / 900); const r = mulberry32(7); g.beginPath();   // far rain curtain
+    for (let i = 0; i < 260; i++) { const x = r() * w, y = r() * h, L = h * (.04 + r() * .05); g.moveTo(x, y); g.lineTo(x - L * .12, y + L); } g.stroke(); }
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
   if (BACKDROP.tex) BACKDROP.tex.dispose(); BACKDROP.tex = t; scene.background = t; }
 let backdropTimer = 0;
@@ -1887,21 +1892,31 @@ function rainSlip(p, dt) {
 const RAIN = { mesh: null, n: 0, t: 0, src: null };
 function rainSetup() {
   if (!WEATHER.rain || RAIN.mesh) return;
-  const n = (mobile || weakGPU) ? 700 : 1600, pos = new Float32Array(n * 6), rnd = mulberry32(0x5241494e);
-  for (let i = 0; i < n; i++) { const x = (rnd() - .5) * 26, z = (rnd() - .5) * 40, y = rnd() * 14; pos.set([x, y, z, x + .05, y + .55, z], i * 6); }
+  const n = (mobile || weakGPU) ? 1100 : 2400, pos = new Float32Array(n * 6), rnd = mulberry32(0x5241494e);
+  for (let i = 0; i < n; i++) { const x = (rnd() - .5) * 22, z = (rnd() - .5) * 34, y = rnd() * 12; pos.set([x, y, z, x + .06, y + .8, z], i * 6); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  RAIN.mesh = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xbcd4ff, transparent: true, opacity: .38, depthWrite: false, fog: false }));
+  RAIN.mesh = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xe2ecff, transparent: true, opacity: .55, depthWrite: false, fog: false }));
   RAIN.mesh.name = 'rain'; RAIN.mesh.frustumCulled = false; RAIN.n = n; scene.add(RAIN.mesh);
-  court.material.color.setRGB(.72, .76, .86);                          // wet turf reads darker
-  turfSheen.material.roughness = .2; turfSheen.material.normalScale.set(.35, .35); turfSheen.visible = true;   // puddle shine
-  hemi.intensity *= .78; sun.intensity *= .62;                         // overcast
-  if (scene.fog && scene.fog.color) scene.fog.color.multiplyScalar(.8);
+  // splash rings on the court: one instanced ring mesh, each ring grows and fades over .35 s
+  const SN = (mobile || weakGPU) ? 60 : 140, ringG = new THREE.RingGeometry(.03, .06, 12); ringG.rotateX(-Math.PI / 2);
+  RAIN.splash = new THREE.InstancedMesh(ringG, new THREE.MeshBasicMaterial({ color: 0xdfe9ff, transparent: true, opacity: .5, depthWrite: false }), SN);
+  RAIN.splash.name = 'rain-splash'; RAIN.splash.frustumCulled = false; RAIN.sp = []; for (let i = 0; i < SN; i++) RAIN.sp.push({ x: 0, z: 0, t: rnd() * .35 });
+  scene.add(RAIN.splash);
+  court.material.color.setRGB(.6, .65, .78);                           // wet turf reads darker
+  turfSheen.material.roughness = .12; turfSheen.material.normalScale.set(.3, .3); turfSheen.visible = true;   // puddle shine
+  hemi.intensity *= .72; sun.intensity *= .5;                          // overcast
+  if (scene.fog && scene.fog.color) scene.fog.color.setRGB(.32, .35, .4);
+  if (typeof drawBackdrop === 'function') drawBackdrop();
 }
 setTimeout(rainSetup, 0);   // after the rest of the game has loaded (weakGPU is defined further down)
 function rainTick(dt) {
   if (!RAIN.mesh) return; const a = RAIN.mesh.geometry.attributes.position, p = a.array, fall = 13 * dt;
   for (let i = 0; i < RAIN.n; i++) { const o = i * 6; p[o + 1] -= fall; p[o + 4] -= fall; if (p[o + 1] < 0) { p[o + 1] += 14; p[o + 4] += 14; } }
   a.needsUpdate = true;
+  if (RAIN.splash) { const m = RAIN.m || (RAIN.m = new THREE.Matrix4()); for (let i = 0; i < RAIN.sp.length; i++) { const q = RAIN.sp[i]; q.t += dt;
+      if (q.t > .35) { q.t = 0; q.x = (Math.random() - .5) * COURT_X * 2; q.z = (Math.random() - .5) * COURT_Z * 2; }
+      const k = 1 + q.t * 9, f = q.t < .35 ? 1 - q.t / .35 : 0; m.makeScale(k * f + .001, 1, k * f + .001); m.setPosition(q.x, .012, q.z); RAIN.splash.setMatrixAt(i, m); }
+    RAIN.splash.instanceMatrix.needsUpdate = true; RAIN.splash.visible = !(liteLevel() >= 2); }
   RAIN.mesh.visible = !(liteLevel() >= 3) || !inMatch() ? true : (RAIN.t = (RAIN.t + 1) % 2) === 0;   // lightest level: draw every other frame
   if (settings.sound && inMatch() && !RAIN.src) { const ctx = audio(); if (ctx && ctx.state === 'running') { try {
     const n = nz(ctx, 3); n.loop = true; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1400; const gn = ctx.createGain(); gn.gain.value = .05;

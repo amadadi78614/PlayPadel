@@ -68,6 +68,7 @@ function stepBall(b, dt, evs) {
       else if (b.spin === 'vibora') { e = .58; h = .84; b.vx += Math.sign(b.vx || 1) * 2.4; }   // sidespin kicks it towards the side glass
       else if (b.spin === 'chiq') { e = .55; h = .75; }
       b.spinUsed = true; }
+    if (WEATHER.rain) { e *= .8; h = Math.min(.97, h * 1.12); }   // wet turf: the ball skids through low and quick
     b.vy = imp * e; b.vx *= h; b.vz *= h; if (b.vy < .35) b.vy = 0; evs && evs.push({ t: 'floor', imp }); } }
   if (!b.out) {
     // Sweep the side-plane crossing, including an outside return.
@@ -373,6 +374,7 @@ const offFloor = () => {
 };
 function canHit(who) {
   const p = players[who]; if (!legal(p.team)) return false;
+  if (p.slip > .3) return false;   // mid-slip (rain): feet gone, no swing
   if (isServeReturn() && who !== receiverName()) return false;
   return offFloor();
 }
@@ -1345,7 +1347,7 @@ function computeHumanContact() {
   hc.ttc = bt; hc.dist = bd; hc.x = bx; hc.z = bz; hc.y = by; hc.type = btype; hc.dyaw = bdy;
   const T = strokeTarget(P, bx, by, bz); hc.tx = T[0]; hc.tz = T[1];                // where to stand for a clean contact (used by the assist)
 }
-const MOVE_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'], WASD = ['a', 'd', 'w', 's'], TIMERS = ['split', 'lunge', 'celebrate', 'react', 'flinch'];
+const MOVE_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'], WASD = ['a', 'd', 'w', 's'], TIMERS = ['split', 'lunge', 'celebrate', 'react', 'flinch', 'slip', 'slipCD'];
 function anyKey(list) { for (let i = 0; i < list.length; i++) if (input.keys.has(list[i])) return true; return false; }
 // Each team has its own opening to either side of the net. A finite wall
 // band prevents players passing through solid glass or mesh.
@@ -1401,6 +1403,7 @@ function movePlayers(dt) {
       if (d > .05) { p.vx += (dx / d * Math.min(sp, d * 5) - p.vx) * a; p.vz += (dz / d * Math.min(sp, d * 5) - p.vz) * a; } else { p.vx *= 1 - a; p.vz *= 1 - a; }
     } else { p.vx *= .8; p.vz *= .8; }
     if (p.human && S.phase === 'rally') lastStep(p, speed, dt);
+    rainSlip(p, dt);
     const wasServeReady=p.human&&S.server==='Player'&&S.phase==='serveWait'&&servePositionReady(p);
     const ox = p.x, oz = p.z, wx = ox + p.vx * dt, wz = oz + p.vz * dt;   // where the velocity would take him this step
     if (OUTSIDE_PLAY && S.mode!=='drill') moveThroughGate(p,p.x+p.vx*dt,p.z+p.vz*dt);
@@ -1631,7 +1634,7 @@ const STEP = 1 / 120;
 function frame(now) {
   requestAnimationFrame(frame);
   const rawDt = (now - last) / 1000, dt = Math.min(MAX_CATCHUP, rawDt); last = now;
-  sampleRenderTiming(rawDt); liteTick(rawDt);
+  sampleRenderTiming(rawDt); liteTick(rawDt); rainTick(rawDt);
   if (PROF) { const t0 = performance.now(), pr0 = renderer.info.programs ? renderer.info.programs.length : 0; stepFrame(dt); const t1 = performance.now(); draw(dt); const t2 = performance.now(); renderer.render(scene, camera); const t3 = performance.now(); drawPreview(dt);
     const gap = now - PROF.prev; PROF.prev = now; const pr1 = renderer.info.programs ? renderer.info.programs.length : 0, i = PROF.n++ % PROF.N, vis = document.visibilityState === 'visible';
     PROF.gap[i] = gap; PROF.sim[i] = t1 - t0; PROF.anim[i] = t2 - t1; PROF.sub[i] = t3 - t2; PROF.vis[i] = vis ? 1 : 0; PROF.play[i] = inMatch() ? 1 : 0;
@@ -1769,6 +1772,7 @@ function draw(dt) {
     else if (p.dance && S.phase !== 'between') p.dance = null;
     else if (p.dance) p.danceT = Math.max(p.danceT || 0, p.dance === 'spin' ? .8 : 0);   // walking: pause the dance, never restart a spin mid-walk
     if (p.flinch > 0) g.rotation.x = -.32 * Math.min(1, p.flinch / .35);   // body shot: rocks back
+    if (p.slip > 0) { const k = Math.min(1, p.slip / .3); g.rotation.z = (p.slipSide || 1) * .5 * k; g.rotation.x = -.18 * k; g.position.y = -.12 * k; }   // rain: feet go, body tips
     if (!inMatch()) { p.vx = p.vz = 0; }
     animatePlayer(p, dt);
   }
@@ -1849,13 +1853,61 @@ const bounce = new THREE.DirectionalLight(0x3d7dff, 0); bounce.name = 'court-bou
 function richFx() {
   const on = qLevel === 'high' && !(liteLevel() >= 1);   // phones and weak laptop chips run Medium by default, so this is strong devices (or a player who picks High)
   if (RICH.on === on) return; RICH.on = on;
-  turfSheen.visible = on; bounce.intensity = on ? .55 : 0;
+  turfSheen.visible = on || (WEATHER.rain && !(liteLevel() >= 2)); bounce.intensity = on ? .55 : 0;
   scene.traverse(o => {
     if (o.name === 'arena-flood-glow') { o.scale.setScalar(on ? 3.6 : 2.4); o.material.opacity = on ? 1 : .85; }
     if (o.isMesh && o.material && o.material.userData && o.material.userData.kitFabric) o.material.normalScale.setScalar(on ? .6 : 0);
   });
 }
 window.__rich = RICH;
+// ---- Rain (owner 31 Dec). Players who cut hard at speed on the wet turf can slip: they slide on in the old direction for
+// about half a second and can't swing; near the side or back glass they slide into it (thud, crowd "ooh"). Same rule for
+// everyone, the computer players too. The ball skids low off the wet turf (stepBall). Visuals: falling rain, a darker,
+// shinier court, a duller sky and the sound of rain.
+function rainSlip(p, dt) {
+  if (!WEATHER.rain || S.phase !== 'rally' || !(dt > 0)) { p.pvx = p.vx; p.pvz = p.vz; return; }
+  if (p.slip > 0) { const f = p.slip / .7; p.vx = p.slipVx * f; p.vz = p.slipVz * f;
+    if (!p.slipBang && (Math.abs(p.x) > COURT_X - .55 || Math.abs(p.z) > COURT_Z - .55)) { p.slipBang = true; sfx('glass', .9); sfx('groan', .7);
+      try { const side = Math.abs(p.x) > COURT_X - .55; glassFlash(side ? Math.sign(p.x) * COURT_X : p.x, 1.1, side ? p.z : Math.sign(p.z) * COURT_Z, side, 1); } catch (e) {}
+      call(p.human ? 'Slipped into the glass!' : (p.name || 'They') + ' slipped into the glass!', '', 1.4); }
+    return; }
+  // Compare the run direction with where he was heading about a quarter of a second ago (smoothed), so a sharp cut
+  // registers even though the velocity itself turns over several frames.
+  const k = Math.min(1, dt * 4); p.svx = (p.svx ?? p.vx) + (p.vx - (p.svx ?? p.vx)) * k; p.svz = (p.svz ?? p.vz) + (p.vz - (p.svz ?? p.vz)) * k;
+  const sp0 = Math.hypot(p.svx, p.svz), sp1 = Math.hypot(p.vx, p.vz);
+  if (sp0 > 3.2 && sp1 > 2 && !(p.slipCD > 0)) {
+    const cos = (p.svx * p.vx + p.svz * p.vz) / (sp0 * sp1);
+    if (cos < .2 && Math.random() < dt * (p.human ? 2.2 : 1.8)) {   // about 1 in 3 hard cuts on wet turf ends in a slip
+      p.slip = .7; p.slipCD = 3; p.slipBang = false; p.slipVx = p.svx * .9; p.slipVz = p.svz * .9;
+      p.slipSide = Math.sign(p.slipVx * (p.team === 'P' ? 1 : -1)) || 1; p.vx = p.slipVx; p.vz = p.slipVz; sfx('squeak', 1);
+      if (p.human) call('Slip!', '', .9);
+      S.stats && (S.stats.slips = (S.stats.slips || 0) + 1); } }
+  p.pvx = p.vx; p.pvz = p.vz;
+}
+const RAIN = { mesh: null, n: 0, t: 0, src: null };
+function rainSetup() {
+  if (!WEATHER.rain || RAIN.mesh) return;
+  const n = (mobile || weakGPU) ? 700 : 1600, pos = new Float32Array(n * 6), rnd = mulberry32(0x5241494e);
+  for (let i = 0; i < n; i++) { const x = (rnd() - .5) * 26, z = (rnd() - .5) * 40, y = rnd() * 14; pos.set([x, y, z, x + .05, y + .55, z], i * 6); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  RAIN.mesh = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xbcd4ff, transparent: true, opacity: .38, depthWrite: false, fog: false }));
+  RAIN.mesh.name = 'rain'; RAIN.mesh.frustumCulled = false; RAIN.n = n; scene.add(RAIN.mesh);
+  court.material.color.setRGB(.72, .76, .86);                          // wet turf reads darker
+  turfSheen.material.roughness = .2; turfSheen.material.normalScale.set(.35, .35); turfSheen.visible = true;   // puddle shine
+  hemi.intensity *= .78; sun.intensity *= .62;                         // overcast
+  if (scene.fog && scene.fog.color) scene.fog.color.multiplyScalar(.8);
+}
+setTimeout(rainSetup, 0);   // after the rest of the game has loaded (weakGPU is defined further down)
+function rainTick(dt) {
+  if (!RAIN.mesh) return; const a = RAIN.mesh.geometry.attributes.position, p = a.array, fall = 13 * dt;
+  for (let i = 0; i < RAIN.n; i++) { const o = i * 6; p[o + 1] -= fall; p[o + 4] -= fall; if (p[o + 1] < 0) { p[o + 1] += 14; p[o + 4] += 14; } }
+  a.needsUpdate = true;
+  RAIN.mesh.visible = !(liteLevel() >= 3) || !inMatch() ? true : (RAIN.t = (RAIN.t + 1) % 2) === 0;   // lightest level: draw every other frame
+  if (settings.sound && inMatch() && !RAIN.src) { const ctx = audio(); if (ctx && ctx.state === 'running') { try {
+    const n = nz(ctx, 3); n.loop = true; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1400; const gn = ctx.createGain(); gn.gain.value = .05;
+    n.connect(f); f.connect(gn); gn.connect(out(ctx)); n.start(); RAIN.src = { n, gn }; } catch (e) {} } }
+  if (RAIN.src && (!settings.sound || !inMatch())) { try { RAIN.src.n.stop(); } catch (e) {} RAIN.src = null; }
+}
 function liteTick(dt){
   if(settings.quality!=='auto'||document.hidden||S.paused||!inMatch()||!(dt>0)||dt>2){LITE.n=LITE.t=LITE.slow=0;return;}
   LITE.since+=dt;

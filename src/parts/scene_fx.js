@@ -228,7 +228,10 @@ const BLIMP = (() => {
   return { g, dir: 1, wait: 6, x: -70 };
 })();
 function blimpTick(dt) {
-  const B = BLIMP; if (!B) return; const t = performance.now() / 1000;
+  const B = BLIMP; if (!B) return;
+  if (B.g.parent) B.g.parent.remove(B.g); B.g.visible = false; return;   // owner 31 Dec: blimp removed (looked cheap, flew through the crowd)
+  // eslint-disable-next-line no-unreachable
+  const t = performance.now() / 1000;
   if (B.wait > 0) { B.wait -= dt; B.g.visible = false; return; }
   B.g.visible = true; B.x += B.dir * 2.4 * dt;
   B.g.position.set(B.x, 6.1 + Math.sin(t * .35) * .2, -13.4); B.g.rotation.set(Math.sin(t * .5) * .03, B.dir > 0 ? 0 : Math.PI, Math.sin(t * .27) * .02);

@@ -204,6 +204,7 @@ const ES = {
 };
 // Phrases built from parts
 const ES_PAT = [
+  [/^(.+) slipped!$/, (m, x) => '¡' + x + ' resbaló!'],
   [/^(.+) slipped into the glass!$/, (m, x) => '¡' + x + ' resbaló contra el cristal!'],
   [/^(.+) receives$/, (m, x) => 'Resta ' + x],
   [/^Tip: (.+)$/, (m, x) => 'Consejo: ' + tr(x)], [/^Ready for (.+)\?$/, (m, x) => '¿Listo para ' + tr(x) + '?'], [/^Try (Beginner|Intermediate|Professional|World Class)$/, (m, x) => 'Prueba ' + tr(x)],

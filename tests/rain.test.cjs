@@ -4,8 +4,8 @@ const html=read('web/index.html');let slips=0,matches=0,pts=0;
 for(let s=1;s<=4;s++){const c=load(html,[390,844],true,'?weather=rain');const P=c.__padel,S=P.S;assert.equal(c.WEATHER?c.WEATHER.rain:true,true);
  P.settings.controls='stick';c.Math.random=(()=>{let r=s*48271;return()=>(r=r*16807%2147483647)/2147483647})();
  P.playNowAt('intermediate');P.setAuto(true);const h=makeHuman(s*7+3);
- for(let f=0;f<60*60*20&&!S.settled;f++){h(P);P.stepFrame(1/60);}
- matches+=S.settled?1:0;slips+=(S.stats&&S.stats.slips)||0;pts+=S.gP+S.gC;}
+ for(let f=0;f<60*60*45&&!S.settled;f++){h(P);P.stepFrame(1/60);}
+ matches+=S.settled?1:0;if(!S.settled)console.log("unfinished",s,S.phase,S.gP,S.gC,S.pP,S.pC);slips+=(S.stats&&S.stats.slips)||0;pts+=S.gP+S.gC;}
 console.log(JSON.stringify({matches,slips,games:pts}));
-assert.equal(matches,4,'all rain matches finish');assert.ok(slips>0,'someone slips');
+assert.equal(matches,4,'all rain matches finish');assert.ok(slips>=8,'someone slips');
 console.log('PASS rain');

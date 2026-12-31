@@ -323,7 +323,7 @@ function rules(evs) {
   if (S.mode === 'drill') return drillRules(evs.some(e=>e.t==='sideExit')?evs.map(e=>e.t==='sideExit'?{t:'out'}:e):evs);
   const r = S.rally;
   for (const e of evs) {
-    if (e.t === 'floor') sfx('bounce', clamp(e.imp / 8, .2, 1));
+    if (e.t === 'floor') { sfx('bounce', clamp(e.imp / 8, .2, 1)); if (WEATHER.rain) rainSplash(ball.x, ball.z, .35 + clamp(e.imp / 10, 0, .5)); }
     if (e.t === 'wall') { sfx(e.kind, .8); if (sideOf(ball.z) === 'P') buzz(12); }
     if (!r.active) continue;
     const side = sideOf(ball.z);
@@ -1392,14 +1392,14 @@ function movePlayers(dt) {
       const kz = (ar && k2.has('arrowdown') || k2.has('s') ? 1 : 0) - (ar && k2.has('arrowup') || k2.has('w') ? 1 : 0);
       let ax = kx + input.mx, az = kz + input.mz; const m = Math.hypot(ax, az); if (m > 1) { ax /= m; az /= m; }
       if (az * (p.team === 'P' ? 1 : -1) > 0) az *= p.human ? HUMAN_BACKPEDAL : BACKPEDAL;   // running backwards is slower than running forwards
-      const ovx = p.vx, ovz = p.vz, a = Math.min(1, dt * ((ax || az) ? 60 : 70)); /* your player answers the stick within about two frames (was 28/34: about 0.1 s to reach speed) */ p.vx += (ax * speed - p.vx) * a; p.vz += (az * speed - p.vz) * a;
+      const ovx = p.vx, ovz = p.vz, a = Math.min(1, dt * ((ax || az) ? 60 : 70) * (WEATHER.rain && S.phase === 'rally' ? .28 : 1));   /* rain: less grip, he drifts on turns and stops */ /* your player answers the stick within about two frames (was 28/34: about 0.1 s to reach speed) */ p.vx += (ax * speed - p.vx) * a; p.vz += (az * speed - p.vz) * a;
       if (settings.assist === '1' && S.hc && S.hc.ttc < .55 && legal('P') && !(isServeReturn() && receiverName() !== 'Player') && !(S.hc.type === 'over' && (S.hc.z - p.z) * (p.team === 'P' ? 1 : -1) > .3)) { const dx = S.hc.tx - p.x, dz = S.hc.tz - p.z, d = Math.hypot(dx, dz);   // step to where the racket meets the ball
         if (d > .12 && d < .9 && (ax || az)) { const pull = Math.min(speed * .35, (d - .12) / Math.max(.2, S.hc.ttc)); p.vx += (dx / d * pull - p.vx) * .1; p.vz += (dz / d * pull - p.vz) * .1; } }   // a small nudge while you are already running at it, never a lunge
       if (Math.hypot(ovx - p.vx, ovz - p.vz) > 6 && (p.squeak = (p.squeak || 0) - 1) < 0) { sfx('squeak', .8); p.squeak = 25; }
     } else if (p.target) {
       const route=OUTSIDE_PLAY && S.mode!=='drill' ? gateWaypoint(p,p.target[0],p.target[1]):p.target;
       const dx = route[0] - p.x, dz = route[1] - p.z, d = Math.hypot(dx, dz), back = dz * (p.team === 'P' ? 1 : -1) > 0 ? (d > RETREAT_RUN ? RETREAT_SPEED : BACKPEDAL) + (1 - (d > RETREAT_RUN ? RETREAT_SPEED : BACKPEDAL)) * Math.abs(dx) / Math.max(d, 1e-3) : 1,   /* a long way back: turn and run (render turns him, see turnFx), short adjustments: backpedal */ sp = S.phase === 'rally' ? speed * back : WALK_BETWEEN;   /* between points: walk at a natural pace, facing where you go (see facing), never a fast backwards scuttle */
-      const a = Math.min(1, dt * (p.human ? 20 : 11));                     // accelerate and brake instead of snapping
+      const a = Math.min(1, dt * (p.human ? 20 : 11) * (WEATHER.rain && S.phase === 'rally' ? .45 : 1));                     // accelerate and brake instead of snapping
       if (d > .05) { p.vx += (dx / d * Math.min(sp, d * 5) - p.vx) * a; p.vz += (dz / d * Math.min(sp, d * 5) - p.vz) * a; } else { p.vx *= 1 - a; p.vz *= 1 - a; }
     } else { p.vx *= .8; p.vz *= .8; }
     if (p.human && S.phase === 'rally') lastStep(p, speed, dt);
@@ -1777,7 +1777,7 @@ function draw(dt) {
     else if (p.dance && S.phase !== 'between') p.dance = null;
     else if (p.dance) p.danceT = Math.max(p.danceT || 0, p.dance === 'spin' ? .8 : 0);   // walking: pause the dance, never restart a spin mid-walk
     if (p.flinch > 0) g.rotation.x = -.32 * Math.min(1, p.flinch / .35);   // body shot: rocks back
-    if (p.slip > 0) { const k = Math.min(1, p.slip / .3); g.rotation.z = (p.slipSide || 1) * .5 * k; g.rotation.x = -.18 * k; g.position.y = -.12 * k; }   // rain: feet go, body tips
+    if (p.slip > 0) { const k = Math.min(1, p.slip / .35); g.rotation.z = (p.slipSide || 1) * .95 * k; g.rotation.x = -.25 * k; g.position.y = -.38 * k; }   // rain: feet go, body tips
     if (!inMatch()) { p.vx = p.vz = 0; }
     animatePlayer(p, dt);
   }
@@ -1871,7 +1871,7 @@ window.__rich = RICH;
 // shinier court, a duller sky and the sound of rain.
 function rainSlip(p, dt) {
   if (!WEATHER.rain || S.phase !== 'rally' || !(dt > 0)) { p.pvx = p.vx; p.pvz = p.vz; return; }
-  if (p.slip > 0) { const f = p.slip / .7; p.vx = p.slipVx * f; p.vz = p.slipVz * f;
+  if (p.slip > 0) { const f = p.slip / .9; p.vx = p.slipVx * f; p.vz = p.slipVz * f;
     if (!p.slipBang && (Math.abs(p.x) > COURT_X - .55 || Math.abs(p.z) > COURT_Z - .55)) { p.slipBang = true; sfx('glass', .9); sfx('groan', .7);
       try { const side = Math.abs(p.x) > COURT_X - .55; glassFlash(side ? Math.sign(p.x) * COURT_X : p.x, 1.1, side ? p.z : Math.sign(p.z) * COURT_Z, side, 1); } catch (e) {}
       call(p.human ? 'Slipped into the glass!' : (p.name || 'They') + ' slipped into the glass!', '', 1.4); }
@@ -1880,44 +1880,79 @@ function rainSlip(p, dt) {
   // registers even though the velocity itself turns over several frames.
   const k = Math.min(1, dt * 4); p.svx = (p.svx ?? p.vx) + (p.vx - (p.svx ?? p.vx)) * k; p.svz = (p.svz ?? p.vz) + (p.vz - (p.svz ?? p.vz)) * k;
   const sp0 = Math.hypot(p.svx, p.svz), sp1 = Math.hypot(p.vx, p.vz);
-  if (sp0 > 3.2 && sp1 > 2 && !(p.slipCD > 0)) {
-    const cos = (p.svx * p.vx + p.svz * p.vz) / (sp0 * sp1);
-    if (cos < .2 && Math.random() < dt * (p.human ? 2.2 : 1.8)) {   // about 1 in 3 hard cuts on wet turf ends in a slip
-      p.slip = .7; p.slipCD = 3; p.slipBang = false; p.slipVx = p.svx * .9; p.slipVz = p.svz * .9;
-      p.slipSide = Math.sign(p.slipVx * (p.team === 'P' ? 1 : -1)) || 1; p.vx = p.slipVx; p.vz = p.slipVz; sfx('squeak', 1);
-      if (p.human) call('Slip!', '', .9);
+  if (sp0 > 2.6 && !(p.slipCD > 0)) {
+    const cos = sp1 > .4 ? (p.svx * p.vx + p.svz * p.vz) / (sp0 * sp1) : -1;   // a hard stop counts as a full cut
+    if (cos < .45 && Math.random() < dt * (p.human ? 5 : 4)) {   // most hard cuts or stops at speed on wet turf end in a slip
+      p.slip = .9; p.slipCD = 2.5; p.slipBang = false; p.slipVx = p.svx; p.slipVz = p.svz;
+      p.slipSide = Math.sign(p.slipVx * (p.team === 'P' ? 1 : -1)) || (Math.random() < .5 ? -1 : 1); p.vx = p.slipVx; p.vz = p.slipVz; sfx('squeak', 1);
+      rainSplash(p.x, p.z, 1.1); rainSplash(p.x + p.svx * .1, p.z + p.svz * .1, .8);   // water sprays up
+      call(p.human ? 'Slip!' : (p.name || 'They') + ' slipped!', '', .9);
       S.stats && (S.stats.slips = (S.stats.slips || 0) + 1); } }
   p.pvx = p.vx; p.pvz = p.vz;
 }
-const RAIN = { mesh: null, n: 0, t: 0, src: null };
+const RAIN = { mesh: null, n: 0, t: 0, src: null, u: { uTime: { value: 0 } } };
+// Rain is drawn on the GPU: one mesh of soft, slanted streaks that face the camera, and one mesh of splashes (a ring
+// plus a little crown of droplets) that pop up all over the court. The shaders move them, so the CPU does nothing per frame.
 function rainSetup() {
   if (!WEATHER.rain || RAIN.mesh) return;
-  const n = (mobile || weakGPU) ? 1100 : 2400, pos = new Float32Array(n * 6), rnd = mulberry32(0x5241494e);
-  for (let i = 0; i < n; i++) { const x = (rnd() - .5) * 22, z = (rnd() - .5) * 34, y = rnd() * 12; pos.set([x, y, z, x + .06, y + .8, z], i * 6); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  RAIN.mesh = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xe2ecff, transparent: true, opacity: .55, depthWrite: false, fog: false }));
-  RAIN.mesh.name = 'rain'; RAIN.mesh.frustumCulled = false; RAIN.n = n; scene.add(RAIN.mesh);
-  // splash rings on the court: one instanced ring mesh, each ring grows and fades over .35 s
-  const SN = (mobile || weakGPU) ? 60 : 140, ringG = new THREE.RingGeometry(.03, .06, 12); ringG.rotateX(-Math.PI / 2);
-  RAIN.splash = new THREE.InstancedMesh(ringG, new THREE.MeshBasicMaterial({ color: 0xdfe9ff, transparent: true, opacity: .5, depthWrite: false }), SN);
-  RAIN.splash.name = 'rain-splash'; RAIN.splash.frustumCulled = false; RAIN.sp = []; for (let i = 0; i < SN; i++) RAIN.sp.push({ x: 0, z: 0, t: rnd() * .35 });
-  scene.add(RAIN.splash);
-  court.material.color.setRGB(.6, .65, .78);                           // wet turf reads darker
-  turfSheen.material.roughness = .5; turfSheen.material.normalScale.set(.8, .8); turfSheen.material.opacity = .45; turfSheen.material.transparent = true; turfSheen.visible = true;   // puddle shine
-  hemi.intensity *= .72; sun.intensity *= .5;                          // overcast
+  const lite = mobile || weakGPU, n = lite ? 1400 : 3000, rnd = mulberry32(0x5241494e);
+  // streaks: 4 vertices per drop; aBase = start position, aSeed = speed/length variation, aCorner = quad corner
+  const base = new Float32Array(n * 12), corner = new Float32Array(n * 8), seed = new Float32Array(n * 4), idx = [];
+  for (let i = 0; i < n; i++) { const x = (rnd() - .5) * 24, z = (rnd() - .5) * 36 - 2, y = rnd() * 12, sd = rnd();
+    for (let k = 0; k < 4; k++) { base.set([x, y, z], i * 12 + k * 3); seed[i * 4 + k] = sd; }
+    corner.set([-1, 0, 1, 0, 1, 1, -1, 1], i * 8); const o = i * 4; idx.push(o, o + 1, o + 2, o, o + 2, o + 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(base, 3)); g.setAttribute('aCorner', new THREE.BufferAttribute(corner, 2));
+  g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1)); g.setIndex(idx);
+  RAIN.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: RAIN.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute vec2 aCorner; attribute float aSeed; uniform float uTime; varying vec2 vC; varying float vA;
+      void main(){ vec3 p = position; float sp = 11.0 + aSeed * 6.0; p.y = mod(p.y - uTime * sp, 12.0); p.x += (12.0 - p.y) * .06;
+        float len = .45 + aSeed * .5; vec3 toCam = normalize(cameraPosition - p); vec3 right = normalize(cross(vec3(0.0,1.0,0.0), toCam));
+        p += right * aCorner.x * (.012 + aSeed * .01) + vec3(.03, 1.0, 0.0) * aCorner.y * len;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; vC = aCorner;
+        float d = -mv.z; vA = smoothstep(1.0, 4.0, d) * (1.0 - smoothstep(22.0, 40.0, d)) * (.35 + .4 * aSeed); }`,
+    fragmentShader: `varying vec2 vC; varying float vA; void main(){ float a = (1.0 - abs(vC.x)) * smoothstep(0.0, .35, vC.y) * (1.0 - smoothstep(.6, 1.0, vC.y));
+      gl_FragColor = vec4(vec3(.78, .85, 1.0) * a * vA, 1.0); }` }));
+  RAIN.mesh.name = 'rain'; RAIN.mesh.frustumCulled = false; scene.add(RAIN.mesh);
+  // splashes: each slot replays every .5 s at a new random spot on the court (hash of slot + cycle)
+  const sn = lite ? 160 : 360, sb = new Float32Array(sn * 4 * 3), sc = new Float32Array(sn * 8), ss = new Float32Array(sn * 4), si = [];
+  for (let i = 0; i < sn; i++) { for (let k = 0; k < 4; k++) ss[i * 4 + k] = i; sc.set([-1, -1, 1, -1, 1, 1, -1, 1], i * 8); const o = i * 4; si.push(o, o + 1, o + 2, o, o + 2, o + 3); }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sb, 3)); sg.setAttribute('aCorner', new THREE.BufferAttribute(sc, 2));
+  sg.setAttribute('aSlot', new THREE.BufferAttribute(ss, 1)); sg.setIndex(si);
+  RAIN.u.uCourt = { value: new THREE.Vector2(COURT_X, COURT_Z) };
+  RAIN.splash = new THREE.Mesh(sg, new THREE.ShaderMaterial({ uniforms: RAIN.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute vec2 aCorner; attribute float aSlot; uniform float uTime; uniform vec2 uCourt; varying vec2 vC; varying float vT;
+      float h(float n){ return fract(sin(n) * 43758.5453); }
+      void main(){ float ph = h(aSlot * 1.7); float c = uTime * 2.0 + ph; float cyc = floor(c); vT = fract(c);
+        vec3 p = vec3((h(aSlot * 3.1 + cyc * 7.7) - .5) * 2.0 * uCourt.x, .015, (h(aSlot * 5.3 + cyc * 3.9) - .5) * 2.0 * uCourt.y);
+        float r = .08 + vT * .26; p.x += aCorner.x * r; p.z += aCorner.y * r;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); vC = aCorner; }`,
+    fragmentShader: `varying vec2 vC; varying float vT; void main(){ float d = length(vC); float ring = smoothstep(.65, .85, d) * (1.0 - smoothstep(.85, 1.0, d));
+      float dots = 0.0; float an = atan(vC.y, vC.x); dots = step(.82, fract(an * 1.27)) * smoothstep(.2, .5, d) * (1.0 - smoothstep(.55, .7, d)) * (1.0 - smoothstep(0.0, .45, vT)) * 1.6;
+      float a = (ring * .9 + dots) * (1.0 - vT) * (1.0 - vT); if (a < .01) discard; gl_FragColor = vec4(vec3(.8, .88, 1.0) * a, 1.0); }` }));
+  RAIN.splash.name = 'rain-splash'; RAIN.splash.frustumCulled = false; RAIN.splash.renderOrder = 2; scene.add(RAIN.splash);
+  // event splashes (ball bounce, slips, footsteps): a small pool of crown sprites
+  const crown = canvasTex(128, 128, (c, w, h) => { c.clearRect(0, 0, w, h); const r = mulberry32(3);
+    for (let i = 0; i < 26; i++) { const an = Math.PI * (.08 + .84 * r()), L = h * (.25 + r() * .3), x = w / 2 + Math.cos(an) * L * .9, y = h * .95 - Math.sin(an) * L;
+      const gr = c.createRadialGradient(x, y, 0, x, y, 4 + r() * 4); gr.addColorStop(0, 'rgba(235,243,255,.95)'); gr.addColorStop(1, 'rgba(235,243,255,0)'); c.fillStyle = gr; c.beginPath(); c.arc(x, y, 8, 0, 7); c.fill(); }
+    const gl = c.createRadialGradient(w / 2, h * .95, 0, w / 2, h * .95, w * .45); gl.addColorStop(0, 'rgba(220,235,255,.5)'); gl.addColorStop(1, 'rgba(220,235,255,0)'); c.fillStyle = gl; c.fillRect(0, h * .7, w, h * .3); });
+  RAIN.crowns = []; for (let i = 0; i < 24; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: crown, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    sp.center.set(.5, .05); sp.visible = false; sp.userData.t = 9; scene.add(sp); RAIN.crowns.push(sp); }
+  court.material.color.setRGB(.62, .67, .8);                           // wet turf reads darker
+  turfSheen.material.roughness = .5; turfSheen.material.normalScale.set(.8, .8); turfSheen.material.opacity = .45; turfSheen.material.transparent = true; turfSheen.visible = true;
+  hemi.intensity *= .92;                                                // the court lights stay on: players keep their shape and colour
   if (scene.fog && scene.fog.color) scene.fog.color.setRGB(.32, .35, .4);
   if (typeof drawBackdrop === 'function') drawBackdrop();
 }
 setTimeout(rainSetup, 0);   // after the rest of the game has loaded (weakGPU is defined further down)
+function rainSplash(x, z, size) { if (!RAIN.crowns) return; const sp = RAIN.crowns[(RAIN.ci = ((RAIN.ci || 0) + 1) % RAIN.crowns.length)];
+  sp.position.set(x, .01, z); sp.userData.t = 0; sp.userData.s = size || .5; sp.visible = true; }
 function rainTick(dt) {
-  if (!RAIN.mesh) return; const a = RAIN.mesh.geometry.attributes.position, p = a.array, fall = 13 * dt;
-  for (let i = 0; i < RAIN.n; i++) { const o = i * 6; p[o + 1] -= fall; p[o + 4] -= fall; if (p[o + 1] < 0) { p[o + 1] += 14; p[o + 4] += 14; } }
-  a.needsUpdate = true;
-  if (RAIN.splash) { const m = RAIN.m || (RAIN.m = new THREE.Matrix4()); for (let i = 0; i < RAIN.sp.length; i++) { const q = RAIN.sp[i]; q.t += dt;
-      if (q.t > .35) { q.t = 0; q.x = (Math.random() - .5) * COURT_X * 2; q.z = (Math.random() - .5) * COURT_Z * 2; }
-      const k = 1 + q.t * 9, f = q.t < .35 ? 1 - q.t / .35 : 0; m.makeScale(k * f + .001, 1, k * f + .001); m.setPosition(q.x, .012, q.z); RAIN.splash.setMatrixAt(i, m); }
-    RAIN.splash.instanceMatrix.needsUpdate = true; RAIN.splash.visible = !(liteLevel() >= 2); }
-  RAIN.mesh.visible = !(liteLevel() >= 3) || !inMatch() ? true : (RAIN.t = (RAIN.t + 1) % 2) === 0;   // lightest level: draw every other frame
+  if (!RAIN.mesh) return; RAIN.u.uTime.value = (RAIN.u.uTime.value + dt) % 1000;
+  const heavy = !(liteLevel() >= 2); RAIN.splash.visible = heavy;
+  for (const sp of RAIN.crowns) { if (!sp.visible) continue; const t = (sp.userData.t += dt), k = t / .32;
+    if (k >= 1) { sp.visible = false; continue; } const s = sp.userData.s * (.4 + k * .9); sp.scale.set(s * 1.3, s * (1 - k * .35), 1); sp.material.opacity = (1 - k) * .95; }
+  if (inMatch() && S.phase === 'rally') for (const p of PLIST) { const v = Math.hypot(p.vx, p.vz);   // feet kick up water when running
+    if (v > 2.2 && (p.wetStep = (p.wetStep || 0) - dt * v) < 0) { p.wetStep = 1.1; rainSplash(p.x + (Math.random() - .5) * .3, p.z + (Math.random() - .5) * .3, .28 + v * .03); } }
   if (settings.sound && inMatch() && !RAIN.src) { const ctx = audio(); if (ctx && ctx.state === 'running') { try {
     const n = nz(ctx, 3); n.loop = true; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1400; const gn = ctx.createGain(); gn.gain.value = .05;
     n.connect(f); f.connect(gn); gn.connect(out(ctx)); n.start(); RAIN.src = { n, gn }; } catch (e) {} } }

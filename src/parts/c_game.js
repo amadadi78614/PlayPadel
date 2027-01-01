@@ -1438,7 +1438,7 @@ function movePlayers(dt) {
       if (p.yaw == null) p.yaw = face;
       p.yaw += Math.atan2(Math.sin(want-p.yaw),Math.cos(want-p.yaw))*Math.min(1,dt*5); }
     p.swing = Math.max(0, p.swing - dt); p.cool = Math.max(0, p.cool - dt);
-    for (let ti = 0; ti < 4; ti++) { const k = TIMERS[ti]; if (p[k] > 0) { p[k] -= dt; if (k === 'react' && p[k] <= 0 && !p.human) replan(); } }   /* reaction over: plan now, not at the next 0.18 s tick (that added up to 0.18 s of standing still) */
+    for (let ti = 0; ti < 4; ti++) { const k = TIMERS[ti]; if (p[k] > 0) { p[k] -= dt; if (k === 'react' && p[k] <= 0 && !p.human) replan(); } } if (p.slip > 0) p.slip = Math.max(0, p.slip - dt); if (p.slipCD > 0) p.slipCD -= dt;   /* rain slip: he gets back up (owner 1 Jan: player stayed down at the net) */   /* reaction over: plan now, not at the next 0.18 s tick (that added up to 0.18 s of standing still) */
     // racket preparation as the ball comes
     if (p.human) { p.prep = S.hc && S.hc.ttc < .55 ? S.hc.type : null; if (S.hc) { p.cy = S.hc.y; p.prepT = S.hc.ttc; p.prepYaw = S.hc.dyaw; } }
     else if (S.phase !== 'rally') p.prep = null;                       // in rallies the AI prepares in aiPreSwing()
@@ -1777,7 +1777,10 @@ function draw(dt) {
     else if (p.dance && S.phase !== 'between') p.dance = null;
     else if (p.dance) p.danceT = Math.max(p.danceT || 0, p.dance === 'spin' ? .8 : 0);   // walking: pause the dance, never restart a spin mid-walk
     if (p.flinch > 0) g.rotation.x = -.32 * Math.min(1, p.flinch / .35);   // body shot: rocks back
-    if (p.slip > 0) { const k = Math.min(1, p.slip / .35); g.rotation.z = (p.slipSide || 1) * .95 * k; g.rotation.x = -.25 * k; g.position.y = -.38 * k; }   // rain: feet go, body tips
+    if (p.slip > 0) { const k = Math.min(1, p.slip / .35);
+      if (p.slipHit) { const j = Math.min(1, (.75 - Math.min(.75, p.slip)) * 8) * k;   /* slammed into it: body jolts back off the net/glass, knees buckle, no sinking into it */
+        g.rotation.x = (p.slipHit === 'net' ? .28 : -.28) * j * (p.team === 'P' ? 1 : -1) * (p.slipHit === 'side' ? 0 : 1); g.rotation.z = p.slipHit === 'side' ? -Math.sign(p.x) * (p.team === 'P' ? 1 : -1) * .3 * j : 0; g.position.y = -.22 * j; }
+      else { g.rotation.z = (p.slipSide || 1) * .95 * k; g.rotation.x = -.25 * k; g.position.y = -.38 * k; } }   // rain: feet go, body tips
     if (!inMatch()) { p.vx = p.vz = 0; }
     animatePlayer(p, dt);
   }
@@ -1871,25 +1874,52 @@ window.__rich = RICH;
 // shinier court, a duller sky and the sound of rain.
 function rainSlip(p, dt) {
   if (!WEATHER.rain || S.phase !== 'rally' || !(dt > 0)) { p.pvx = p.vx; p.pvz = p.vz; return; }
-  if (p.slip > 0) { const f = p.slip / .9; p.vx = p.slipVx * f; p.vz = p.slipVz * f;
-    if (!p.slipBang && (Math.abs(p.x) > COURT_X - .55 || Math.abs(p.z) > COURT_Z - .55)) { p.slipBang = true; sfx('glass', .9); sfx('groan', .7);
-      try { const side = Math.abs(p.x) > COURT_X - .55; glassFlash(side ? Math.sign(p.x) * COURT_X : p.x, 1.1, side ? p.z : Math.sign(p.z) * COURT_Z, side, 1); } catch (e) {}
-      call(p.human ? 'Slipped into the glass!' : (p.name || 'They') + ' slipped into the glass!', '', 1.4); }
+  if (p.slip > 0) {
+    if (p.slipHit) { p.vx = p.vz = 0; return; }                          // pressed against the net or glass: no more sliding
+    const f = p.slip / .9; p.vx = p.slipVx * f; p.vz = p.slipVz * f;
+    // The same limits movePlayers clamps to: .3 m from the glass, .5 m from the net. Sliding into one is a collision,
+    // not a body sinking into it: he stops dead, the glass ripples where he hit (or the net bulges), "Ouch!".
+    const s = p.team === 'P' ? 1 : -1, nx = p.x + p.vx * dt, nz = p.z + p.vz * dt, back = COURT_Z - .3;
+    let hit = null, vn = 0;
+    if (Math.abs(nx) >= COURT_X - .3 && p.vx * nx > 0) { hit = 'side'; vn = Math.abs(p.vx); }
+    else if (nz * s >= back && p.vz * s > 0) { hit = 'back'; vn = Math.abs(p.vz); }
+    else if (nz * s <= .5 && p.vz * s < 0) { hit = 'net'; vn = Math.abs(p.vz); }
+    if (hit && vn > 1.2) slipImpact(p, hit, vn);
     return; }
   // Compare the run direction with where he was heading about a quarter of a second ago (smoothed), so a sharp cut
   // registers even though the velocity itself turns over several frames.
   const k = Math.min(1, dt * 4); p.svx = (p.svx ?? p.vx) + (p.vx - (p.svx ?? p.vx)) * k; p.svz = (p.svz ?? p.vz) + (p.vz - (p.svz ?? p.vz)) * k;
   const sp0 = Math.hypot(p.svx, p.svz), sp1 = Math.hypot(p.vx, p.vz);
-  if (sp0 > 2.6 && !(p.slipCD > 0)) {
+  if (sp0 > 3.2 && !(p.slipCD > 0)) {
     const cos = sp1 > .4 ? (p.svx * p.vx + p.svz * p.vz) / (sp0 * sp1) : -1;   // a hard stop counts as a full cut
-    if (cos < .45 && Math.random() < dt * (p.human ? 5 : 4)) {   // most hard cuts or stops at speed on wet turf end in a slip
-      p.slip = .9; p.slipCD = 2.5; p.slipBang = false; p.slipVx = p.svx; p.slipVz = p.svz;
-      p.slipSide = Math.sign(p.slipVx * (p.team === 'P' ? 1 : -1)) || (Math.random() < .5 ? -1 : 1); p.vx = p.slipVx; p.vz = p.slipVz; sfx('squeak', 1);
+    if (cos < .3 && Math.random() < dt * (p.human ? .9 : .7)) {   // now and then a hard cut or stop at speed on wet turf ends in a slip (a few a match)
+      p.slip = .9; p.slipCD = 7; p.slipBang = false; p.slipVx = p.svx; p.slipVz = p.svz;
+      p.slipHit = null; p.slipSide = Math.sign(p.slipVx * (p.team === 'P' ? 1 : -1)) || (Math.random() < .5 ? -1 : 1);
+      if (Math.abs(p.x) > COURT_X - 1.7) p.slipSide = -Math.sign(p.x) * (p.team === 'P' ? 1 : -1);   // near the side glass he goes down towards the court, never through the glass p.vx = p.slipVx; p.vz = p.slipVz; sfx('squeak', 1);
       rainSplash(p.x, p.z, 1.1); rainSplash(p.x + p.svx * .1, p.z + p.svz * .1, .8);   // water sprays up
       call(p.human ? 'Slip!' : (p.name || 'They') + ' slipped!', '', .9);
       S.stats && (S.stats.slips = (S.stats.slips || 0) + 1); } }
   p.pvx = p.vx; p.pvz = p.vz;
 }
+function slipImpact(p, hit, vn) {
+  const s = p.team === 'P' ? 1 : -1, k = clamp(vn / 6, .35, 1.1);
+  p.slipHit = hit; p.slip = Math.max(p.slip, .75); p.vx = p.vz = 0; p.slipVx = p.slipVz = 0;   // stops dead, stays against it a moment, then gets up
+  if (hit === 'side') { p.x = Math.sign(p.x) * (COURT_X - .3); try { glassFlash(Math.sign(p.x) * (COURT_X - .025), 1.05, p.z, false, k); } catch (e) {} sfx('glass', .6 + .4 * k); }
+  else if (hit === 'back') { p.z = s * (COURT_Z - .3); try { glassFlash(p.x, 1.05, s * (COURT_Z - .025), true, k); } catch (e) {} sfx('glass', .6 + .4 * k); }
+  else { p.z = s * .5; NETBUMP.t = 0; NETBUMP.x = p.x; NETBUMP.dir = -s; NETBUMP.k = k; sfx('mesh', .9); }
+  sfx('groan', .8); ouch();
+  rainSplash(p.x, p.z, 1);
+  call(p.human ? (hit === 'net' ? 'Into the net! Ouch!' : 'Into the glass! Ouch!') : (p.name || 'They') + (hit === 'net' ? ' slid into the net!' : ' slid into the glass!'), '', 1.4);
+  S.stats && (S.stats.slipHits = (S.stats.slipHits || 0) + 1);
+}
+// "Ouch!": a short spoken cry (the device's own voice, no download), only with sound on.
+function ouch() { if (!settings.sound || !('speechSynthesis' in window)) return;
+  try { const u = new SpeechSynthesisUtterance(LANG === 'es' ? '¡Ay!' : 'Ouch!'); u.rate = 1.35; u.pitch = 1.25; u.volume = 1; u.lang = LANG === 'es' ? 'es-ES' : 'en-GB'; speechSynthesis.speak(u); } catch (e) {} }
+// The net bulges where a player slid into it and swings back (net and tape move together).
+const NETBUMP = { t: 9, x: 0, dir: 1, k: 1 };
+function netBumpTick(dt) { if (NETBUMP.t > 1.2) { if (net.position.z) { net.position.z = tape.position.z = 0; } return; }
+  NETBUMP.t += dt; const t = NETBUMP.t, off = NETBUMP.dir * .14 * NETBUMP.k * Math.exp(-t * 4) * Math.cos(t * 17);
+  net.position.z = off; tape.position.z = off * .6; }
 const RAIN = { mesh: null, n: 0, t: 0, src: null, u: { uTime: { value: 0 } } };
 // Rain is drawn on the GPU: one mesh of soft, slanted streaks that face the camera, and one mesh of splashes (a ring
 // plus a little crown of droplets) that pop up all over the court. The shaders move them, so the CPU does nothing per frame.
@@ -1947,6 +1977,7 @@ setTimeout(rainSetup, 0);   // after the rest of the game has loaded (weakGPU is
 function rainSplash(x, z, size) { if (!RAIN.crowns) return; const sp = RAIN.crowns[(RAIN.ci = ((RAIN.ci || 0) + 1) % RAIN.crowns.length)];
   sp.position.set(x, .01, z); sp.userData.t = 0; sp.userData.s = size || .5; sp.visible = true; }
 function rainTick(dt) {
+  netBumpTick(dt);
   if (!RAIN.mesh) return; RAIN.u.uTime.value = (RAIN.u.uTime.value + dt) % 1000;
   const heavy = !(liteLevel() >= 2); RAIN.splash.visible = heavy;
   for (const sp of RAIN.crowns) { if (!sp.visible) continue; const t = (sp.userData.t += dt), k = t / .32;

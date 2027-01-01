@@ -101,7 +101,7 @@ const ES = {
   'Sent. Thank you, the developer will look at it.': 'Enviado. Gracias, el desarrollador lo revisará.', 'Saved on this phone': 'Guardado en este móvil', 'Saved to the cloud · ranked online': 'Guardado en la nube · en la clasificación online',
   'Saved on this phone · cloud sync pending': 'Guardado en este móvil · pendiente de sincronizar', 'Done. Your career is back.': 'Hecho. Has recuperado tu carrera.', 'That code was not found. Check it and try again.': 'No se encontró ese código. Revísalo e inténtalo de nuevo.',
   'Install: tap Share, then "Add to Home Screen".': 'Instalar: toca Compartir y luego "Añadir a pantalla de inicio".', '← Back to match': '← Volver al partido',
-  'Venue': 'Escenario', 'Stadium': 'Estadio', 'Rooftop': 'Azotea', 'Weather': 'Clima', 'Dry': 'Seco', 'Rain': 'Lluvia', 'Slip!': '¡Resbalón!', 'Slipped into the glass!': '¡Resbaló contra el cristal!',
+  'Venue': 'Escenario', 'Stadium': 'Estadio', 'Rooftop': 'Azotea', 'Weather': 'Clima', 'Dry': 'Seco', 'Rain': 'Lluvia', 'Slip!': '¡Resbalón!', 'Into the net! Ouch!': '¡Contra la red! ¡Ay!', 'Into the glass! Ouch!': '¡Contra el cristal! ¡Ay!', 'Slipped into the glass!': '¡Resbaló contra el cristal!',
   'Three wins in a row without losing a game.': 'Tres victorias seguidas sin perder un juego.',
   'Play safe, deep shots down the middle and let them make the mistakes.': 'Juega seguro, bolas profundas al centro y deja que fallen ellos.',
   'Mix your serves: wide into the corner of the box, then straight at the T.': 'Varía el saque: abierto a la esquina del cuadro y luego a la T.',
@@ -204,6 +204,8 @@ const ES = {
 };
 // Phrases built from parts
 const ES_PAT = [
+  [/^(.+) slid into the net!$/, (m, x) => '¡' + x + ' se resbaló contra la red!'],
+  [/^(.+) slid into the glass!$/, (m, x) => '¡' + x + ' se resbaló contra el cristal!'],
   [/^(.+) slipped!$/, (m, x) => '¡' + x + ' resbaló!'],
   [/^(.+) slipped into the glass!$/, (m, x) => '¡' + x + ' resbaló contra el cristal!'],
   [/^(.+) receives$/, (m, x) => 'Resta ' + x],

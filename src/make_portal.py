@@ -8,7 +8,7 @@ portal = (sys.argv[1] if len(sys.argv) > 1 else 'crazygames').lower()
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 web, out = os.path.join(root, 'web'), os.path.join(root, 'dist', portal)
 shutil.rmtree(out, ignore_errors=True); os.makedirs(out)
-keep = ['index.html', 'three.min.js', 'GLTFLoader.js', 'SkeletonUtils.js', 'backdrop-lowveld.jpg', 'icon-192.png', 'icon-512.png']
+keep = ['index.html', 'three.min.js', 'GLTFLoader.js', 'SkeletonUtils.js', 'backdrop-lowveld.jpg', 'splash.webp', 'icon-192.png', 'icon-512.png']
 for f in keep: shutil.copy(os.path.join(web, f), out)
 shutil.copytree(os.path.join(web, 'models'), os.path.join(out, 'models'))
 html = open(os.path.join(out, 'index.html'), encoding='utf-8').read()

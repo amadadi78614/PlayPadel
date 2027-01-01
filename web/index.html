@@ -545,6 +545,64 @@ body.srv-me #proPad { opacity:.8; }
   <div id="legend" class="touchonly"><span class="lg-stick"><b>TAP</b> anywhere = hit · <b>SWIPE</b> = aim, faster = harder · <b>SWIPE DOWN</b> = lob · short soft swipe = drop</span><span class="lg-stick"><b>HOLD, THEN DRAG</b> to move with footwork help · without help, drag on the left to run · <b>HIGH BALL:</b> straight = bandeja · hard = smash · angled = víbora</span><span class="lg-pro"><b>LEFT THUMB</b> run + aim · <b>HOLD</b> a shot = power · <b>RELEASE</b> on the ring</span></div>
 </div>
 
+<!-- OPENING PAGE (owner 1 Jan): poster made in Gemini, one screen, greeting + Play. Skipped for automated tests unless ?splash=1. -->
+<div id="splash" hidden>
+  <div class="sp-bg"></div>
+  <img class="sp-art" src="splash.webp" alt="PlayPadel: a player jumps for a smash on a wet padel court at night">
+  <canvas class="sp-rain" aria-hidden="true"></canvas>
+  <div class="sp-foot">
+    <div class="sp-hi" id="spHi">Welcome to PlayPadel</div>
+    <button class="sp-play" id="spPlay" type="button" disabled>Loading…</button>
+    <div class="sp-credit" id="spCredit">Designed by Nomz, part of Oravond</div>
+  </div>
+</div>
+<style>
+#splash{position:fixed;inset:0;z-index:2147483000;background:#0a1120;overflow:hidden;font-family:inherit;transition:opacity .45s ease}
+#splash.out{opacity:0;pointer-events:none}
+#splash .sp-bg{position:absolute;inset:-40px;background:url(splash.webp) center/cover;filter:blur(28px) brightness(.55);transform:scale(1.1)}
+#splash .sp-art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 8%;animation:spIn 1.2s ease-out both}
+#splash .sp-rain{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#splash .sp-foot{position:absolute;left:0;right:0;bottom:0;padding:70px 20px calc(18px + env(safe-area-inset-bottom));display:grid;justify-items:center;gap:10px;
+  background:linear-gradient(to bottom,rgba(8,14,30,0),rgba(8,14,30,.78) 45%,rgba(8,14,30,.95))}
+#splash .sp-hi{color:#fff;font-weight:800;font-size:clamp(17px,4.6vw,22px);letter-spacing:.2px;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+#splash .sp-play{min-width:min(78vw,320px);padding:16px 28px;border:0;border-radius:999px;font:inherit;font-weight:900;font-size:clamp(20px,5.6vw,26px);letter-spacing:3px;
+  color:#0a1120;background:linear-gradient(180deg,#d9ff5a,#9be01f);box-shadow:0 6px 0 #5f8f0c,0 12px 28px rgba(155,224,31,.35);cursor:pointer;transition:transform .12s}
+#splash .sp-play:not(:disabled){animation:spPulse 2.2s ease-in-out 1s infinite}
+#splash .sp-play:active{transform:translateY(4px);box-shadow:0 2px 0 #5f8f0c}
+#splash .sp-play:disabled{opacity:.75;letter-spacing:1px;font-size:18px;cursor:default}
+#splash .sp-credit{color:rgba(255,255,255,.62);font-size:12px;letter-spacing:.3px}
+@media (orientation:landscape){#splash .sp-art{width:58%;object-fit:contain;object-position:50% 50%;animation:none}
+  #splash .sp-foot{left:auto;right:0;top:0;width:min(42vw,420px);align-content:center;padding:20px;background:linear-gradient(to right,rgba(8,14,30,0),rgba(8,14,30,.85) 30%)}}
+@keyframes spIn{from{transform:scale(1.06);opacity:0}to{transform:none;opacity:1}}
+@keyframes spPulse{0%,100%{transform:none}50%{transform:scale(1.04)}}
+@media (prefers-reduced-motion:reduce){#splash .sp-art,#splash .sp-play{animation:none!important}}
+</style>
+<script>
+(function(){
+  var q = location.search, sp = document.getElementById('splash');
+  if (/[?&]nosplash\b/.test(q) || (navigator.webdriver && !/[?&]splash=1\b/.test(q))) { sp.remove(); return; }
+  sp.hidden = false;
+  var es = false, name = '';
+  try { es = localStorage.getItem('padel3d.lang') === 'es'; var c = JSON.parse(localStorage.getItem('padel3d.career') || 'null'); name = c && c.name ? String(c.name) : ''; } catch (e) {}
+  var hi = document.getElementById('spHi'), btn = document.getElementById('spPlay');
+  hi.textContent = name ? (es ? '¡Hola de nuevo, ' : 'Welcome back, ') + name + (es ? '!' : '') : (es ? 'Bienvenido a PlayPadel' : 'Welcome to PlayPadel');
+  if (es) document.getElementById('spCredit').textContent = 'Diseñado por Nomz, parte de Oravond';
+  if (window.PADEL_PORTAL) document.getElementById('spCredit').remove();
+  var rain = !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) && !((navigator.deviceMemory || 4) < 3);
+  var cv = sp.querySelector('.sp-rain'), g = cv.getContext('2d'), drops = [], live = true, last = 0;
+  function size(){ var d = Math.min(2, window.devicePixelRatio || 1); cv.width = innerWidth * d; cv.height = innerHeight * d; g.setTransform(d,0,0,d,0,0); }
+  if (rain) { size(); addEventListener('resize', size);
+    for (var i = 0; i < 70; i++) drops.push({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, v: 700 + Math.random() * 500, l: 14 + Math.random() * 18, a: .12 + Math.random() * .22 });
+    (function tick(t){ if (!live) return; var dt = Math.min(.05, (t - (last || t)) / 1000); last = t; g.clearRect(0, 0, innerWidth, innerHeight); g.lineWidth = 1.2; g.lineCap = 'round';
+      for (var i = 0; i < drops.length; i++) { var p = drops[i]; p.y += p.v * dt; p.x -= p.v * dt * .08; if (p.y > innerHeight) { p.y = -p.l; p.x = Math.random() * (innerWidth + 60); }
+        g.strokeStyle = 'rgba(220,235,255,' + p.a + ')'; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x + p.l * .08, p.y - p.l); g.stroke(); }
+      requestAnimationFrame(tick); })(0); }
+  function ready(){ btn.disabled = false; btn.textContent = es ? 'JUGAR' : 'PLAY'; }
+  (function wait(){ if (window.__padel) ready(); else setTimeout(wait, 150); })();
+  btn.addEventListener('click', function(){ live = false; sp.classList.add('out'); try { window.__padel && __padel.audio && __padel.audio(); } catch (e) {} setTimeout(function(){ sp.remove(); }, 500); });
+})();
+</script>
+
 <!-- HOME -->
 <div class="overlay" id="home">
   <div class="card home">
